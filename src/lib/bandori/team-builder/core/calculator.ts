@@ -325,19 +325,19 @@ function getCharacterPotentialVector(
 
 function getEventAttributePercent(eventBonus: BandoriEventBonus | null | undefined, attribute: BandoriCardAttribute): number {
   const record = eventBonus?.attributes?.find((item) => isRecord(item) && item.attribute === attribute);
-  return isRecord(record) ? (toFiniteNumber(record.percent) ?? 0) / 100 : 0;
+  return isRecord(record) ? toFiniteNumber(record.percent) ?? 0 : 0;
 }
 
 function getEventCharacterPercent(eventBonus: BandoriEventBonus | null | undefined, characterId: number): number {
   const record = eventBonus?.characters?.find((item) => isRecord(item) && toInteger(item.characterId) === characterId);
-  return isRecord(record) ? (toFiniteNumber(record.percent) ?? 0) / 100 : 0;
+  return isRecord(record) ? toFiniteNumber(record.percent) ?? 0 : 0;
 }
 
 function getEventMemberPercent(eventBonus: BandoriEventBonus | null | undefined, cardId: number): number {
   const record = eventBonus?.members?.find((item) => (
     isRecord(item) && (toInteger(item.situationId) === cardId || toInteger(item.id) === cardId)
   ));
-  return isRecord(record) ? (toFiniteNumber(record.percent) ?? 0) / 100 : 0;
+  return isRecord(record) ? toFiniteNumber(record.percent) ?? 0 : 0;
 }
 
 function getEventMasterRankPercent(
@@ -348,7 +348,7 @@ function getEventMasterRankPercent(
   const record = eventBonus?.limitBreaks?.find((item) => (
     isRecord(item) && toInteger(item.rarity) === rarity && toInteger(item.rank) === masterRank
   ));
-  return isRecord(record) ? (toFiniteNumber(record.percent) ?? 0) / 100 : 0;
+  return isRecord(record) ? toFiniteNumber(record.percent) ?? 0 : 0;
 }
 
 function getEventRoomParameterPercentVector(eventBonus: BandoriEventBonus | null | undefined): BandoriParamVector {
@@ -473,10 +473,10 @@ export function calculateBandoriCardEventBonus(
   card: CalculatedBandoriCard,
   eventBonus: BandoriEventBonus | null | undefined,
 ): BandoriCardEventBonus {
-  const attributePercent = getEventAttributePercent(eventBonus, card.attribute);
-  const characterPercent = getEventCharacterPercent(eventBonus, card.characterId);
-  const memberPercent = getEventMemberPercent(eventBonus, card.cardId);
-  const masterRankPercent = getEventMasterRankPercent(eventBonus, card.rarity, card.masterRank);
+  const attributePercent = getEventAttributePercent(eventBonus, card.attribute) / 100;
+  const characterPercent = getEventCharacterPercent(eventBonus, card.characterId) / 100;
+  const memberPercent = getEventMemberPercent(eventBonus, card.cardId) / 100;
+  const masterRankPercent = getEventMasterRankPercent(eventBonus, card.rarity, card.masterRank) / 100;
   const matchesAttributeAndCharacter = attributePercent > 0 && characterPercent > 0;
   const matchParameterPercent = matchesAttributeAndCharacter ? (toFiniteNumber(eventBonus?.parameterPercent) ?? 0) / 100 : 0;
   const matchPointPercent = matchesAttributeAndCharacter ? (toFiniteNumber(eventBonus?.pointPercent) ?? 0) / 100 : 0;
@@ -496,17 +496,20 @@ export function calculateBandoriSupportCardEventBonus(
   card: CalculatedBandoriCard,
   eventBonus: BandoriEventBonus | null | undefined,
 ): BandoriSupportCardEventBonus {
-  const supportBonusRate = Math.max(
-    0,
-    getEventAttributePercent(eventBonus, card.attribute)
-      + getEventCharacterPercent(eventBonus, card.characterId)
-      + getEventMemberPercent(eventBonus, card.cardId)
-      + getEventMasterRankPercent(eventBonus, card.rarity, card.masterRank),
-  );
+  const percent = [
+    getEventAttributePercent(eventBonus, card.attribute),
+    getEventCharacterPercent(eventBonus, card.characterId),
+    getEventMemberPercent(eventBonus, card.cardId),
+    getEventMasterRankPercent(eventBonus, card.rarity, card.masterRank),
+  ].reduce((sum, value) => Math.fround(sum + Math.fround(value)), 0);
+  const multiplier = Math.fround(Math.fround(100 + percent) / 100);
 
+  // The client truncates each float32 product before ranking support candidates.
+  const supportPower = card.characterParam.reduce((sum, stat) =>
+    sum + Math.trunc(Math.fround(Math.fround(stat) * multiplier)), 0);
   return {
-    supportBonusRate,
-    supportPower: card.totalPower * (1 + supportBonusRate),
+    supportBonusRate: percent / 100,
+    supportPower,
   };
 }
 

@@ -4,9 +4,27 @@
  * Search code keeps score as the primary physical calculation, then uses this module to map
  * that score into event points, room score, fever behavior, and final target comparisons.
  */
+import { getBandoriServerCode, type BandoriServer } from "@/lib/bandori-server";
+import type { BandoriEventSummary } from "@/lib/bandori/events/summary";
 import { clamp, toFiniteNumber } from "./utils";
 import type { BandoriTeamSearchEventMode, BandoriTeamSearchEventPointOptions, BandoriTeamSearchEventType, BandoriTeamSearchSettings, BandoriTeamSearchLiveType, BandoriTeamSearchTarget } from "./types";
 type EventPointInput = Pick<BandoriTeamSearchSettings, "eventType" | "liveType" | "eventFormula" | "challengeCpCost" | "liveBoostCount">;
+
+// Inclusive regional V2/V3 cutovers in Bestdori's ToolTeamBuilder.6367a448.js.
+const FORMULA_START_TIMES = {
+  jp: [1533880800000, 1647583200000],
+  en: [1553821200000, 1674003600000],
+  tw: [1542956400000, 1659596400000],
+  cn: [1573534800000, 1670389200000],
+} as const;
+
+export function getEventPointFormula(event: BandoriEventSummary | null, server: BandoriServer): 0 | 1 | 2 {
+  const region = getBandoriServerCode(server);
+  const start = event?.timeline[region].startAt;
+  const [v2, v3] = FORMULA_START_TIMES[region];
+  if (!start || start >= v3) return 2;
+  return start >= v2 ? 1 : 0;
+}
 
 export function normalizeSearchTarget(value: BandoriTeamSearchTarget | undefined): BandoriTeamSearchTarget {
   return value === "eventPoint" ? value : "score";

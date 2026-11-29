@@ -15,6 +15,8 @@ The exact-search guarantee is conditional: `exact` proves the optimum within the
 
 For the single-song calculator, read [Single-Song Team Builder Algorithm](single-song-algorithm.md).
 
+In **Park** mode, the single-song team builder finds a route to an exact cumulative event Pt total. Read the [parking guide](score-control.md) for the controls, search rules and acceptance checks, and the [requirements draft](score-control-requirements.md) for the original trade-offs and examples.
+
 For the medley calculator, read:
 
 1. [Medley Rules and Scoring](medley-foundation.md) for user-visible behavior, inputs, parameter calculation, chart normalization and exact scoring;
@@ -60,6 +62,10 @@ Live type and chart difficulty remember explicit user choices. Activity restrict
 
 Co-op skill-condition switches default to enabled; existing explicit on/off choices are preserved. Search targets, result counts, time limits, result-page Live Boost/CP/rank/outcome selections and temporary cards are not persisted. These frontend preference rules do not change scoring or search algorithms.
 
+Park mode stores both Boost permissions and the VS settlement rank with the existing Live preferences. They apply across profiles in the same browser. The defaults allow Boosts for the manual approach, disable them for the Auto finish and assume fourth place in VS. An event without Auto Live or a zero allowance restricts the current search and preserves the saved choice. Reloading starts in Maximize with current Pt at zero, an empty target and no saved route.
+
+The remaining Auto Live count is scoped to the signed-in HHWX account, profile source and ID, and server. Within the same game day it restores the last valid entry (0–100). Planning a route does not spend the allowance. The count returns to 10 on the next game day, even if the page stays open. CN and TW reset at 04:00 UTC+8, JP at 04:00 UTC+9 and EN at 08:00 UTC. [Regional settings](score-control-requirements.md) · [Official EN FAQ](https://bang-dream-gbp-en.bushiroad.com/faq/)
+
 Run `node --test tests/bandori-team-builder-preferences.test.mjs` for focused preference and loading-race checks.
 
 ## Source map
@@ -86,3 +92,5 @@ npm run check:medley-foundation:wasm
 Run `npm run build:medley-foundation:wasm` after changing Rust code that ships to the browser. This requires a `wasm-bindgen-cli` version matching the locked Rust crate. The normal Next.js build consumes the committed WebAssembly artifact but does not regenerate or execute it; browser runtime verification remains a separate release check.
 
 Private profiles, historical score reports and run-specific benchmark output remain under ignored `temp/` paths. They supplement the portable checks but are not required to understand the product contract or review the correctness proof.
+
+The local parking regression pack is in `temp/score-control-fixtures/2026-11-27/` in the main checkout. It contains ten anonymized CN profiles, pinned master data and charts, and ten scenarios in `scenarios.json`. From the repository root, run `node --import tsx temp/score-control-fixtures/2026-11-27/verify.mjs` to replay the reference teams and check their Pt totals offline. The pack's README explains how to use the same inputs to test the route planner.

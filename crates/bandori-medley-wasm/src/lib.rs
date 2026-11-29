@@ -35,6 +35,18 @@ fn json_error(value: &impl Serialize) -> JsValue {
     JsValue::from_str(&serde_json::to_string(value).unwrap_throw())
 }
 
+/// Plan exact cumulative event Pt using the single-song scorer in the calling Worker.
+#[wasm_bindgen(js_name = runScoreControlJson)]
+pub fn run_score_control_json(
+    input_json: &str,
+    stop_reason_callback: &Function,
+) -> Result<String, JsValue> {
+    use bandori_medley_search::{decode_score_control_input, search_score_control};
+    let input = decode_score_control_input(input_json).map_err(|e| json_error(&e))?;
+    let result = search_score_control(&input, &mut || stop_reason(stop_reason_callback));
+    serde_json::to_string(&result).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
 fn discovered(outcome: &MedleySearchOutcomeV1) -> &[bandori_medley_search::MedleySearchSolutionV1] {
     match outcome {
         MedleySearchOutcomeV1::Exact { discovered, .. }

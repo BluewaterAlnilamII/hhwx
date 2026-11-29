@@ -32,6 +32,33 @@ export function runMedleySearchJson(input_json, memory_budget_bytes, stop_reason
 }
 
 /**
+ * Plan exact cumulative event Pt using the single-song scorer in the calling Worker.
+ * @param {string} input_json
+ * @param {Function} stop_reason_callback
+ * @returns {string}
+ */
+export function runScoreControlJson(input_json, stop_reason_callback) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.runScoreControlJson(ptr0, len0, stop_reason_callback);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * One-team entry using the same resource-control and hydration boundary.
  * @param {string} input_json
  * @param {number} memory_budget_bytes

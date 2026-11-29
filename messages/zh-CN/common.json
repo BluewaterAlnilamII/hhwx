@@ -14,6 +14,11 @@
     "loading": "加载中...",
     "markAllRead": "全部标为已读"
   },
+  "notice": {
+    "title": "你知道吗",
+    "body": "其实{message}",
+    "acknowledge": "是吗……"
+  },
   "states": {
     "loading": "加载中",
     "noData": "暂无数据",

@@ -98,13 +98,25 @@ A check against a played result needs the region, event and formula version, the
 
 ## Scoring scope
 
-Character parameters retain the separate potential and combined collection/training mission floors introduced in medley v4. Single-song rules are now `hhwx-single-medley-foundation-v5`, correcting continued-PERFECT skill normalization for sorted master effect keys; v4 introduced cooperative weighted formation optimization. Regenerate normalized inputs with the current adapter; historical v3 uniform-room outputs and v4 continued-skill outputs are not equivalent baselines. Saved profiles are unchanged.
+Single-song rules `hhwx-single-medley-foundation-v6` use native Mission support rounding. Version 5 corrected continued-PERFECT skill normalization, and v4 introduced cooperative weighted formation optimization. Character parameters retain the separate medley v4 floors for potential and combined collection/training mission bonuses. Recalculate from an existing profile and its master data to regenerate older normalized inputs.
 
-Team power retains its fractional part for scoring, constraints and ranking. Only the displayed total and card overlays use the shared float32-then-truncate power helper. Mission support displays `floor(rawSupportPower)` while Pt uses the original value. Score expectation remains unrounded internally; the general integer formatter is unchanged. This is presentation alignment, not native float32 scoring emulation.
+The retired Bestdori-compatible single-song caller floored main-team power before scoring. The current single-song and medley calculators retain fractional main-team power for scoring, constraints and ranking. The displayed total and card overlays use the shared float32-then-truncate power helper. Score expectation remains unrounded internally.
 
-The retired Bestdori-compatible single-song caller floored team power before scoring; the migrated calculator deliberately follows medley's fractional-power contract. Support scoring retains its existing Bestdori-compatible policy: unlike the [audited native CN support path](medley-foundation.md#native-cn-power-display-and-scoring-boundary-2026-09-14), which truncates each card's P/T/V support contribution before summing, HHWX preserves fractional support contributions through search and Pt calculation. Flooring only the displayed total does not emulate those native per-parameter operations.
+Maximize and Park both calculate integer support power per card when preparing the roster. Support selection, event Pt, reachability and the displayed support total all use those integers.
 
 In that CN 9.4.4 binary, `EventSupportBandUtility.calculateEventSupportBandDetail` (`0x341c77c`) multiplies each card's P/T/V by the support rate as float32, then truncates at `0x341ca84`/`0x341ca88`, `0x341caac`/`0x341cab0` and `0x341cad4`/`0x341cad8`. `EventSupportBandData.CalculatedTotalParam` (`0x35de1c0`) adds those integers; `CalculateEventSupportBandTotalParam` (`0x341d7a0`) adds the card integers for `EventSupportBandDialog.initializeTotalParam` (`0x35b89e8`).
+
+The local CN 10.1.3 (106) and JP 10.1.3 (229) ARM64 builds also truncate each stat separately. The native library and metadata used for analysis were matched by SHA-256 against both APKs. The client adds the applicable attribute, character, specific-card and limit-break percentages in that order, adds 100 and divides by 100 to get the multiplier. These additions, the division and the stat multiplications use float32. It multiplies each candidate card's performance, technique and visual separately, truncates each product toward zero, and adds the three integers. It sorts candidates by that integer in descending order, selects up to five distinct characters and sums the selected cards' integer powers.
+
+| 10.1.3 ARM64 instruction (RVA) | CN | JP |
+| --- | --- | --- |
+| Convert the three scaled stats to unsigned integers | `0x34c9d3c`, `0x34c9d64`, `0x34c9d8c` | `0x33a9c20`, `0x33a9c48`, `0x33a9c70` |
+| Write the integer support total to the Free Live clear request | `0x353895c` | `0x34073b8` |
+| Read the awarded support bonus from the Mission Live clear response | `0x36bfa20` | `0x353cf2c` |
+
+The support dialog and the Free Live clear request call the same total-power function. The request writes the integer to `UserMusicRequest.supportDeckTotalPower` and includes the support members. The results screen reads `supportDeckBonus` from the response. The APKs establish the client-reported power. Checking its conversion to awarded Pt on the server requires a request and settlement from the same play.
+
+For a card with stats 8,001, 8,001 and 7,998 and a 25% support bonus, the client and the calculator both get 10,001 + 10,001 + 9,997 = **29,999**. With this card as the only support, the formula of 1 Pt per 3,000 power adds **9 Pt** at zero Boosts. Earlier versions scaled the total to 30,000 and added 10 Pt.
 
 For each leader, parameter accumulation uses the medley canonical order: ascending instance IDs with the leader moved to index two. Card, area-item and event contributions use the same helper and operation order. Rearranging the remaining formation positions changes the order distribution, not this parameter accumulation convention. Distinct leader powers are retained through constraints, ranking and peak hydration, even when they differ only by a floating-point rounding bit.
 
@@ -123,7 +135,7 @@ orderScore = sum(inner) + sum(selectedWindowExtras)
 
 PERFECT/GREAT effects, continued-PERFECT and rate-up skills retain the medley analytical simplifications. There is no sampled judgment stream, separately settled P/G expectation, tracked life/skill state, combo-break simulation or native f32 emulation. Probabilities describe skill order under this model, not a human's chance of attaining a literal in-game score. The shared kernel still adds independently rounded window extras; single-song scheduling now prevents overlapping activations, while medley retains its additive overlap policy.
 
-Cooperative room score adds the no-floor other-player power estimate to raw own expectation, then floors once, retaining the existing `1e-5` room-only tolerance. Mission support selects up to five remaining cards with distinct characters, excluding main instances and excluded cards. Another card of a main-team character may serve in support. Support contributes `floor(power/3000)` Pt. Support opportunity cost is recomputed per team and does not discard main-card candidates.
+Cooperative room score adds the no-floor other-player power estimate to raw own expectation, then floors once, retaining the existing `1e-5` room-only tolerance. Mission support selects up to five remaining cards with distinct characters, including cards excluded from main-team search and skipping the five main instances. Another card of a main-team character may serve in support. Support contributes `floor(power/3000)` Pt. Support opportunity cost is recomputed per team and does not discard main-card candidates.
 
 ## Search and proof
 
@@ -188,7 +200,7 @@ Single-song scoring weights skill orders by formation and queues the next activa
 | Order and encore | Single individual/cooperative play uses 1024-path/96-order weights and optimizes card/player formation respectively; cooperative encore follows its selected player. Medley retains uniform-120 orders and center-leader encore. |
 | Expectation and maxima | Single keeps fractional expectation and maximizes it over eligible formations; peak probability uses the peak formation and all tied orders. Medley floors each song's uniform expectation before summing and retains its existing maximum output. No global maximum-score roster objective is added. |
 | Pt, room and support | Intentional event contracts: single applies its event formula to E(score), with the existing room estimate/floor and mission support; medley applies its own formula to the three-song total. Live Boost, CP, rank and result options remain presentation choices. |
-| Display and serialization | Same power-display helper and integer score formatter; medley aggregate display converts each team to f32 before summing. Single support display keeps its explicit floor. Both use the same Rust JSON decoder; neither silently changes numeric parsing. |
+| Display and serialization | Both use the same power-display helper, integer score formatter and Rust JSON decoder. Medley aggregate display converts each team to f32 before summing. Single-song support displays the integer total used for selection. |
 | Search and delivery | One-team versus three-disjoint-team search and different stable tie policies are deliberate. Both retain fail-open unsafe bounds, honest incomplete status, recomputed hydration and real Worker/WASM delivery. |
 
 The audit brought single-song parameter accumulation into the same leader-centered order used by medley.
@@ -214,7 +226,7 @@ Correctness comparisons reuse frozen input bytes and verified baseline outputs, 
 
 - [`single-source.ts`](../../src/lib/bandori/team-builder/single-source.ts) bridges UI event/settings policy to shared medley roster/chart normalization.
 - [`single.rs`](../../crates/bandori-medley-search/src/single.rs), `single_score.rs`, `single_upper.rs` and `single_event.rs` own one-team search. The common scorer remains `exact_score.rs`.
-- Normalized versions: `hhwx-single-search-input-v1` and `hhwx-single-medley-foundation-v5`; obsolete and unknown versions fail validation.
+- Normalized inputs use `hhwx-single-search-input-v1` and `hhwx-single-medley-foundation-v6`. Obsolete and unknown versions fail validation.
 - `runSingleSearchJson` ships through the existing `medley-wasm/pkg/` package. Regenerate after shipped Rust changes; rebuild the Worker import graph and WASM asset together.
 - Public profile/master/chart APIs and persisted card IDs are unchanged. The UI enables external skill conditions by default, including when older live preferences omit `conditionSatisfied`; an explicitly saved false remains false. The UI always sends a boolean. Low-level adapter callers that omit the field still receive the base skill effect. The old callable TypeScript search export is removed; `bandori-team-search.ts` retains display/settings types only. Historical comparisons require an explicit clean pre-retirement checkout.
 - Medley uses `hhwx-medley-bestdori-v5`; its input schema, uniform-order model, three-song search and output shape remain unchanged, while affected skill scores may change.

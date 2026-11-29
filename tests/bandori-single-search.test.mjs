@@ -193,7 +193,7 @@ function combinations(values, count) {
 }
 function referenceSupport(input, ids) {
   if (!input.missionSupport) return { power: 0, ids: [] };
-  const available = input.cards.filter(c => !c.isExcluded && !ids.includes(c.instanceId));
+  const available = input.cards.filter(c => !ids.includes(c.instanceId));
   const count = Math.min(5, new Set(available.map(c => c.characterId)).size);
   return combinations(available, count).filter(cards => new Set(cards.map(c => c.characterId)).size === count)
     .map(cards => ({ power: cards.reduce((sum, c) => sum + input.supportPowers[c.instanceId], 0), ids: cards.map(c => c.instanceId) }))
@@ -480,7 +480,8 @@ test("all 13 legal event/live modes and both targets match exhaustive search for
         const rates = i === 0 ? [base + 0.4, base + 0.1, base] : [base, base, base];
         rates.forEach((rate, axis) => assert.ok(Math.abs(card.eventParameter[axis] - (parameterMode ? raw * rate : 0)) < 1e-8));
         assert.ok(Math.abs(input.pointBonusRates[i] - (pointMode ? pointRates[i] : 0)) < 1e-12);
-        assert.ok(Math.abs(input.supportPowers[i] - raw * 3 * (1 + (mode.eventType === "none" ? 0 : additive[i]))) < 1e-8);
+        const supportMultiplier = Math.fround(1 + (mode.eventType === "none" ? 0 : additive[i]));
+        assert.equal(input.supportPowers[i], 3 * Math.trunc(Math.fround(raw * supportMultiplier)));
       }
       assert.equal(input.otherSkills !== null, mode.liveType === "multi");
       assert.deepEqual(input.fever, input.song.notes.map(n => (mode.liveType === "multi" || mode.eventType === "festival") && n.noteId >= 20 && n.noteId <= 42));
@@ -587,12 +588,13 @@ test("mission Pt jointly selects the main team and five remaining distinct-chara
     assert.deepEqual(best.memberInstanceIds, expected.members);
     assert.equal(best.supportPower, expected.support.power);
     assert.deepEqual(best.supportInstanceIds.toSorted((a, b) => a - b), expected.support.ids);
-    assert.ok(!best.memberInstanceIds.includes(10) && !best.supportInstanceIds.includes(10));
+    assert.ok(!best.memberInstanceIds.includes(10));
+    assert.equal(best.supportInstanceIds[0], 10);
     return best;
   };
   const pt = verify();
-  assert.deepEqual(pt.memberInstanceIds, [5, 6, 7, 8, 9]);
-  assert.deepEqual(pt.supportInstanceIds, [0, 1, 2, 3, 4]);
+  assert.deepEqual(pt.memberInstanceIds, [0, 6, 7, 8, 9]);
+  assert.deepEqual(pt.supportInstanceIds, [10, 1, 2, 3, 4]);
   assert.equal(new Set(pt.supportInstanceIds.map(id => input.cards[id].characterId)).size, 5);
   input.target = "score"; input.missionSupport = false;
   const score = run(input).outcome.best;
@@ -607,8 +609,8 @@ test("mission Pt jointly selects the main team and five remaining distinct-chara
   input.minTotalPower = 0;
   input.cards[5].isExcluded = true;
   const excluded = verify();
-  assert.ok(!excluded.memberInstanceIds.includes(5) && !excluded.supportInstanceIds.includes(5));
-  assert.equal(excluded.supportInstanceIds.length, 4);
+  assert.ok(!excluded.memberInstanceIds.includes(5));
+  assert.equal(excluded.supportInstanceIds.length, 5);
 });
 
 test("power display preserves fractional scoring inputs and native display conversion boundaries", () => {
@@ -624,8 +626,8 @@ test("power display preserves fractional scoring inputs and native display conve
 
 test("single WASM rejects obsolete parameter and fixed-window rules before search", () => {
   const input = small();
-  assert.equal(input.scoringRulesVersion, "hhwx-single-medley-foundation-v5");
-  for (const scoringRulesVersion of ["hhwx-single-medley-foundation-v1", "hhwx-single-medley-foundation-v2", "hhwx-single-medley-foundation-v3", "hhwx-single-medley-foundation-v4", "unsupported"]) {
+  assert.equal(input.scoringRulesVersion, "hhwx-single-medley-foundation-v6");
+  for (const scoringRulesVersion of ["hhwx-single-medley-foundation-v1", "hhwx-single-medley-foundation-v2", "hhwx-single-medley-foundation-v3", "hhwx-single-medley-foundation-v4", "hhwx-single-medley-foundation-v5", "unsupported"]) {
     assert.throws(() => run({ ...input, scoringRulesVersion }), /unsupported single-song input or scoring version/);
   }
 });

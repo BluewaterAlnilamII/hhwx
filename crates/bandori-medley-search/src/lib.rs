@@ -17,6 +17,9 @@ mod output;
 mod parameters;
 #[cfg(test)]
 mod profiling;
+mod score_control;
+mod score_control_route;
+mod score_control_teams;
 mod search;
 mod single;
 mod single_event;
@@ -39,6 +42,7 @@ pub use output::{
     MedleySearchDiagnosticsV1, MedleySearchOutcomeV1, MedleySearchSolutionV1, MedleySearchTeamV1,
     SearchIncompleteReasonV1,
 };
+pub use score_control::{ScoreControlResult, decode_score_control_input, search_score_control};
 pub use search::search_medley;
 pub use single::{
     SINGLE_INPUT_VERSION, SINGLE_RULES_VERSION, SingleSearchDiagnosticsV1, SingleSearchInputV1,

@@ -20,7 +20,7 @@ pub enum SingleEventRuleV1 {
     },
 }
 
-fn soft_cap(value: f64, divisor: f64, caps: &[f64]) -> f64 {
+pub(crate) fn soft_cap(value: f64, divisor: f64, caps: &[f64]) -> f64 {
     let mut remaining = value.max(0.0);
     let mut scaled = 0.0;
     for (index, cap) in caps.iter().enumerate() {

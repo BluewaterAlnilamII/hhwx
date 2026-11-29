@@ -24,6 +24,7 @@ struct ComboGroup {
 pub(crate) struct PreparedSong<'input> {
     song: &'input MedleySongV1,
     combo_groups: Vec<ComboGroup>,
+    medley_windows: bool,
     coefficient: f64,
     trigger_times: [f64; 6],
     window_starts: [usize; 6],
@@ -179,6 +180,7 @@ impl<'input> PreparedSong<'input> {
         Ok(Self {
             song: self.song,
             combo_groups: self.combo_groups.clone(),
+            medley_windows: self.medley_windows,
             coefficient: self.coefficient,
             trigger_times: starts,
             window_starts: std::array::from_fn(|w| {
@@ -341,6 +343,7 @@ impl<'input> PreparedSong<'input> {
         Ok(Self {
             song,
             combo_groups,
+            medley_windows: single_fever.is_none(),
             coefficient: (3.0 + 0.03 * (f64::from(song.play_level) - 5.0)) / f64::from(note_count),
             trigger_times,
             window_starts,
@@ -359,6 +362,131 @@ impl<'input> PreparedSong<'input> {
             .collect()
     }
 
+    /// Overlapping medley windows can apply two discounts to the same base note.
+    /// Rounding then need not be monotone, so these skills cannot supply pruning bounds.
+    pub(crate) fn uniform_score_is_monotone(&self, skill: ResolvedScoreSkillV1) -> bool {
+        !self.medley_windows
+            || !matches!(
+                skill.behavior,
+                SkillBehaviorV1::PerfectOnly { .. } | SkillBehaviorV1::GreatOrWorseHalf { .. }
+            )
+            || skill_multiplier(skill, 1, self.perfect_rate, self.judgment_multiplier) >= 1.0
+            || self
+                .trigger_times
+                .windows(2)
+                .all(|pair| pair[0] + skill.duration_seconds < pair[1])
+    }
+
+    /// A uniform skill has one activation schedule and one integer score for all orders.
+    pub(crate) fn uniform_manual_score(
+        &self,
+        skill: ResolvedScoreSkillV1,
+        parameter: f64,
+    ) -> Result<u64, ExactScoreFailure> {
+        let bases = self.base_scores(parameter)?;
+        let mut total = self.base_total(&bases);
+        let mut start = self.trigger_times[0];
+        for (slot, trigger) in self.trigger_times.iter().copied().enumerate() {
+            if self.medley_windows {
+                start = trigger;
+            } else if slot != 0 {
+                start = trigger.max(
+                    (start + skill.duration_seconds) + crate::single_score::SKILL_WAIT_SECONDS,
+                );
+            }
+            total += self.single_window_extra(&bases, skill, slot, start)?.0;
+        }
+        u64::try_from(total).map_err(|_| ExactScoreFailure::ArithmeticOverflow)
+    }
+
+    /// AUTO forces PERFECT for skills and uses the regional
+    /// constant for every note. All arithmetic before either integer truncation
+    /// is single precision, including the separate crescendo addition.
+    pub(crate) fn auto_note_base(
+        &self,
+        parameter: f64,
+        factor: f32,
+    ) -> Result<u32, ExactScoreFailure> {
+        let count = self.song.notes.len();
+        let level_rate = 1.0_f32 + (i32::from(self.song.play_level) - 5) as f32 * 0.01;
+        let note_base = ((parameter as f32 * level_rate) / count as f32) * 3.0;
+        floor_to_u32(f64::from(note_base * factor))
+    }
+
+    pub(crate) fn uniform_auto_score(
+        &self,
+        skill: ResolvedScoreSkillV1,
+        parameter: f64,
+        factor: f32,
+    ) -> Result<u64, ExactScoreFailure> {
+        self.uniform_auto_score_from_base(skill, self.auto_note_base(parameter, factor)?)
+    }
+
+    pub(crate) fn uniform_auto_score_from_base(
+        &self,
+        skill: ResolvedScoreSkillV1,
+        base: u32,
+    ) -> Result<u64, ExactScoreFailure> {
+        let total = u64::from(base) * self.song.notes.len() as u64;
+        let percent = match skill.behavior {
+            SkillBehaviorV1::Neutral => return Ok(total),
+            SkillBehaviorV1::Score { score_up_percent }
+            | SkillBehaviorV1::ScoreOnPerfect { score_up_percent }
+            | SkillBehaviorV1::PerfectOnly { score_up_percent }
+            | SkillBehaviorV1::GreatOrWorseHalf { score_up_percent } => score_up_percent,
+            SkillBehaviorV1::ContinuedPerfect {
+                active_score_up_percent,
+                ..
+            } => active_score_up_percent,
+        } as f32;
+        let multiplier = 1.0 + percent / 100.0;
+        let adjusted = |rate: f32| floor_to_u32(f64::from(base as f32 * rate)).map(u64::from);
+        let mut sum = total;
+        let mut start = self.trigger_times[0];
+        for (slot, trigger) in self.trigger_times.iter().copied().enumerate() {
+            if slot != 0 {
+                start = trigger.max(
+                    (start + skill.duration_seconds) + crate::single_score::SKILL_WAIT_SECONDS,
+                );
+            }
+            // Notes in a frame are judged before the skill queue advances.
+            // In chart time this excludes every note tied with the activation.
+            let first = self.song.notes.partition_point(|n| n.time_seconds <= start);
+            let last = self
+                .song
+                .notes
+                .partition_point(|n| n.time_seconds <= start + skill.duration_seconds);
+            let covered = last - first;
+            if covered == 0 {
+                continue;
+            }
+            sum -= u64::from(base) * covered as u64;
+            if skill.is_rate_up_with_perfect {
+                // The supported crescendo skill gains 0.5 percentage points on
+                // the current PERFECT, up to 50 points, resetting on activation.
+                let capped = |n: usize| multiplier + (n.min(100) as f32 * 0.5) / 100.0;
+                let prefix = covered.min(99);
+                for n in 1..=prefix {
+                    sum += adjusted(capped(n))?;
+                }
+                if covered > prefix {
+                    sum += adjusted(capped(100))? * (covered - prefix) as u64;
+                }
+            } else {
+                sum += adjusted(multiplier)? * covered as u64;
+            }
+        }
+        Ok(sum)
+    }
+
+    fn base_total(&self, bases: &[u32]) -> i128 {
+        self.combo_groups
+            .iter()
+            .zip(bases)
+            .map(|(group, score)| i128::from(*score) * (group.end - group.start) as i128)
+            .sum()
+    }
+
     /// Shared integer window scorer; callers choose their order distribution.
     pub(crate) fn contributions(
         &self,
@@ -367,12 +495,7 @@ impl<'input> PreparedSong<'input> {
     ) -> Result<(i128, [[i128; 5]; 6]), ExactScoreFailure> {
         let prepared = self.prepare_skills(skills)?;
         let base = self.base_scores(parameter)?;
-        let total = self
-            .combo_groups
-            .iter()
-            .zip(&base)
-            .map(|(group, score)| i128::from(*score) * (group.end - group.start) as i128)
-            .sum();
+        let total = self.base_total(&base);
         Ok((
             total,
             self.window_contributions(&base, &prepared, [true; 5])?,
@@ -620,6 +743,194 @@ mod tests {
 
     const FIXTURE: &str =
         include_str!("../../bandori-medley-model/tests/fixtures/valid-fixed-medley-v1.json");
+
+    #[test]
+    fn first_song_uniform_manual_score_matches_medley_across_long_combos_and_overlaps() {
+        let mut input: FixedMedleyEvaluationInputV1 = serde_json::from_str(FIXTURE).unwrap();
+        let mut skill = input.cards[0].skill;
+        skill.duration_seconds = 4.0;
+        skill.behavior = SkillBehaviorV1::PerfectOnly {
+            score_up_percent: 50.0,
+        };
+        let song = &mut input.songs[0];
+        song.notes = (0..1200)
+            .map(|i| ScoringNoteV1 {
+                note_id: i,
+                time_seconds: f64::from(i) / 10.0,
+                is_skill_trigger: [0, 20, 300, 700, 800, 1100].contains(&i),
+            })
+            .collect();
+        for (accuracy, monotone) in [(0.25, false), (1.0, true)] {
+            let prepared = PreparedSong::new(song, 0, accuracy).unwrap();
+            assert_eq!(prepared.uniform_score_is_monotone(skill), monotone);
+            let expected = prepared.score_range([skill; 5], 280_000.0, 2).unwrap();
+            let score = prepared.uniform_manual_score(skill, 280_000.0).unwrap();
+            assert_eq!(i128::from(score), expected.minimum_score);
+            assert_eq!(i128::from(score), expected.maximum_score);
+            let free = PreparedSong::single(song, accuracy, &[false; 1200]).unwrap();
+            assert_ne!(score, free.uniform_manual_score(skill, 280_000.0).unwrap());
+        }
+    }
+
+    #[test]
+    fn auto_uses_both_float32_truncations_and_excludes_all_activation_time_ties() {
+        let mut input: FixedMedleyEvaluationInputV1 = serde_json::from_str(FIXTURE).unwrap();
+        let mut skill = input.cards[0].skill;
+        let song = &mut input.songs[0];
+        song.play_level = 19;
+        song.notes = (0..36)
+            .map(|i| ScoringNoteV1 {
+                note_id: i,
+                time_seconds: f64::from(i),
+                is_skill_trigger: i % 6 == 0,
+            })
+            .collect();
+        skill.duration_seconds = 3.0;
+        skill.behavior = SkillBehaviorV1::Neutral;
+        skill.is_rate_up_with_perfect = false;
+        let prepared = PreparedSong::single(song, 0.0, &[false; 36]).unwrap();
+        // Just below 145 in double precision; the client produces 145 exactly.
+        assert_eq!(
+            prepared.uniform_auto_score(skill, 2035.0877052631579, 0.75),
+            Ok(36 * 145)
+        );
+        song.play_level = 5;
+        skill.behavior = SkillBehaviorV1::ScoreOnPerfect {
+            score_up_percent: 110.0,
+        };
+        let prepared = PreparedSong::single(song, 0.0, &[false; 36]).unwrap();
+        // 30.75 truncates to 30; 30 * 2.1f truncates to 62.
+        assert_eq!(
+            prepared.uniform_auto_score(skill, 492.0, 0.75),
+            Ok(18 * (30 + 62))
+        );
+
+        let rows = [
+            (0.0, true),
+            (0.0, false),
+            (0.25, true),
+            (1.0, false),
+            (1.0_f64.next_up(), false),
+            (1.75, false),
+            (1.75_f64.next_up(), false),
+            (2.75, false),
+            (2.75_f64.next_up(), false),
+            (5.0, true),
+            (9.0, true),
+            (13.0, true),
+            (17.0, true),
+        ];
+        song.notes = rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, (t, trigger))| ScoringNoteV1 {
+                note_id: i as u32,
+                time_seconds: t,
+                is_skill_trigger: trigger,
+            })
+            .collect();
+        skill.duration_seconds = 1.0;
+        skill.behavior = SkillBehaviorV1::PerfectOnly {
+            score_up_percent: 100.0,
+        };
+        for accuracy in [0.0, 0.73, 1.0] {
+            let prepared = PreparedSong::single(song, accuracy, &[false; 13]).unwrap();
+            // The trigger at .25 benefits from the preceding skill, then waits
+            // until 1.75. Only .25, 1, 1.75+ulp and 2.75 get doubled.
+            assert_eq!(
+                prepared.uniform_auto_score(skill, 1300.0, 0.5),
+                Ok(17 * 150)
+            );
+            assert_eq!(
+                prepared.uniform_auto_score(skill, 1300.0, 0.75),
+                Ok(17 * 225)
+            );
+        }
+    }
+
+    #[test]
+    fn auto_matches_a_note_by_note_perfect_skill_reference_across_the_crescendo_cap() {
+        let mut input: FixedMedleyEvaluationInputV1 = serde_json::from_str(FIXTURE).unwrap();
+        let song = &mut input.songs[0];
+        song.play_level = 27;
+        song.notes = (0..800)
+            .map(|i| ScoringNoteV1 {
+                note_id: i,
+                time_seconds: f64::from(i / 2) / 16.0,
+                is_skill_trigger: [0, 80, 270, 400, 540, 680].contains(&i),
+            })
+            .collect();
+        let prepared = PreparedSong::single(song, 0.32, &[false; 800]).unwrap();
+        let mut skill = input.cards[0].skill;
+        skill.duration_seconds = 3.75;
+        let cases = [
+            (
+                SkillBehaviorV1::Score {
+                    score_up_percent: 100.0,
+                },
+                true,
+                2.0_f32,
+            ),
+            (
+                SkillBehaviorV1::ScoreOnPerfect {
+                    score_up_percent: 80.0,
+                },
+                false,
+                1.8,
+            ),
+            (
+                SkillBehaviorV1::GreatOrWorseHalf {
+                    score_up_percent: 80.0,
+                },
+                false,
+                1.8,
+            ),
+            (
+                SkillBehaviorV1::ContinuedPerfect {
+                    active_score_up_percent: 80.0,
+                    fallback_score_up_percent: 1.0,
+                },
+                false,
+                1.8,
+            ),
+        ];
+        for (behavior, crescendo, active) in cases {
+            skill.behavior = behavior;
+            skill.is_rate_up_with_perfect = crescendo;
+            let mut windows = Vec::new();
+            for note in song.notes.iter().filter(|note| note.is_skill_trigger) {
+                let previous_end: f64 = windows.last().map_or(-1.0, |&(_, end)| end);
+                let begin = note.time_seconds.max(previous_end + 0.75);
+                windows.push((begin, begin + 3.75));
+            }
+            for regional in [0.5_f32, 0.75] {
+                let power = 290_431.125_f64;
+                let base = ((power as f32 * 1.22_f32 / 800.0) * 3.0 * regional) as u32;
+                let mut counts = [0; 6];
+                let mut total = 0;
+                for note in &song.notes {
+                    let mut rate = 1.0;
+                    if let Some(i) = windows.iter().position(|&(start, end)| {
+                        note.time_seconds > start && note.time_seconds <= end
+                    }) {
+                        counts[i] += 1;
+                        let rise = if crescendo {
+                            (counts[i] as f32 * 0.5).min(50.0)
+                        } else {
+                            0.0
+                        };
+                        rate = active + rise / 100.0;
+                    }
+                    total += (base as f32 * rate) as u64;
+                }
+                assert!(counts.into_iter().any(|n| n > 100));
+                assert_eq!(
+                    prepared.uniform_auto_score(skill, power, regional),
+                    Ok(total)
+                );
+            }
+        }
+    }
 
     #[test]
     fn queued_windows_share_medley_multipliers_floors_and_inclusive_endpoints() {
