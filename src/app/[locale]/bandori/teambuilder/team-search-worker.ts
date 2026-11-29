@@ -25,6 +25,7 @@ import {
   type UserGameProfilePayload,
 } from "@/lib/user-game-profile-payload";
 import { BANDORI_AREA_ITEM_IDS_BY_GROUP } from "@/lib/bandori-area-item-groups";
+import { getBandoriServerCode, parseBandoriServerParam, type BandoriServer } from "@/lib/bandori-server";
 import {
   ATTRIBUTE_AREA_ITEM_IDS,
   BAND_AREA_ITEM_GROUP_KEYS,
@@ -37,8 +38,10 @@ import {
 } from "@/lib/bandori/medley-foundation";
 import { buildSingleSearchInput, type SingleSearchInputV1, type SingleSearchRunV1, type SingleSearchSolutionV1, type SingleSettings } from "@/lib/bandori/team-builder/single-source";
 import { createEventPointOptions, resolveBandoriTeamSearchEventMode } from "@/lib/bandori/team-builder/core/events";
+import { scoreControlLiveType, supportsScoreControl, type ScoreControlResult, type ScoreControlRun, type ScoreControlSettings } from "@/lib/bandori/team-builder/score-control";
 import { MEDLEY_SEARCH_SOURCE_SCHEMA_VERSION } from "@/lib/bandori/medley-foundation/contracts";
-import initMedleyWasm, { runMedleySearchJson, runSingleSearchJson } from "@/lib/bandori/medley-wasm/pkg/bandori_medley";
+import { getSkillChordWarning, normalizeBestdoriScoringChart, type SkillChordWarning } from "@/lib/bandori/medley-foundation/chart";
+import initMedleyWasm, { runMedleySearchJson, runScoreControlJson, runSingleSearchJson } from "@/lib/bandori/medley-wasm/pkg/bandori_medley";
 import { resolveBandoriCardMapForServerWithJpFallback } from "@/lib/bandori/cards/regional-extensions";
 import { getGameProfileCardMaxEpisodeCount } from "@/lib/bandori/cards/game-profile-card";
 import { hasTrainedCardArt } from "@/lib/bandori/cards/training";
@@ -226,7 +229,7 @@ export type BandoriMedleyFrontendFinalDto = {
   };
 };
 
-type TeamSearchWorkerSearchResult = BandoriTeamSearchResponse | BandoriMedleyFrontendFinalDto;
+type TeamSearchWorkerSearchResult = BandoriTeamSearchResponse | BandoriMedleyFrontendFinalDto | ScoreControlResult;
 
 type TeamSearchWorkerMessageEnvelope = {
   messages?: TeamSearchWorkerMessages;
@@ -272,7 +275,9 @@ type TeamSearchWorkerSearchRequest = TeamSearchWorkerMessageEnvelope & {
     target: BandoriTeamSearchTarget;
     resultLimit: number;
     maxSearchDurationMs: number;
+    scoreControlDeadlineMs?: number;
     medleyMode?: MedleyCalculationMode;
+    scoreControl?: ScoreControlSettings;
     constraints?: BandoriTeamSearchConstraints;
   };
 };
@@ -292,13 +297,25 @@ export type TeamSearchWorkerPreloadRequest = TeamSearchWorkerMessageEnvelope & {
 
 export type TeamSearchWorkerRequest = TeamSearchWorkerSearchRequest;
 
-export type TeamSearchWorkerMessage = TeamSearchWorkerPreloadRequest | TeamSearchWorkerSearchRequest;
+type ChartCheckRequest = TeamSearchWorkerMessageEnvelope & {
+  type: "check-chart";
+  requestId: string;
+  song: NonNullable<TeamSearchWorkerPreloadRequest["song"]>;
+};
+
+export type TeamSearchWorkerMessage = TeamSearchWorkerPreloadRequest | TeamSearchWorkerSearchRequest | ChartCheckRequest;
 
 export type TeamSearchWorkerResponse =
   | {
       requestId: string;
       type: "preload";
       ok: true;
+    }
+  | {
+      requestId: string;
+      type: "check-chart";
+      ok: true;
+      warning: SkillChordWarning | null;
     }
   | {
       requestId: string;
@@ -316,7 +333,7 @@ export type TeamSearchWorkerResponse =
     }
   | {
       requestId: string;
-      type: "preload" | "search";
+      type: "preload" | "search" | "check-chart";
       ok: false;
       error: string;
       inputIssue?: SearchInputIssue;
@@ -921,16 +938,53 @@ async function runSingleSearch(
     evaluatedTeamCount: d.evaluatedTeams, hydratedResultCount: results.length,
     prunedBranchCount: d.prunedNodes, elapsedMs: finished - started,
     supportBandEnabled: input.missionSupport,
-    supportCandidateCount: input.missionSupport ? input.cards.filter(c => !c.isExcluded).length : 0,
+    supportCandidateCount: input.missionSupport ? input.cards.length : 0,
     supportEvaluationCount: input.missionSupport ? d.evaluatedTeams : 0,
     isExhaustive: outcome.status === "exact", timedOut: outcome.reason === "timed_out",
     searchMode: outcome.status === "exact" ? "exact" : "bounded",
   } };
 }
 
-async function preloadSearchData(request: TeamSearchWorkerPreloadRequest): Promise<void> {
+async function runScoreControl(
+  input: SingleSearchInputV1,
+  settings: ScoreControlSettings,
+  event: TeamSearchWorkerSearchRequest["event"],
+  profileServer: BandoriServer | null,
+  effectiveCards: EffectiveProfileCard[],
+  cardsById: CardsResponse,
+  deadline: number,
+): Promise<ScoreControlResult> {
+  await initMedleyWasm();
+  const { currentPt, targetPt, finishOnly } = settings;
+  const versusFormula = event.eventType === "versus" ? event.formula : null;
+  const autoRemaining = scoreControlLiveType(event.eventType) === "free" ? settings.autoRemaining : null;
+  if (autoRemaining !== null && autoRemaining > 0 && profileServer === null) {
+    throw new MedleyFoundationInputError("INVALID_PROFILE", "profile.server", "Auto Live requires a known game server");
+  }
+  const server = profileServer === null ? undefined : getBandoriServerCode(profileServer);
+  const run: ScoreControlRun = JSON.parse(runScoreControlJson(
+    JSON.stringify({ single: input, currentPt, targetPt, finishOnly, allowAutoFinishBoost: settings.allowAutoFinishBoost, versusFormula, versusPlacement: settings.versusPlacement,
+      festivalFormula: event.eventType === "festival" ? event.formula : undefined,
+      medleyFirstSong: event.eventType === "medley", autoRemaining: autoRemaining ?? 0, server }),
+    () => performance.now() >= deadline ? "timed_out" : undefined,
+  ));
+  const displayCard = (instanceId: number) => mapMedleyDisplayCard(instanceId, input, effectiveCards, cardsById);
+  return {
+    kind: "scoreControl", currentPt, targetPt, autoRemaining,
+    status: run.status, reason: run.reason, proof: run.proof,
+    plays: run.plays, changes: run.changes, fireUsed: run.fireUsed, autoUsed: run.autoUsed,
+    segments: run.segments.map(({ memberInstanceIds, configurationIndex, supportInstanceIds, ...leg }) => ({
+      ...leg,
+      cards: memberInstanceIds.map(displayCard),
+      areaItems: describeAreaItemConfiguration(input.areaConfigurations[configurationIndex].selectedAreaItemIds),
+      supportCards: supportInstanceIds.map(displayCard),
+    })),
+  };
+}
+
+async function preloadSearchData(request: TeamSearchWorkerPreloadRequest) {
   const messages = getWorkerMessages(request.messages);
-  await withIntegrityRefreshRetry(async (forceRefresh) => {
+  return withIntegrityRefreshRetry(async (forceRefresh) => {
     const songs = [
       ...(request.song ? [request.song] : []),
       ...(request.songs ?? []),
@@ -971,10 +1025,16 @@ async function runSearchAttempt(
   request: TeamSearchWorkerSearchRequest,
   options: TeamSearchWorkerRunOptions = {},
   forceRefresh = false,
+  deadline = Infinity,
 ): Promise<TeamSearchWorkerSearchResult> {
   const messages = getWorkerMessages(request.messages);
+  const control = request.calculation.scoreControl;
+  if (control && (!supportsScoreControl(request.event.eventType) || request.live.type !== scoreControlLiveType(request.event.eventType))) {
+    throw new MedleyFoundationInputError("INVALID_PARAMETER", "eventRule", "unsupported event or live type for score control");
+  }
   const songId = Math.trunc(request.song.songId);
-  const medleySongs = request.event.eventType === "medley" ? request.songs?.slice(0, 3) ?? [] : [];
+  const fullMedley = request.event.eventType === "medley" && !control;
+  const medleySongs = fullMedley ? request.songs?.slice(0, 3) ?? [] : [];
   const chartRequests = medleySongs.length > 0
     ? medleySongs.map((song) => (
       getChartData(
@@ -1031,7 +1091,7 @@ async function runSearchAttempt(
       return {
         ...effectiveCard,
         cardInstanceKey: `profile:${card.cardId}`,
-        isExcluded: excludedCardIds.has(card.cardId),
+        isExcluded: excludedCardIds.has(card.cardId) || (control !== undefined && card.isExcluded),
       };
     });
   const temporaryCards = request.cards.temporaryCards.map((card, index) => ({
@@ -1048,7 +1108,7 @@ async function runSearchAttempt(
   ));
   const eventBonus = mergeEventBonus(request.event.baseBonus ?? null, request.event.bonusOverride);
   assertTeamSearchRequestReferences({
-    cardIds: userCards.filter((card) => !card.isExcluded).map((card) => card.cardId),
+    cardIds: userCards.map((card) => card.cardId),
     eventCardIds: getEventBonusCardIds(eventBonus),
     areaItemIds: userAreaItems.map((item) => item.areaItemId),
     externalSkillIds: (request.live.otherPlayerSkills ?? []).map((skill) => skill.skillId),
@@ -1077,7 +1137,7 @@ async function runSearchAttempt(
     cardInstanceKey: cardInstanceKeyById.get(card.cardId),
   }));
 
-  if (request.event.eventType === "medley") {
+  if (fullMedley) {
     if (medleySongs.length !== 3) {
       throw new Error(messages.selectMedleySongs);
     }
@@ -1133,10 +1193,14 @@ async function runSearchAttempt(
     liveBoostCount: request.live.liveBoostCount, challengeCpCost: request.live.challengeCpCost,
   };
   const { input } = buildSingleSearchInput({
+    scoreControl: Boolean(control),
     profilePayload, cardsById: cachedCards, charactersById, skillsById, areaItemsById, songsById, eventBonus,
     perfectRatePercentText: request.song.perfectRatePercentText ?? String(request.song.perfectRate * 100),
     song: { songIdText: String(songId), difficulty: request.song.difficulty, chart: chartSnapshot.value.chart }, settings,
   });
+  if (control) {
+    return runScoreControl(input, control, request.event, parseBandoriServerParam(server), effectiveCards, cardsById, deadline);
+  }
   return runSingleSearch(request, input, settings, effectiveCards, cardsById, options);
 
 }
@@ -1146,14 +1210,28 @@ function runSearch(
   options: TeamSearchWorkerRunOptions = {},
 ): Promise<TeamSearchWorkerSearchResult> {
   const messages = getWorkerMessages(request.messages);
+  // Leave time to serialize the completed route and deliver it before the UI's wall-clock deadline.
+  const controlBudget = Math.min(30_000, request.calculation.maxSearchDurationMs,
+    (request.calculation.scoreControlDeadlineMs ?? Infinity) - Date.now());
+  const deadline = performance.now() + controlBudget - 150;
   return withIntegrityRefreshRetry(
-    (forceRefresh) => runSearchAttempt(request, options, forceRefresh),
+    (forceRefresh) => runSearchAttempt(request, options, forceRefresh, deadline),
     messages,
   );
 }
 
 self.onmessage = (event: MessageEvent<TeamSearchWorkerMessage>) => {
   const messages = getWorkerMessages(event.data.messages);
+  if (event.data.type === "check-chart") {
+    const { song, requestId, type } = event.data;
+    void getChartData(`/api/bandori/charts/${song.songId}/${song.difficulty}`, messages)
+      .then(({ value: { chart } }) => {
+        normalizeBestdoriScoringChart(chart);
+        self.postMessage({ requestId, type, ok: true, warning: getSkillChordWarning(chart) } satisfies TeamSearchWorkerResponse);
+      })
+      .catch(() => self.postMessage({ requestId, type, ok: false, error: messages.chartDataInvalid } satisfies TeamSearchWorkerResponse));
+    return;
+  }
   if (event.data.type === "preload") {
     void preloadSearchData(event.data)
       .then(() => {

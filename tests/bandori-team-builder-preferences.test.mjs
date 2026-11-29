@@ -4,6 +4,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { groupedIntegerInputProps, parseIntegerMinimum } from "../src/lib/grouped-integer-input.ts";
+import { scoreControlLiveType, supportsScoreControl } from "../src/lib/bandori/team-builder/score-control.ts";
+import { nextAutoReset } from "../src/app/[locale]/bandori/teambuilder/useAutoAllowance.ts";
 
 // Execute the page's storage boundary without mounting the authenticated UI.
 const source = await readFile(new URL("../src/app/[locale]/bandori/teambuilder/page.tsx", import.meta.url), "utf8");
@@ -34,6 +36,26 @@ function createStorage() {
   const values = new Map();
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 }
+
+test("score-control preferences accept explicit choices and preserve other Live preferences", () => {
+  const storage = createStorage();
+  const prefs = loadPreferences(storage);
+  storage.setItem(prefs.key, JSON.stringify({ songId: "7", allowAutoFinishBoost: "true", controlPlacement: 5 }));
+  assert.deepEqual(plain(prefs.read()), { songId: "7" });
+  prefs.write({ allowApproachBoost: false, allowAutoFinishBoost: true });
+  prefs.write({ controlPlacement: "5" });
+  assert.deepEqual(plain(loadPreferences(storage).read()), {
+    songId: "7", allowApproachBoost: false, allowAutoFinishBoost: true, controlPlacement: "5",
+  });
+});
+
+test("each server gives a fresh Auto Live allowance at its game-day boundary", () => {
+  for (const [server, boundary] of [[0, "19:00"], [1, "08:00"], [2, "20:00"], [3, "20:00"]]) {
+    const reset = Date.parse(`2026-11-30T${boundary}:00Z`);
+    assert.equal(nextAutoReset(server, reset - 1), reset);
+    assert.equal(nextAutoReset(server, reset), reset + 86_400_000);
+  }
+});
 
 test("team minimums preserve formatted and invalid saved drafts until corrected", () => {
   const storage = createStorage();
@@ -180,11 +202,19 @@ test("delayed event data and forced modes preserve the manually selected live ty
   const choose = panelValue("updateLiveType", { ...preferences, setPreferredLiveType: (value) => { preferredLiveType = value; } });
   choose("challenge");
   assert.deepEqual(["none", "challenge", "medley", "story", "challenge"].map((selectedEventType) => (
-    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType })
+    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl: false })
   )), ["multi", "challenge", "free", "multi", "challenge"]);
+  for (const [selectedEventType, expectedLive, available] of [
+    ["challenge", "challenge", false], ["story", "multi", false], ["versus", "versus", true], ["festival", "versus", true],
+  ]) {
+    const liveType = panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl:true });
+    assert.equal(liveType, expectedLive);
+    assert.equal(panelValue("controlAvailable", { controlEvent:supportsScoreControl(selectedEventType), selectedEventType, liveType, scoreControlLiveType }), available);
+  }
+  assert.equal(loadPreferences(storage).read().liveType, "challenge");
   choose("multi");
   assert.deepEqual(["medley", "versus", "festival", "story"].map((selectedEventType) => (
-    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType })
+    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl: false })
   )), ["free", "versus", "versus", "multi"]);
   for (const eventType of ["none", ...preferences.SUPPORTED_EVENT_TYPES]) {
     for (const preferred of ["free", "multi", "challenge", "versus"]) {

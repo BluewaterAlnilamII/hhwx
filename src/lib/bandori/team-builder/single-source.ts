@@ -10,7 +10,7 @@ import { resolveBestdoriScoreSkill } from "../medley-foundation/skills";
 import { failInput, readRecord } from "../medley-foundation/errors";
 
 export const SINGLE_SEARCH_INPUT_VERSION = "hhwx-single-search-input-v1" as const;
-export const SINGLE_SCORING_RULES_VERSION = "hhwx-single-medley-foundation-v5" as const;
+export const SINGLE_SCORING_RULES_VERSION = "hhwx-single-medley-foundation-v6" as const;
 
 export type SingleEventRuleV1 = { kind: "none" } | { kind: "normal"; base: number; divisor: number; formula: number } | { kind: "challenge"; modern: boolean };
 export type SingleSearchInputV1 = {
@@ -106,12 +106,13 @@ export function buildSingleSearchInput(source: {
   perfectRatePercentText: string;
   song: FixedSongSourceSelectionV1;
   settings: SingleSettings;
+  scoreControl?: boolean;
 }): { input: SingleSearchInputV1; calculatedCards: CalculatedProfileCardV1[] } {
   const path = "sourceInput";
   const roster = buildSearchRoster(source, path);
   const settings = source.settings;
   for (const [key, allowed] of [
-    ["eventType", ["none", "story", "challenge", "versus", "live_try", "mission_live", "festival"]],
+    ["eventType", ["none", "story", "challenge", "versus", "live_try", "mission_live", "festival", "medley"]],
     ["liveType", ["free", "multi", "challenge", "versus"]],
     ["target", ["score", "eventPoint"]],
     ["encoreSkillSource", ["self", "other1", "other2", "other3", "other4"]],
@@ -122,7 +123,7 @@ export function buildSingleSearchInput(source: {
   const mode = resolveBandoriTeamSearchEventMode(settings.eventType, settings.liveType);
   const songId = parseSongIdText(source.song.songIdText);
   const difficulty = readSourceDifficulty(source.song.difficulty, "song.difficulty");
-  const { notes, fever } = normalizeSingleScoringChart(source.song.chart, resolveBandoriTeamSearchUseFever(settings));
+  const { notes, fever } = normalizeSingleScoringChart(source.song.chart, !source.scoreControl && resolveBandoriTeamSearchUseFever(settings));
   const eventCards = roster.calculatedCards.map(card => ({ ...card, baseParam: card.baseParameter, characterParam: card.characterParameter }));
   const multi = settings.liveType === "multi";
   const external = settings.otherPlayerSkills ?? [];

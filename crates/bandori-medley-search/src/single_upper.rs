@@ -326,15 +326,10 @@ impl SingleUpperShared {
             groups,
             input.point_bonus_rates.iter().map(|&b| [b, 0.0]).collect(),
         )?;
-        let support_values: Vec<_> = input.support_powers.iter().map(|&v| [v, 0.0]).collect();
         let support = if input.mission_support {
             // Fewer than five remaining support characters is legal; using the
-            // five largest card powers (even duplicate characters) is an upper.
-            let mut powers: Vec<_> = groups
-                .iter()
-                .flatten()
-                .map(|&i| support_values[i as usize][0])
-                .collect();
+            // five largest owned powers, including main-team exclusions, is an upper.
+            let mut powers = input.support_powers.clone();
             powers.sort_by(|a, b| b.total_cmp(a));
             powers.into_iter().take(5).try_fold(0.0, add_up)?
         } else {

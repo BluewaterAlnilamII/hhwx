@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub const SINGLE_INPUT_VERSION: &str = "hhwx-single-search-input-v1";
-pub const SINGLE_RULES_VERSION: &str = "hhwx-single-medley-foundation-v5";
+pub const SINGLE_RULES_VERSION: &str = "hhwx-single-medley-foundation-v6";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -309,7 +309,7 @@ fn support_selection(input: &SingleSearchInputV1, members: [u32; 5]) -> (f64, Ve
     }
     let mut by_character = BTreeMap::new();
     for card in &input.cards {
-        if card.is_excluded || members.contains(&card.instance_id) {
+        if members.contains(&card.instance_id) {
             continue;
         }
         let entry = by_character
@@ -858,6 +858,214 @@ mod tests {
             min_leader_score_up_percent: 100.0,
             min_total_power: 0.0,
             result_limit: 5,
+        }
+    }
+
+    #[test]
+    fn score_control_witnesses_match_the_single_scorer_with_queued_skills_and_support() {
+        use crate::score_control_teams::generate_teams;
+
+        for skill_index in 0..6 {
+            let mut roster = input(skill_index, false, true);
+            roster.fever.fill(false);
+            roster.min_leader_score_up_percent = 0.0;
+            if skill_index == 0 || skill_index == 2 {
+                roster.perfect_rate = ExactProbabilityV1 {
+                    numerator: 0,
+                    decimal_scale: 0,
+                };
+            }
+            if skill_index == 4 {
+                roster.perfect_rate = ExactProbabilityV1 {
+                    numerator: 1,
+                    decimal_scale: 0,
+                };
+            }
+            let contexts = roster.cards[skill_index as usize].skill_contexts;
+            for card in &mut roster.cards {
+                card.skill_contexts = contexts;
+            }
+            roster.cards[6].is_excluded = true;
+            // Give the first card's character an alternative support candidate.
+            roster.cards[7].character_id = roster.cards[0].character_id;
+            if skill_index % 2 == 1 {
+                roster.min_total_power =
+                    leader_parameters(&roster, 0, [0, 1, 2, 3, 4]).unwrap()[2].deck_total_parameter;
+            }
+            roster.validate().unwrap();
+            let song = PreparedSong::single(
+                &roster.song,
+                exact_probability_to_f64(roster.perfect_rate),
+                &roster.fever,
+            )
+            .unwrap();
+            let entry = [4, 1, 2, 0, 3];
+            let mut observed = std::collections::BTreeSet::new();
+            let mut first = true;
+            let result = generate_teams(
+                &roster,
+                crate::score_control_teams::ControlLive::Free,
+                u64::MAX,
+                false,
+                Some((0, entry)),
+                |w| {
+                    if first {
+                        assert_eq!(w.member_instance_ids, entry);
+                        first = false;
+                    }
+                    let mut ids = w.member_instance_ids;
+                    ids.sort_unstable();
+                    let leader = w.member_instance_ids[2];
+                    let parameters =
+                        leader_parameters(&roster, w.configuration_index, ids).unwrap();
+                    let leader_at = ids.iter().position(|&id| id == leader).unwrap();
+                    let mut windows = team_windows(
+                        &roster,
+                        &song,
+                        ids,
+                        parameters[leader_at].deck_total_parameter,
+                    )
+                    .unwrap();
+                    windows.restrict_leaders(std::array::from_fn(|i| i == leader_at));
+                    let score = windows.scores()[0].average;
+                    let details = windows.details(
+                        ids,
+                        std::array::from_fn(|i| {
+                            ids.iter()
+                                .position(|&id| id == w.member_instance_ids[i])
+                                .unwrap()
+                        }),
+                        None,
+                    );
+                    assert_eq!(score, w.model_score as f64);
+                    assert_eq!(details.minimum_score, score);
+                    assert_eq!(details.maximum_score, score);
+                    let (power, support) = support_selection(&roster, ids);
+                    assert_eq!(power, w.support_power);
+                    assert_eq!(support, w.support_instance_ids);
+                    let bonus = (ids
+                        .iter()
+                        .map(|&i| roster.point_bonus_rates[i as usize])
+                        .sum::<f64>()
+                        * 100.0)
+                        .round()
+                        / 100.0;
+                    let at = |s: u64| {
+                        roster
+                            .event_rule
+                            .points(s as f64, None, bonus, power)
+                            .unwrap() as u64
+                    };
+                    assert_eq!(at(w.model_score), w.points);
+                    assert_eq!(at(w.score_min), w.points);
+                    if w.score_min > 0 {
+                        assert!(at(w.score_min - 1) < w.points);
+                    }
+                    if let Some(max) = w.score_max {
+                        assert_eq!(at(max), w.points);
+                        assert!(at(max + 1) > w.points);
+                    }
+                    observed.insert((w.configuration_index, ids, w.points));
+                    false
+                },
+                || false,
+            )
+            .unwrap();
+            assert!(result.exhaustive && result.has_legal_group);
+            let mut expected = std::collections::BTreeSet::new();
+            for mask in 0usize..(1 << roster.cards.len()) {
+                if mask.count_ones() != 5 {
+                    continue;
+                }
+                let cards: Vec<_> = roster
+                    .cards
+                    .iter()
+                    .filter(|c| mask & (1 << c.instance_id) != 0)
+                    .collect();
+                if cards.iter().any(|c| c.is_excluded)
+                    || cards
+                        .iter()
+                        .map(|c| c.character_id)
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        != 5
+                {
+                    continue;
+                }
+                let ids: [u32; 5] = cards
+                    .iter()
+                    .map(|c| c.instance_id)
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .unwrap();
+                for index in 0..roster.area_configurations.len() {
+                    if let Some(best) = evaluate(&roster, &song, index, ids).unwrap() {
+                        expected.insert((index, ids, best.event_point_base.unwrap() as u64));
+                    }
+                }
+            }
+            // The single scorer maximizes over leaders. Every optimum must occur;
+            // score control can additionally retain smaller reachable rewards.
+            assert!(expected.is_subset(&observed));
+            let lower = crate::score_control_teams::minimum_points(
+                &roster,
+                crate::score_control_teams::ControlLive::Free,
+            )
+            .unwrap();
+            let min = observed.iter().map(|t| t.2).min().unwrap();
+            let max = observed.iter().map(|t| t.2).max().unwrap();
+            assert!(lower <= min);
+            for (cap, single) in [
+                (min - 1, false),
+                (min, false),
+                ((min + max) / 2, false),
+                (min, true),
+                ((min + max) / 2, true),
+                (max, true),
+            ] {
+                let mut limited = std::collections::BTreeSet::new();
+                let out = generate_teams(
+                    &roster,
+                    crate::score_control_teams::ControlLive::Free,
+                    cap,
+                    single,
+                    None,
+                    |w| {
+                        let mut ids = w.member_instance_ids;
+                        ids.sort_unstable();
+                        limited.insert((w.configuration_index, ids, w.points));
+                        false
+                    },
+                    || false,
+                )
+                .unwrap();
+                assert!(out.exhaustive);
+                assert_eq!(
+                    limited,
+                    observed
+                        .iter()
+                        .copied()
+                        .filter(|x| if single { x.2 == cap } else { x.2 <= cap })
+                        .collect()
+                );
+            }
+            roster.min_total_power = 1e12;
+            assert_eq!(
+                crate::score_control_teams::minimum_points(
+                    &roster,
+                    crate::score_control_teams::ControlLive::Free
+                ),
+                None
+            );
+            roster.min_total_power = 0.0;
+            roster.min_leader_score_up_percent = 1e9;
+            assert_eq!(
+                crate::score_control_teams::minimum_points(
+                    &roster,
+                    crate::score_control_teams::ControlLive::Free
+                ),
+                None
+            );
         }
     }
 

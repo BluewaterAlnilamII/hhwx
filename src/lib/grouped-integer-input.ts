@@ -5,14 +5,16 @@ function integerDigits(value: string): string | null {
   return /^\d+$/.test(digits) ? digits : null;
 }
 
-/** An empty optional minimum and an explicit zero both mean unrestricted. */
-export function parseIntegerMinimum(value: string): number | null {
-  const text = value.trim();
-  if (!text) return 0;
-  const digits = integerDigits(text);
+export function parseNonNegativeInteger(value: string): number | null {
+  const digits = integerDigits(value);
   if (digits === null) return null;
   const number = Number(digits);
   return Number.isSafeInteger(number) ? number : null;
+}
+
+/** An empty optional minimum and an explicit zero both mean unrestricted. */
+export function parseIntegerMinimum(value: string): number | null {
+  return value.trim() ? parseNonNegativeInteger(value) : 0;
 }
 
 function formatInteger(digits: string): string {

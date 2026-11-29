@@ -19,6 +19,51 @@ function addNote(notes: SourceNote[], value: unknown, path: string): void {
   notes.push({ beat, isSkillTrigger: Object.hasOwn(note, "skill"), path });
 }
 
+function isScoringConnection(type: "Long" | "Slide", connections: unknown[], index: number): boolean {
+  const point = connections[index];
+  return index === 0 || index === connections.length - 1
+    || (type === "Slide" && !(isRecord(point) && Object.hasOwn(point, "hidden")));
+}
+
+export type SkillChordWarning = "manual" | "manualAndAuto";
+
+export function getSkillChordWarning(chart: readonly unknown[]): SkillChordWarning | null {
+  const beats = new Map<number, { count: number; hasSkill: boolean; hasOrdinaryRelease: boolean }>();
+  function addPoint(point: unknown, isLongEnd: boolean) {
+    if (!isRecord(point)) return;
+    const rawBeat = point.beat;
+    const beat = typeof rawBeat === "string" && rawBeat.trim() ? Number(rawBeat) : rawBeat;
+    if (typeof beat !== "number" || !Number.isFinite(beat)) return;
+    const group = beats.get(beat) ?? { count: 0, hasSkill: false, hasOrdinaryRelease: false };
+    const isSkill = Object.hasOwn(point, "skill");
+    group.count++;
+    group.hasSkill ||= isSkill;
+    // AUTO can judge an ordinary hold release one update after a simultaneous skill trigger.
+    group.hasOrdinaryRelease ||= isLongEnd && !isSkill && !point.flick && !point.direction;
+    beats.set(beat, group);
+  }
+  for (const entity of chart) {
+    if (!isRecord(entity)) continue;
+    const { type, connections } = entity;
+    if (type === "Single" || type === "Directional") {
+      addPoint(entity, false);
+    } else if ((type === "Long" || type === "Slide") && Array.isArray(connections)) {
+      for (const [index, point] of connections.entries()) {
+        if (isScoringConnection(type, connections, index)) {
+          addPoint(point, type === "Long" && index === connections.length - 1);
+        }
+      }
+    }
+  }
+  let warning: SkillChordWarning | null = null;
+  for (const group of beats.values()) {
+    if (group.count < 2 || !group.hasSkill) continue;
+    if (group.hasOrdinaryRelease) return "manualAndAuto";
+    warning = "manual";
+  }
+  return warning;
+}
+
 /** Normalize only the chart fields used by Bestdori score calculation. */
 function normalizeChart(
   value: unknown,
@@ -44,11 +89,7 @@ function normalizeChart(
           failInput("INVALID_CHART", connectionsPath, "must contain at least two endpoints");
         }
         for (const [index, connection] of connections.entries()) {
-          if (
-            index > 0
-            && index < connections.length - 1
-            && (rawEntity.type === "Long" || (isRecord(connection) && Object.hasOwn(connection, "hidden")))
-          ) continue;
+          if (!isScoringConnection(rawEntity.type, connections, index)) continue;
           addNote(notes, connection, `${connectionsPath}[${index}]`);
         }
         break;

@@ -83,6 +83,7 @@
 | 实色成功或危险操作 | 配套的 `action-success-*` 或 `action-danger-*` 背景和文字；未单独配置时悬停保留同一底色 |
 | 弱强调破坏性操作 | 既有 `action-destructive-*` 角色；弱背景与实色危险反馈的职责分开 |
 | 菜单、帮助、提示或对话框浮层 | `hhwx-floating-surface`；专用几何结构使用对应浮层角色 |
+| 简短提示窗 | `NoticeDialog` 使用主题暖色斜纹标题栏。中文标题为「你知道吗」，正文统一以「其实」开头，按钮为「是吗……」。英文标题为「Did you know?」，正文统一以「You know, 」开头，按钮为「Oh really...？」。调用方只提供前缀之后的内容，英文按句中位置使用大小写。圆圈 i 图标用于打开悬浮说明的入口。 |
 | 聊天消息区域与自己的气泡 | `chat-background` 及配套 `chat-own-background` / `chat-own-foreground`；他人使用控件底色和默认文字。Smile Patrol 为自己的气泡在控件底色中混入天蓝，随当前浅深主题角色变化。 |
 | 留言板的明确提及 | `chat-mention-background` / `chat-mention-foreground` 为草稿和已发送文字提供相同的蓝色标识。`chat-mentioned-background` / `chat-mentioned-accent` 标识他人明确 @ 当前账号的整条消息，与已读状态无关。Smile Patrol 使用柔和黄色，深色模式配暖色深底；这是提及关注标识，不是警告状态。 |
 | 留言板提及提醒 | 紧凑卡片从对话框标题栏下方露出，复用浮层底色。只有用户名使用 `chat-mention-foreground`，后缀保持普通文字颜色，时间使用弱化文字色。`--theme-shadow-chat-mention-card` 提供下边缘和轻微层次。展开与收回遵循减少动态效果设置，连续提醒保持卡片位置稳定。 |
