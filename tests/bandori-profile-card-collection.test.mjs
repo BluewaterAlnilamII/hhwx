@@ -259,13 +259,13 @@ test("team builder keeps one non-excluded temporary override per card", async ()
   assert.match(worker, /const temporaryCards = request\.cards\.temporaryCards\.map\([\s\S]*?isExcluded: false,[\s\S]*?\}\)\);/u);
 });
 
-test("team builder uses only calculator exclusions without changing saved profile flags", async () => {
+test("Maximize uses calculator exclusions and Park also respects saved main-team exclusions", async () => {
   const applyOwnedCardParameterPreferences = await loadOwnedCardParameterNormalizer();
   const source = await readSource("src/app/[locale]/bandori/teambuilder/team-search-worker.ts");
   const syntax = ts.createSourceFile("worker.ts", source, ts.ScriptTarget.Latest, true);
   const runSearch = syntax.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "runSearchAttempt");
   const declarations = runSearch.body.statements.filter((node) => ts.isVariableStatement(node));
-  const names = ["excludedCardIds", "temporaryCardIds", "profileCards", "temporaryCards", "userCards"];
+  const names = ["control", "excludedCardIds", "temporaryCardIds", "profileCards", "temporaryCards", "userCards"];
   const statements = declarations.filter((node) => names.includes(node.declarationList.declarations[0].name.getText(syntax)));
   assert.equal(statements.length, names.length);
   const code = ts.transpileModule(statements.map((node) => node.getText(syntax)).join("\n"), {
@@ -277,9 +277,15 @@ test("team builder uses only calculator exclusions without changing saved profil
   };
   const savedPayload = JSON.stringify(profilePayload);
 
-  for (const excludedCardIds of [[], [1, 2, 3]]) {
+  for (const { calculation, excludedCardIds, firstExcluded } of [
+    { calculation: {}, excludedCardIds: [], firstExcluded: false },
+    { calculation: {}, excludedCardIds: [1, 2, 3], firstExcluded: true },
+    { calculation: { scoreControl: {} }, excludedCardIds: [], firstExcluded: true },
+    { calculation: { scoreControl: {} }, excludedCardIds: [2, 3], firstExcluded: true },
+  ]) {
     const actual = runInNewContext(`${code}\nuserCards`, {
       request: {
+        calculation,
         profilePayload,
         cards: {
           excludedCardIds,
@@ -292,7 +298,7 @@ test("team builder uses only calculator exclusions without changing saved profil
       applyOwnedCardParameterPreferences,
     });
     assert.deepEqual(Array.from(actual, (item) => [item.cardId, item.isExcluded, item.cardInstanceKey]), [
-      [1, excludedCardIds.includes(1), "profile:1"],
+      [1, firstExcluded, "profile:1"],
       [2, excludedCardIds.includes(2), "profile:2"],
       [3, false, "temporary:override-3"],
     ]);
