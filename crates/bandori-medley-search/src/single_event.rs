@@ -34,6 +34,14 @@ pub(crate) fn soft_cap(value: f64, divisor: f64, caps: &[f64]) -> f64 {
     (scaled / 100.0).floor()
 }
 
+fn points_with_member_bonus(base: f64, bonus_rate: f64) -> f64 {
+    // The result screen multiplies in float32 before dividing the percentage by 100.
+    let percent = (bonus_rate * 100.0) as f32;
+    let member_bonus = base as f32 * percent / 100.0;
+    // Game bases are integers. Flooring the sum also preserves fractional custom bases.
+    (base + f64::from(member_bonus)).floor()
+}
+
 impl SingleEventRuleV1 {
     pub(crate) fn valid(self) -> bool {
         match self {
@@ -105,7 +113,7 @@ impl SingleEventRuleV1 {
             (score, (total - score).max(0.0))
         };
         self.base_points(own, other)
-            .map(|base| (base * (1.0 + bonus)).floor() + (support / 3000.0).floor())
+            .map(|base| points_with_member_bonus(base, bonus) + (support / 3000.0).floor())
     }
 
     /// Relax the other-player term independently; never subtract an upper own
@@ -117,8 +125,7 @@ impl SingleEventRuleV1 {
             (score, other)
         };
         self.base_points(own, other).map(|base| {
-            (base * (1.0 + bonus).next_up()).next_up().floor()
-                + (support / 3000.0).next_up().floor()
+            points_with_member_bonus(base, bonus) + (support / 3000.0).next_up().floor()
         })
     }
 }
@@ -126,6 +133,22 @@ impl SingleEventRuleV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_member_bonus_boundaries_are_reachable() {
+        let rule = SingleEventRuleV1::Normal {
+            base: 120.0,
+            divisor: 15000.0,
+            formula: 2,
+        };
+        for (score, rate, support, expected) in [
+            (460180.0, 2.28, 278141.0, 584.0),
+            ((33701.0 - 120.0) * 15000.0, 4.99, 0.0, 201869.0),
+        ] {
+            assert_eq!(rule.points(score, None, rate, support), Some(expected));
+            assert!(rule.upper(score, 0.0, rate, support).unwrap() >= expected);
+        }
+    }
 
     #[test]
     fn divisor_lower_limit_applies_to_the_decoded_value() {
@@ -266,8 +289,11 @@ mod tests {
                             (1.55, 3000.0),
                             (2.55, 6000.000001),
                         ] {
+                            // With these integral bases the percentage products fit exactly in f32.
                             let expected = reference(rule, score, room).map(|base| {
-                                (base * (1.0 + bonus)).floor() + (support / 3000.0_f64).floor()
+                                let percent = (bonus * 100.0_f64).round() as u64;
+                                base + (base as u64 * percent / 100) as f64
+                                    + (support / 3000.0_f64).floor()
                             });
                             let actual = rule.points(score, room, bonus, support);
                             assert_eq!(actual, expected, "{rule:?}, score={score}, room={room:?}");

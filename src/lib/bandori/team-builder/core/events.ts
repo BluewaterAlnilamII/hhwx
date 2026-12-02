@@ -244,7 +244,10 @@ export function calculateEventPointBeforeMultiplier(
   if (base === null) {
     return null;
   }
-  return Math.floor(base * (1 + pointBonusRate)) + Math.floor(Math.max(0, supportBandPower) / 3000);
+  const percent = Math.fround(pointBonusRate * 100);
+  const product = Math.fround(Math.fround(base) * percent);
+  const memberBonus = Math.trunc(Math.fround(product / 100));
+  return base + memberBonus + Math.floor(Math.max(0, supportBandPower) / 3000);
 }
 
 export function calculateEventPoint(

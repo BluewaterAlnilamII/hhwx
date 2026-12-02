@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildSingleSearchInput } from "../src/lib/bandori/team-builder/single-source.ts";
-import { createEventPointOptions, getEventPointFormula } from "../src/lib/bandori/team-builder/core/events.ts";
+import { calculateEventPointBeforeMultiplier, createEventPointOptions, getEventPointFormula } from "../src/lib/bandori/team-builder/core/events.ts";
 import { getGameProfileCards, replaceGameProfileCards } from "../src/lib/user-game-profile-payload.ts";
 import { supportsScoreControl } from "../src/lib/bandori/team-builder/score-control.ts";
 import { getSkillChordWarning } from "../src/lib/bandori/medley-foundation/chart.ts";
@@ -110,6 +110,27 @@ test("excluding an owned card from the main band preserves Mission support and r
     assert.ok(!leg.memberInstanceIds.includes(5));
   }
 });
+test("Mission member bonus uses the percentage before division in Park, Maximize and displayed Pt", () => {
+  const single = roster();
+  single.cards.forEach((card, i) => { card.isExcluded = i >= 5; });
+  single.missionSupport = true;
+  single.pointBonusRates = [0.50, 0.16, 0.56, 0.56, 0.50, 0, 0];
+  single.supportPowers = [0, 0, 0, 0, 0, 278141, 0];
+  // Hold the pre-bonus total at 150 for either playing method.
+  single.eventRule = {kind:"normal", base:150, divisor:0xffffffff, formula:2};
+  const options = {autoRemaining:1, server:"cn"};
+  const route = plan(single, 584, options);
+  assert.equal(route.status, "found");
+  assert.deepEqual(route.segments.map(s => [s.playMode, s.ptPerPlay, s.boost]), [["auto", 584, 0]]);
+  assert.equal(plan(single, 583, options).status, "impossible");
+  const {outcome} = JSON.parse(runSingleSearchJson(JSON.stringify(single), 32 * 1024 * 1024, idle, idle, idle));
+  assert.equal(outcome.best.eventPointBase, 584);
+  const settings = {eventType:"mission_live", liveType:"free", eventFormula:2};
+  assert.equal(calculateEventPointBeforeMultiplier(460180, null, 2.28, settings, 278141), 584);
+  // At this boundary the native float32 product rounds up before division.
+  assert.equal(calculateEventPointBeforeMultiplier((33701 - 120) * 15000, null, 4.99, settings), 201869);
+});
+
 function plan(single, delta, options={}, stop=idle) {
   return JSON.parse(runScoreControlJson(JSON.stringify({
     single, currentPt:10000,targetPt:10000+delta,versusFormula:null,finishOnly:true,...options,
@@ -554,10 +575,10 @@ test("bounded mixed routes agree with an independent full-roster enumeration, in
   const pairs = [...byTeam].map(([key, manual]) => {
     const ids = key.split(",").map(Number);
     const score = referenceAutoScore(single, ids, 0, "cn");
-    const rate = Math.round(ids.reduce((n, i) => n + single.pointBonusRates[i], 0) * 100) / 100;
+    const percent = Math.round(ids.reduce((n, i) => n + single.pointBonusRates[i], 0) * 100);
     // This fixture uses story formula 0 below its first cap.
     const base = Math.floor(score / single.eventRule.divisor) + single.eventRule.base;
-    const auto = Math.floor(base * (1 + rate));
+    const auto = base + Math.floor(base * percent / 100);
     return {ids, manual: manual.pt, auto};
   });
   const limit = 3 * Math.max(...pairs.map(p => Math.max(p.manual, p.auto)));
