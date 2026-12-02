@@ -18,6 +18,8 @@ structure Ops (α : Type) where
   add : α → α → α
   mul : α → α → α
   div : α → α → α
+  mul32 : α → α → α
+  div32 : α → α → α
   sub0 : α → α → α
   floor : α → α
   up : α → α
@@ -62,21 +64,25 @@ private def upperTerms [Min α] (r : Ops α) : Rule α → α → α → α × �
     (min own (r.lit 1500000), min (r.add own other) (r.lit 7500000))
   | _, own, other => (own, other)
 
+private def withMemberBonus (r : Ops α) (base bonusRate : α) : α :=
+  let percent := r.mul bonusRate (r.lit 100)
+  r.floor (r.add base (r.div32 (r.mul32 base percent) (r.lit 100)))
+
 /-- The leaf path has no nextUp steps. -/
 def points [LE α] [DecidableLE α] [Min α] (r : Ops α) (rule : Rule α)
     (own room bonus support : α) : α :=
   let p := actualTerms r rule own room
   let base := basePoints r rule p.1 p.2
-  r.add (r.floor (r.mul base (r.add (r.lit 1) bonus)))
+  r.add (withMemberBonus r base bonus)
     (r.floor (r.div support (r.lit 3000)))
 
-/-- The upper path advances the rounded bonus factor, product, and support
-    quotient before the indicated floors, as in single_event.rs. -/
+/-- The upper path uses the same monotone member bonus and advances the
+    support quotient before flooring, as in single_event.rs. -/
 def upper [LE α] [DecidableLE α] [Min α] (r : Ops α) (rule : Rule α)
     (own other bonus support : α) : α :=
   let p := upperTerms r rule own other
   let base := basePoints r rule p.1 p.2
-  r.add (r.floor (r.up (r.mul base (r.up (r.add (r.lit 1) bonus)))))
+  r.add (withMemberBonus r base bonus)
     (r.floor (r.up (r.div support (r.lit 3000))))
 
 /-- Ranks identify the order of nonnegative finite binary64 values (zero is
@@ -88,10 +94,18 @@ structure Ordered (r : Ops Nat) : Prop where
   add_ge : ∀ a b, a ≤ r.add a b
   mul_mono : ∀ {a b x y}, a ≤ b → x ≤ y → r.mul a x ≤ r.mul b y
   div_mono : ∀ {a b} d, a ≤ b → r.div a d ≤ r.div b d
+  mul32_mono : ∀ {a b x y}, a ≤ b → x ≤ y → r.mul32 a x ≤ r.mul32 b y
+  div32_mono : ∀ {a b} d, a ≤ b → r.div32 a d ≤ r.div32 b d
   sub_mono : ∀ {a b} d, a ≤ b → r.sub0 a d ≤ r.sub0 b d
   sub_le : ∀ a b, r.sub0 a b ≤ a
   floor_mono : ∀ {a b}, a ≤ b → r.floor a ≤ r.floor b
   le_up : ∀ a, a ≤ r.up a
+
+private theorem withMemberBonus_mono {r : Ops Nat} (laws : Ordered r)
+    {base baseHi bonus bonusHi : Nat} (hb : base ≤ baseHi) (hr : bonus ≤ bonusHi) :
+    withMemberBonus r base bonus ≤ withMemberBonus r baseHi bonusHi :=
+  laws.floor_mono (laws.add_mono hb (laws.div32_mono _
+    (laws.mul32_mono hb (laws.mul_mono hr (Nat.le_refl _)))))
 
 private theorem credit_mono {r : Ops Nat} (laws : Ordered r) (d tier : Nat)
     {x y : Nat} (h : x ≤ y) : credit r d tier x ≤ credit r d tier y :=
@@ -162,8 +176,7 @@ theorem solo_points_mono {r : Ops Nat} (laws : Ordered r)
     (rule : Rule Nat) (bonus support : Nat) {x y : Nat} (h : x ≤ y) :
     points r rule x x bonus support ≤ points r rule y y bonus support := by
   apply laws.add_mono _ (Nat.le_refl _)
-  apply laws.floor_mono
-  apply laws.mul_mono _ (Nat.le_refl _)
+  apply withMemberBonus_mono laws _ (Nat.le_refl _)
   cases rule with
   | normal0 b d =>
     apply basePoints_mono laws
@@ -236,9 +249,7 @@ theorem points_le_upper {r : Ops Nat} (laws : Ordered r) (rule : Rule Nat)
     | challengeLegacy => exact laws.add_mono (Nat.le_refl _) (softCap_mono laws _ _ hs)
     | challengeModern => exact laws.add_mono (Nat.le_refl _) (laws.floor_mono (laws.div_mono _ hs))
   apply laws.add_mono
-  · apply laws.floor_mono
-    exact Nat.le_trans (laws.mul_mono hBase
-      (Nat.le_trans (laws.add_mono (Nat.le_refl _) hb) (laws.le_up _))) (laws.le_up _)
+  · exact withMemberBonus_mono laws hBase hb
   · exact laws.floor_mono (Nat.le_trans (laws.div_mono _ hp) (laws.le_up _))
 
 /-- Executable interpretation for finite nonnegative values. Only built-in
@@ -249,6 +260,8 @@ def floatOps : Ops Float where
   add := (· + ·)
   mul := (· * ·)
   div := (· / ·)
+  mul32 a b := (a.toFloat32 * b.toFloat32).toFloat
+  div32 a b := (a.toFloat32 / b.toFloat32).toFloat
   sub0 a b := max (a-b) 0
   floor := Float.floor
   up x := Float.ofBits (if x == 0 then 1 else x.toBits + 1)
@@ -256,15 +269,19 @@ def floatOps : Ops Float where
 def floatPoints (rule : Rule Float) (own room bonusRate support : Float) : Float :=
   points floatOps rule own room bonusRate support
 
-/- This runtime regression is separate from the universal kernel proof above.
-    100 × round(1 + round(15/100)) rounds to the predecessor of 115. -/
+/- Runtime regressions exercise the operation order separately from the kernel proof. -/
 #eval show IO Unit from do
   let bonus : Float := 15.0 / 100.0
-  let product := 100.0 * (1.0 + bonus)
   let actual := floatPoints (.normal2 50 10000) 500000 500000 bonus 0
   let bound := upper floatOps (.normal2 50 10000) 500000 0 bonus 0
-  unless product.toBits == 0x405cbfffffffffff && actual == 114.0 && bound ≥ 115.0 do
-    throw (IO.userError "binary64 event settlement regression")
+  unless actual == 115.0 && bound ≥ actual do
+    throw (IO.userError "event settlement regression at 15%")
+  let mission : Rule Float := .normal2 120.0 15000.0
+  unless floatPoints mission 460180.0 460180.0 2.28 278141.0 == 584.0 do
+    throw (IO.userError "mission member and support bonus regression")
+  let largeScore := (33701.0 - 120.0) * 15000.0
+  unless floatPoints mission largeScore largeScore 4.99 0.0 == 201869.0 do
+    throw (IO.userError "float32 member bonus rounding regression")
   -- 25.5 + floor(10/2.5) + floor(((35-10)/2.5)/10), then a 100% bonus.
   unless floatPoints (.normal2 25.5 2.5) 10.0 35.0 1.0 0.0 == 61.0 do
     throw (IO.userError "fractional event coefficients lost precision")

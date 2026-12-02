@@ -102,12 +102,12 @@ def upperTerms : Rule → Nat → Nat → Nat × Nat
   | _, ownHi, otherHi => (ownHi, otherHi)
 
 def settle (base bonusPct supportNum supportDen : Nat) : Nat :=
-  base * (100 + bonusPct) / 100 + supportNum / (3000 * supportDen)
+  base + base * bonusPct / 100 + supportNum / (3000 * supportDen)
 
 theorem settle_mono {base baseHi bonus bonusHi support supportHi : Nat} (den : Nat)
     (hb : base ≤ baseHi) (hr : bonus ≤ bonusHi) (hs : support ≤ supportHi) :
     settle base bonus support den ≤ settle baseHi bonusHi supportHi den := by
-  exact Nat.add_le_add (floor_mono (Nat.mul_le_mul hb (Nat.add_le_add_left hr 100)))
+  exact Nat.add_le_add (Nat.add_le_add hb (floor_mono (Nat.mul_le_mul hb hr)))
     (floor_mono hs)
 
 def points (rule : Rule) (own room bonus support den : Nat) : Nat :=
