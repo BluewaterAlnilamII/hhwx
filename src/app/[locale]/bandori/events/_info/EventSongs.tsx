@@ -7,7 +7,7 @@ import Heading from "@/components/Heading";
 import SongCatalogRow from "@/components/SongCatalogRow";
 import BandoriFavoriteButton from "@/components/bandori/BandoriFavoriteButton";
 import SongMetaTable from "@/components/SongMetaTable";
-import Switch from "@/components/Switch";
+import { SwitchSetting } from "@/components/Switch";
 import { BANDORI_CHART_DIFFICULTIES } from "@/lib/bandori-master-contract";
 import type { BandoriMusicMasterMap } from "@/lib/bandori-music-api-client";
 import { buildBandoriMusicPlayerItem } from "@/lib/bandori-music-player";
@@ -65,12 +65,8 @@ export default function EventSongs({ music, event, server, meta, skills, assets,
               })} />)}
           </div>
           {feverGroup !== null ? <div className="mt-2 flex justify-end @[48rem]:col-start-2 @[48rem]:row-start-1 @[48rem]:mt-0 @[48rem]:mb-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-[var(--theme-color-text-muted)] sm:text-sm">
-              <span>{songsT("meta.fever")}</span>
-              <Switch checked={fever} onCheckedChange={(checked) => onFeverChange(feverGroup, checked)}
-                label={`${t(`songGroups.${group.kind}`)} ${songsT("meta.fever")}`} showStateLabel={false}
-                checkedLabel={songsT("meta.enabled")} uncheckedLabel={songsT("meta.disabled")} />
-            </label>
+            <SwitchSetting checked={fever} onCheckedChange={(checked) => onFeverChange(feverGroup, checked)}
+              label={songsT("meta.fever")} accessibleLabel={`${t(`songGroups.${group.kind}`)} ${songsT("meta.fever")}`} />
           </div> : null}
           <div className={`min-w-0 ${feverGroup === null ? "mt-4" : "mt-2"} @[48rem]:col-start-2 @[48rem]:row-start-2 @[48rem]:mt-0`}>
             <SongMetaTable game="bandori" rows={groupRows} compact />

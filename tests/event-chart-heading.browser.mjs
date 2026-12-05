@@ -7,7 +7,18 @@ const base = process.env.TEST_BASE_URL || 'http://localhost:3000';
 const now = Date.now();
 const catalog = {success:true,data:{328:{eventType:'challenge',eventName:['Fixture','','','Fixture'],
   musics:[[{musicId:1}],[],[],[{musicId:1}]],
-  startAt:[now-86400000,null,null,now-86400000],endAt:[now+86400000,null,null,now+86400000]}}};
+  startAt:[now-86400000,null,null,now-86400000],endAt:[now+86400000,null,null,now+86400000]},
+  327:{eventType:'challenge',eventName:['Earlier','','','Earlier'],
+    startAt:[now-5*86400000,null,null,now-5*86400000],endAt:[now-2*86400000,null,null,now-2*86400000]}}};
+const typography = element => {
+  const { fontSize, fontWeight } = getComputedStyle(element);
+  return [fontSize, fontWeight];
+};
+function modeFrameMatchesTab() {
+  const frame = document.querySelector('.event-mode-indicator').getBoundingClientRect();
+  const selected = document.querySelector('.event-mode-controls [role=tab][aria-selected=true]').getBoundingClientRect();
+  return ['left', 'top', 'width', 'height'].every(key => Math.abs(frame[key] - selected[key]) < 1);
+}
 const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'chrome',headless:true});
 try {
   for (const width of [393,1440]) {
@@ -25,6 +36,41 @@ try {
     await page.goto(`${base}/bandori/events/328?server=cn&tier=1000`,{waitUntil:'domcontentloaded'});
     const title=page.locator('.event-chart-title'),chart=page.locator('.event-chart-surface');
     await page.waitForFunction(()=>document.querySelector('.event-chart-title')?.textContent==='CN 328期 活动排行 T1000');
+    assert.deepEqual(await title.evaluate(typography), ['17px', '700']);
+    await page.waitForFunction(modeFrameMatchesTab);
+    if (width >= 640) {
+      for (const name of ['活动信息', '月度排行']) {
+        const tab = page.getByRole('tab', {name, exact:true});
+        await tab.hover();
+        const element = await tab.elementHandle();
+        await page.waitForFunction(el => getComputedStyle(el, '::before').opacity === '1', element);
+        const preview = await tab.evaluate(el => {
+          const indicator = el.closest('[role=tablist]').querySelector('.event-view-indicator, .event-mode-indicator');
+          const hovered = getComputedStyle(el, '::before');
+          const geometry = style => [style.width, style.height, style.borderRadius];
+          const bar = document.querySelector('.event-view-tabs-bar');
+          return {geometry:geometry(hovered), selected:geometry(getComputedStyle(indicator)),
+            color:hovered.borderBottomColor, neutral:getComputedStyle(bar).borderBottomColor};
+        });
+        assert.deepEqual(preview.geometry, preview.selected, name + ' previews the complete selection indicator');
+        assert.equal(preview.color, preview.neutral, name + ' uses the neutral hover color');
+        assert.equal(await tab.getAttribute('aria-selected'), 'false', 'hover previews without selecting');
+        await page.mouse.move(0, 0);
+        await page.waitForFunction(el => getComputedStyle(el, '::before').opacity === '0', element);
+      }
+    }
+    const pickerLabel = page.getByText('活动选择', {exact:true}).first();
+    const rankingLabel = page.locator('#tracker-ranking-label');
+    const pickerType = await pickerLabel.evaluate(typography);
+    assert.deepEqual(pickerType, width < 640 ? ['13px', '500'] : ['14px', '600']);
+    assert.deepEqual(await rankingLabel.evaluate(typography), pickerType);
+    if (width >= 640) {
+      const tiers = page.getByRole('group', {name:'选择排名', exact:true});
+      const firstTier = tiers.getByRole('button', {name:'TOP10', exact:true});
+      assert.ok(Math.abs((await firstTier.boundingBox()).x - (await rankingLabel.boundingBox()).x) <= 1);
+    } else {
+      assert.equal(await page.getByRole('combobox', {name:'选择排名', exact:true}).inputValue(), '1000');
+    }
     await chart.getByRole('alert').waitFor();
     assert.equal(await chart.getByRole('alert').innerText(),'加载失败\n重试');
     assert.equal(await chart.getByTestId('tracker-chart-empty').count(),0,'a failed request must not claim the ranking is empty');
@@ -50,6 +96,35 @@ try {
     await page.waitForFunction(()=>!document.querySelector('.event-tracker-surface [role=status]'));
     assert.equal(await chart.getByRole('alert').count(),0,'foreground revalidation failure keeps usable data silently');
     assert.equal(await chart.locator('.recharts-line-curve').first().getAttribute('d'),path);
+
+    if (width < 640) await page.getByRole('button', {name:'活动规划', exact:true}).click();
+    const planner = page.getByRole('dialog', {name:'活动规划'});
+    const wastedFlames = planner.getByRole('textbox', {name:'浪费火数'});
+    await wastedFlames.waitFor();
+    const heights = await planner.locator('input, select').evaluateAll(fields =>
+      fields.map(field => field.getBoundingClientRect().height));
+    assert.ok(heights.every(height => height === 32), `planner fields at ${width}px: ${heights}`);
+    await wastedFlames.fill('4');
+    await planner.locator('[id$="-wastedFlames-label"]').click();
+    assert.equal(await wastedFlames.evaluate(field => field === document.activeElement), false);
+    if (width < 640) await planner.getByRole('button', {name:'关闭', exact:true}).click();
+
+    await page.getByRole('button', {name:'添加对比', exact:true}).click();
+    const projection = page.getByRole('button', {name:'线性投影（瞬时）', exact:true});
+    const leftAlign = page.getByRole('button', {name:'左对齐', exact:true});
+    const rightAlign = page.getByRole('button', {name:'右对齐', exact:true});
+    const pressed = await projection.getAttribute('aria-pressed');
+    assert.deepEqual(await projection.evaluate(typography), ['13px', '600']);
+    await projection.click();
+    assert.notEqual(await projection.getAttribute('aria-pressed'), pressed);
+    assert.deepEqual(await projection.evaluate(typography), ['13px', '600']);
+    for (const option of [rightAlign, leftAlign]) {
+      await option.click();
+      assert.equal(await option.getAttribute('aria-pressed'), 'true');
+      assert.deepEqual(await leftAlign.evaluate(typography), ['13px', '600']);
+      assert.deepEqual(await rightAlign.evaluate(typography), ['13px', '600']);
+    }
+
     if(width<640) {
       for(const size of [320,393]) {
         await page.setViewportSize({width:size,height:950});
@@ -62,10 +137,51 @@ try {
     await page.waitForFunction(()=>document.querySelector('.event-chart-title')?.textContent==='CN 328期 活动排行 TOP10');
     await chart.getByRole('alert').waitFor();
     assert.equal(await chart.getByTestId('tracker-chart-empty').count(),0,'TOP10 also distinguishes failure from no data');
+    const modeFrame = page.locator('.event-mode-indicator');
+    await modeFrame.evaluate(el => el.addEventListener('transitionrun', event => {
+      el.dataset.testTransition = event.propertyName;
+    }, {once:true}));
     await page.getByRole('tab',{name:'月度排行',exact:true}).click();
+    await page.waitForFunction(() => document.querySelector('.event-mode-indicator').dataset.testTransition === 'transform');
+    await page.waitForFunction(modeFrameMatchesTab);
+    assert.deepEqual(await page.getByText('选择月份', {exact:true}).evaluate(typography), pickerType);
+    assert.equal(await page.getByRole('combobox', {name:'选择月份', exact:true}).count(), 1);
     assert.match(await title.innerText(),/^CN \d{4}-\d{2} 月度排行 /);
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.getByRole('tab',{name:'歌曲排行',exact:true}).click();
+    assert.equal(await modeFrame.evaluate(el => el.getAnimations().length), 0);
+    assert.ok(await page.evaluate(modeFrameMatchesTab));
+    assert.deepEqual(await page.getByText('挑战曲目', {exact:true}).evaluate(typography), pickerType);
+    assert.equal(await page.getByRole('group', {name:'挑战曲目', exact:true}).count(), 1);
     assert.match(await title.innerText(),/^CN 328期 歌曲排行 #\d+ /);
+    if (width >= 640) {
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const strip = page.locator('.event-view-tabs-bar');
+      const [left, right] = await strip.getByRole('tab').evaluateAll(tabs => tabs.map(tab => {
+        const {left, right} = tab.getBoundingClientRect();
+        return {left, right};
+      }));
+      assert.equal(right.left - left.right, 4, 'main tab hit areas and indicators have a 4px gap');
+      for (const name of ['月度排行', '活动信息', '分数追踪']) {
+        const tab = page.getByRole('tab', {name, exact:true});
+        await tab.hover();
+        const element = await tab.elementHandle();
+        await page.waitForFunction(el => getComputedStyle(el, '::before').opacity === '1', element);
+        await tab.evaluate(el => el.addEventListener('click', () => requestAnimationFrame(() => {
+          el.dataset.previewAfterClick = getComputedStyle(el, '::before').visibility;
+        }), {once:true}));
+        await tab.click();
+        await page.waitForFunction(el => !!el.dataset.previewAfterClick, element);
+        assert.equal(await tab.getAttribute('data-preview-after-click'), 'hidden', name + ' clears hover on the first frame after click');
+        await page.waitForFunction(el => el.getAttribute('aria-selected') === 'true', element);
+        assert.equal(await tab.evaluate(el => getComputedStyle(el,'::before').visibility), 'hidden');
+        if (await tab.evaluate(el => el.closest('.event-view-tabs-bar') !== null)) {
+          const frame = await strip.locator('.event-view-indicator').boundingBox();
+          const selected = await tab.boundingBox();
+          assert.ok(Math.abs(frame.x - selected.x) < 0.1 && Math.abs(frame.width - selected.width) < 0.1);
+        }
+      }
+    }
     assert.deepEqual(errors,[]);
     await page.close();
     console.log(`PASS ${width}: title identity, one-line mobile layout, scoped failure, cached refresh and retry`);

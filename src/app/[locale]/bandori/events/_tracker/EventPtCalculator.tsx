@@ -18,7 +18,7 @@ function subscribeDesktop(callback: () => void) {
 }
 const desktopSnapshot = () => window.matchMedia(CALCULATOR_DESKTOP_QUERY).matches;
 const serverSnapshot = () => false;
-const controlClass = "event-calculator-control hhwx-control min-w-0 w-full rounded-lg border tabular-nums";
+const controlClass = "event-calculator-control hhwx-field hhwx-control min-w-0 w-full rounded-lg border tabular-nums";
 const iconClass = "hhwx-control inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border xl:h-8 xl:w-8 xl:[&>svg]:size-4";
 
 type Props = {
@@ -107,9 +107,8 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
     const integer = options.step === undefined;
     const invalid = value !== "" && (!Number.isFinite(Number(value)) || Number(value) < (options.min ?? 0) || (options.step === undefined && !Number.isSafeInteger(Number(value))));
     return <div className="event-calculator-field grid min-w-0 text-[var(--theme-color-text-muted)]">
-      <label htmlFor={`${id}-${key}`} id={`${id}-${key}-label`} className={options.hideLabel ? "sr-only" : undefined}>{label}</label>
+      <span id={`${id}-${key}-label`} className={options.hideLabel ? "sr-only" : undefined}>{label}</span>
       <span className="event-calculator-input-row">
-        <span className="event-calculator-control-wrap">
         <input id={`${id}-${key}`} name={key}
           {...(integer ? groupedIntegerInputProps(value, raw => onChange(key, raw)) : {
             type: "number", inputMode: "decimal", value, onChange: event => onChange(key, event.currentTarget.value),
@@ -118,7 +117,6 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
           placeholder={options.placeholder ?? CALCULATOR_FIELD_DEFAULTS[key]}
           aria-describedby={invalid ? `${id}-${key}-error` : undefined}
           aria-labelledby={`${id}-${key}-label`} aria-invalid={invalid || undefined} />
-        </span>
         {options.unit ? <span className="event-calculator-unit shrink-0 font-normal">{options.unit}</span> : null}
       </span>
       {invalid ? <span id={`${id}-${key}-error`} className="text-xs font-normal text-[var(--theme-color-semantic-danger-foreground)]">{t("invalidValue", { min: options.min ?? 0 })}</span> : null}
@@ -126,12 +124,10 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
   }
   function costSelect(key: keyof CalculatorDraft, label: string, costs: readonly number[], unit: "flames" | "cp", hideLabel = false) {
     return <div className="event-calculator-field grid min-w-0 text-[var(--theme-color-text-muted)]">
-      <label htmlFor={`${id}-${key}`} id={`${id}-${key}-label`} className={hideLabel ? "sr-only" : undefined}>{label}</label>
-      <span className="event-calculator-control-wrap">
+      <span id={`${id}-${key}-label`} className={hideLabel ? "sr-only" : undefined}>{label}</span>
       <select id={`${id}-${key}`} name={key} aria-labelledby={`${id}-${key}-label`} className={controlClass} value={draft[key]} onChange={event => onChange(key, event.target.value)}>
         {costs.map(cost => <option key={cost} value={cost}>{t(unit, { count: cost })}</option>)}
       </select>
-      </span>
     </div>;
   }
   const content = <Dialog.Content ref={panel} id="event-pt-calculator" aria-describedby={undefined} tabIndex={-1}

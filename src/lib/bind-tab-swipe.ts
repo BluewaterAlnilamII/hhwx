@@ -1,5 +1,7 @@
+export const SELECTION_SLIDE_EASING = "cubic-bezier(.32,.24,.32,1)";
+
 export function getTabSlideTiming(remainingPages: number) {
-  return { duration: Math.round(150 + 190 * Math.sqrt(remainingPages)), easing: "cubic-bezier(.32,.24,.32,1)" };
+  return { duration: Math.round(150 + 190 * Math.sqrt(remainingPages)), easing: SELECTION_SLIDE_EASING };
 }
 
 export type TabSwipeMotion = {

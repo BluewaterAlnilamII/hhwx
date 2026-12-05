@@ -43,27 +43,38 @@ export function DetailStats({ items }: { items: { label: string; value: ReactNod
   </div>;
 }
 
+export function DetailFieldLabel({ as: Tag = "dt", children, className }: {
+  as?: "dt" | "div" | "span";
+  children: ReactNode;
+  className?: string;
+}) {
+  return <Tag className={cn("text-sm font-semibold leading-5 text-[var(--theme-color-text-muted)]", className)}>{children}</Tag>;
+}
+
 export function DetailRow({
   label,
   children,
+  divided = true,
   mobileLayout = "inline",
   alignment = "baseline",
   className,
 }: {
   label: ReactNode;
   children: ReactNode;
+  divided?: boolean;
   mobileLayout?: "inline" | "stacked";
   alignment?: "baseline" | "center" | "start";
   className?: string;
 }) {
   return (
     <div className={cn(
-      "grid border-b border-[var(--theme-color-border-subtle)] py-3 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5",
+      "grid sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5",
+      divided && "border-b border-[var(--theme-color-border-subtle)] py-3 last:border-b-0",
       alignment === "center" ? "items-center" : alignment === "start" ? "items-start" : "items-baseline",
       mobileLayout === "inline" ? "grid-cols-[7rem_minmax(0,1fr)] gap-3" : "grid-cols-1 gap-1",
       className,
     )}>
-      <dt className="text-sm font-semibold leading-5 text-[var(--theme-color-text-muted)]">{label}</dt>
+      <DetailFieldLabel>{label}</DetailFieldLabel>
       <dd className="flex min-w-0 flex-col items-end wrap-break-word text-right text-sm font-semibold leading-5 text-[var(--theme-color-text-default)]">{children}</dd>
     </div>
   );

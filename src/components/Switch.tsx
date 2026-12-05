@@ -1,6 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes } from "react";
+import { DetailFieldLabel } from "@/components/DetailLayout";
 import { cn } from "@/lib/utils";
 
 export type SwitchProps = Omit<
@@ -8,12 +9,12 @@ export type SwitchProps = Omit<
   "aria-checked" | "onChange" | "onClick" | "role" | "type"
 > & {
   checked: boolean;
-  checkedLabel: string;
   label: string;
   onCheckedChange: (checked: boolean) => void;
-  showStateLabel?: boolean;
-  uncheckedLabel: string;
-};
+} & (
+  | { showStateLabel?: true; checkedLabel: string; uncheckedLabel: string }
+  | { showStateLabel: false; checkedLabel?: string; uncheckedLabel?: string }
+);
 
 export default function Switch({
   checked,
@@ -61,5 +62,21 @@ export default function Switch({
       </span>
       {showStateLabel ? <span className="min-w-4 text-left">{stateLabel}</span> : null}
     </button>
+  );
+}
+
+export function SwitchSetting({
+  label, accessibleLabel = label, className, checked, disabled, onCheckedChange, compact = false,
+}: Pick<SwitchProps, "label" | "checked" | "disabled" | "onCheckedChange"> & {
+  accessibleLabel?: string;
+  className?: string;
+  compact?: boolean;
+}) {
+  return (
+    <div className={cn("flex min-w-0 max-w-full items-center justify-between gap-2", className)}>
+      <DetailFieldLabel as="span">{label}</DetailFieldLabel>
+      <Switch className={cn("shrink-0 rounded-full px-0", compact && "pointer-fine:min-h-0")} label={accessibleLabel} checked={checked}
+        disabled={disabled} onCheckedChange={onCheckedChange} showStateLabel={false} />
+    </div>
   );
 }

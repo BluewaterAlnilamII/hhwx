@@ -1,3 +1,6 @@
+import Heading from "@/components/Heading";
+import { DetailFieldLabel, DetailRow } from "@/components/DetailLayout";
+import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
@@ -8,41 +11,84 @@ export function formatPointBonus(rate: number): string {
   return Number.isFinite(percent) ? `+${Math.round(percent * 10) / 10}%` : "-";
 }
 
-export function TeamResultCard({ indexLabel, title, caption, metrics, lineup, children }: {
+type ResultHeadingProps = {
+  kind: "score" | "step";
   indexLabel: string;
   title: ReactNode;
   caption: TeamResultCaption;
-  metrics: { label: string; value: ReactNode }[];
-  lineup: ReactNode;
+};
+
+export function ResultHeading({ kind, indexLabel, title, caption }: ResultHeadingProps) {
+  return (
+    <header className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+      <span className="text-base font-semibold text-[var(--theme-color-text-muted)]">{indexLabel}</span>
+      <Heading as="h3" visualRole="subsection" className={cn("min-w-0 tabular-nums", kind === "score" && "text-xl leading-tight sm:text-2xl")}>{title}</Heading>
+      <p className="col-start-2 flex flex-wrap gap-x-1 text-[13px] leading-5 text-[var(--theme-color-text-muted)]">
+        <span>{caption.mode}</span>{" "}
+        <span>/ {caption.eventType}</span>{" "}
+        <span>/ {caption.liveType}</span>
+      </p>
+    </header>
+  );
+}
+
+type ResultMetric = { label: string; value: ReactNode };
+
+export function ResultMetrics({ metrics }: { metrics: ResultMetric[] }) {
+  return (
+    <dl className="team-builder-result-metrics" data-count={metrics.length}>
+      {metrics.map(({ label, value }) => (
+        <div key={label}>
+          <DetailFieldLabel>{label}</DetailFieldLabel>
+          <dd className="font-semibold tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function ResultAreaItems({ children }: { children: ReactNode }) {
+  const t = useTranslations("bandori.teamBuilder.labels");
+  return (
+    <dl className="team-builder-result-area">
+      <DetailRow label={t("areaItemConfiguration")} divided={false} className="flex flex-wrap gap-x-3 gap-y-1 sm:gap-x-3">
+        {children}
+      </DetailRow>
+    </dl>
+  );
+}
+
+export function ResultFormation({ cards, areaItems, children }: {
+  cards: ReactNode;
+  areaItems: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="team-builder-formation mt-4 grid grid-cols-1 gap-3">
+      <div className="team-builder-lineup">{cards}</div>
+      <ResultAreaItems>{areaItems}</ResultAreaItems>
+      {children}
+    </div>
+  );
+}
+
+export function TeamResultCard({ metrics, formation, children, ...heading }: ResultHeadingProps & {
+  metrics: ResultMetric[];
+  formation: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <article className="@container rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4 shadow-xs">
-      <div className="flex flex-col gap-3 @2xl:flex-row @2xl:flex-wrap @2xl:items-start @2xl:justify-between">
-        <div className="flex min-w-0 items-baseline gap-2 @sm:gap-4 @2xl:basis-64 @2xl:grow">
-          <span className="shrink-0 whitespace-nowrap text-base font-bold tabular-nums text-[var(--theme-color-text-default)] @sm:text-lg @2xl:min-w-12 @2xl:text-right">{indexLabel}</span>
-          <div className="min-w-0">
-            <h3 className="text-lg leading-snug font-bold text-balance break-keep text-[var(--theme-color-text-default)] @sm:text-xl">{title}</h3>
-            <div className="mt-1 flex flex-wrap gap-x-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
-              <span>{caption.mode}</span>{" "}
-              <span>/ {caption.eventType}</span>{" "}
-              <span>/ {caption.liveType}</span>
-            </div>
-          </div>
+    <article className="@container team-builder-result team-builder-inset">
+      <div className="team-builder-result-layout">
+        <div className="team-builder-result-primary min-w-0">
+          <ResultHeading {...heading} />
+          {formation}
         </div>
-        <dl className={`grid gap-x-3 gap-y-2 text-xs @2xl:flex @2xl:gap-2 @2xl:text-center ${
-          metrics.length === 4 ? "grid-cols-[repeat(2,minmax(max-content,1fr))] @sm:grid-cols-[repeat(4,minmax(max-content,1fr))]" : "grid-cols-3 @md:grid-cols-5"
-        }`}>
-          {metrics.map(({ label, value }) => (
-            <div key={label} className="flex flex-col @2xl:px-3 @2xl:py-2">
-              <dt className="grow font-semibold text-[var(--theme-color-text-muted)]">{label}</dt>
-              <dd className="mt-1 whitespace-nowrap font-bold tabular-nums text-[var(--theme-color-text-default)]">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="team-builder-result-data">
+          <ResultMetrics metrics={metrics} />
+          {children}
+        </div>
       </div>
-      <div className="mt-4 grid grid-cols-[repeat(5,minmax(0,3.5rem))] items-start gap-x-1.5 gap-y-2 max-sm:[&>article]:aspect-square max-sm:[&>article]:size-full sm:flex sm:flex-wrap sm:gap-2">{lineup}</div>
-      {children}
     </article>
   );
 }
@@ -59,11 +105,6 @@ export function SupportBandDetails({ power, children }: { power: number; childre
   );
 }
 
-export function ResultFact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-      <div className="font-semibold text-[var(--theme-color-text-default)]">{label}</div>
-      <div className="mt-1 tabular-nums">{children}</div>
-    </div>
-  );
+export function ResultFact({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return <DetailRow label={label} divided={false}>{children}</DetailRow>;
 }

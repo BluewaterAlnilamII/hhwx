@@ -101,5 +101,5 @@ test("Team Builder distinguishes an Events failure from initial loading and expo
   assert.match(source, /error: masterEventsError/u);
   assert.match(source, /refresh: refreshMasterEvents/u);
   assert.match(source, /!masterEventsLoaded && masterEventsError === null/u);
-  assert.match(source, /onClick=\{retryLoadData\}/u);
+  assert.match(source, /<LoadingError onRetry=\{retryLoadData\}/u);
 });

@@ -1,0 +1,74 @@
+.event-heading {
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+.event-heading > div:first-child {
+  display: grid;
+  grid-template-rows: auto minmax(44px, auto) minmax(3rem, auto);
+  gap: 0.875rem;
+}
+.event-heading .event-switcher-summary { grid-row: span 2; align-self: stretch; min-height: 0; }
+.event-heading :is(h1, h2) {
+  height: auto;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.4;
+}
+.event-heading select { font-weight: 500; }
+.event-search-dialog {
+  top: calc(var(--event-viewport-top, 0px) + var(--event-viewport-height, 100dvh) / 2);
+  max-height: calc(var(--event-viewport-height, 100dvh) - 2rem);
+}
+.event-search-dialog > div:first-child { padding: 1rem; }
+.event-search-dialog .event-picker-item { align-items: flex-start; }
+.event-search-dialog .event-picker-item > span:first-child { white-space: normal; line-height: 1.5; }
+.event-search-dialog .event-picker-item > span:last-child { flex-wrap: wrap; justify-content: flex-end; max-width: 35%; }
+.event-search-dialog input { caret-color: var(--theme-color-focus-ring); }
+
+@media (min-width: 640px) {
+  .event-heading { padding: 1.5rem; }
+}
+@media (max-width: 639px) {
+  .event-heading { padding: 1rem; --event-title-line-height: 1.925rem; }
+  .event-heading > div:first-child {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(max(44px, 2 * var(--event-title-line-height)), auto) minmax(3rem, auto);
+    gap: 0.75rem;
+  }
+  .event-heading:has(.event-switcher-servers) > div:first-child {
+    grid-template-rows: auto auto minmax(max(44px, 2 * var(--event-title-line-height)), auto) minmax(3rem, auto);
+  }
+  .event-heading :is(h1, h2) { font-size: 1.375rem; line-height: var(--event-title-line-height); }
+  .event-heading select { font-size: 0.875rem; }
+  .event-heading .event-switcher-servers { border-radius: 0.5rem; box-shadow: none; }
+  .event-heading .event-switcher-servers button { height: 2.25rem; width: 2.25rem; }
+  .event-heading .event-switcher-servers button:first-child { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
+  .event-heading .event-switcher-servers button:last-child { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
+  .event-heading .event-switcher-servers img { width: 1.25rem; height: 1.25rem; }
+  .event-heading .event-switcher-field { min-height: 0; }
+  .event-heading .event-switcher-selection { grid-template-columns: minmax(0, 1fr) 2.25rem 2.25rem; }
+  .event-heading .event-switcher-selection > :is(select, button, div) { height: 2.25rem; border-radius: 0.5rem; box-shadow: none; }
+  .event-heading .event-switcher-selection select { padding: 0 0.625rem; }
+  .event-heading .event-switcher-selection > :is(button, div):not(:first-child) { width: 2.25rem; }
+  .event-heading .event-switcher-selection > button { position: relative; }
+  .event-heading .event-switcher-selection > button::after { content: ""; position: absolute; inset: -4px; }
+  .event-heading .event-switcher-selection > button svg { width: 1.125rem; height: 1.125rem; }
+  .event-search-dialog .event-picker-item { padding-inline: 1rem; }
+}
+@media (min-width: 1280px) {
+  .event-heading { gap: 2rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.event-heading, .event-search-dialog) button {
+    transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out;
+  }
+  :is(.event-heading, .event-search-dialog) button:active:not(:disabled) { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.event-heading, .event-search-dialog) button { transition-property: color, background-color, border-color, box-shadow; }
+  .event-heading img:hover { scale: 1; transform: none; }
+}

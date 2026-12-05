@@ -48,7 +48,9 @@ function drawGrid(
   context: CanvasRenderingContext2D,
   geometry: BandoriFullChartGeometry,
   analysisLabel: string,
+  fontFamily: string,
 ): void {
+  context.font = `600 11px ${fontFamily}`;
   for (const segment of geometry.segments) {
     context.fillStyle = segment.index % 2 === 0 ? COLORS.segment : COLORS.alternate;
     context.fillRect(segment.x, 0, segment.width, geometry.canvasHeight);
@@ -63,11 +65,10 @@ function drawGrid(
       context.stroke();
     }
     context.fillStyle = COLORS.text;
-    context.font = "600 11px system-ui, sans-serif";
     context.fillText(formatTime(segment.startTime), segment.plotLeft, 18);
   }
   context.fillStyle = COLORS.text;
-  context.font = "700 11px system-ui, sans-serif";
+  context.font = `700 11px ${fontFamily}`;
   context.fillText(analysisLabel, 10, geometry.canvasHeight - 5);
 }
 
@@ -119,8 +120,8 @@ function drawNotes(context: CanvasRenderingContext2D, geometry: BandoriFullChart
   context.globalAlpha = 1;
 }
 
-function drawBpm(context: CanvasRenderingContext2D, geometry: BandoriFullChartGeometry): void {
-  context.font = "600 9px system-ui, sans-serif";
+function drawBpm(context: CanvasRenderingContext2D, geometry: BandoriFullChartGeometry, fontFamily: string): void {
+  context.font = `600 9px ${fontFamily}`;
   for (const marker of geometry.bpmMarkers) {
     context.fillStyle = COLORS.bpm;
     context.fillRect(marker.point.leftX, marker.point.y, marker.point.rightX - marker.point.leftX, 1);
@@ -148,10 +149,11 @@ export default function BandoriFullChartView({
     context.clearRect(0, 0, geometry.canvasWidth, geometry.canvasHeight);
     context.fillStyle = COLORS.background;
     context.fillRect(0, 0, geometry.canvasWidth, geometry.canvasHeight);
-    drawGrid(context, geometry, analysisLabel);
+    const fontFamily = getComputedStyle(canvas).fontFamily;
+    drawGrid(context, geometry, analysisLabel, fontFamily);
     drawRibbons(context, geometry);
     drawNotes(context, geometry);
-    drawBpm(context, geometry);
+    drawBpm(context, geometry, fontFamily);
   }, [analysisLabel, geometry]);
 
   return (

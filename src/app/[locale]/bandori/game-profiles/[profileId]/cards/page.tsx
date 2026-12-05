@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Check, ChevronDown, Filter, ListFilter, Plus, RotateCcw, Save } from "lucide-react";
+import { Check, Filter, Plus, RotateCcw, Save } from "lucide-react";
 import LoadingIndicator, { LoadingSpinner } from "@/components/LoadingIndicator";
 import { useLocale, useTranslations } from "next-intl";
 import AccountShell, {
@@ -19,13 +19,13 @@ import AccountShell, {
   AccountSignInState,
 } from "@/app/[locale]/account/AccountShell";
 import { getAccessToken, useLocalizedAccountProfile } from "@/app/[locale]/account/useAccountProfile";
-import BandoriCardFilterControls from "@/components/bandori/BandoriCardFilterControls";
+import BandoriCardFilterControls, { BandoriCardFilterToggle } from "@/components/bandori/BandoriCardFilterControls";
 import { type BandoriCardPickerDialogProps } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import { type GameProfileCardEditorDialogProps } from "@/components/bandori/GameProfileCardEditorDialog";
 import { useVisitBatch } from "@/hooks/useCatalogVisit";
 import { useHistoryEntryState } from "@/hooks/useHistoryEntryState";
-import VirtualizedBandoriCardGrid from "@/components/bandori/VirtualizedBandoriCardGrid";
+import VirtualizedBandoriCardGrid, { BandoriCardGridActions } from "@/components/bandori/VirtualizedBandoriCardGrid";
 import { type BandoriCardPickerValue } from "@/components/bandori/card-picker/types";
 import { useBandoriCardsMaster } from "@/hooks/useBandoriCardsMaster";
 import { useBandoriCharactersMaster } from "@/hooks/useBandoriCharactersMaster";
@@ -612,16 +612,11 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
                     {t("draftActions.addCard")}
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
-                  aria-expanded={isFilterPanelOpen}
-                  className="hhwx-control inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold transition"
-                >
-                  <ListFilter className="h-4 w-4" aria-hidden="true" />
-                  {isFilterPanelOpen ? t("draftActions.closeFilters") : t("draftActions.openFilters")}
-                  <ChevronDown className={`h-4 w-4 transition ${isFilterPanelOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-                </button>
+                <BandoriCardFilterToggle
+                  expanded={isFilterPanelOpen}
+                  label={isFilterPanelOpen ? t("draftActions.closeFilters") : t("draftActions.openFilters")}
+                  onToggle={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
+                />
               </div>
             </div>
 
@@ -737,24 +732,8 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
                       />
                     )}
                   />
-                  {remainingCards > 0 ? (
-                    <div className="mt-4 flex flex-wrap justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={showMore}
-                        className="hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold"
-                      >
-                        {t("actions.showMore", { count: Math.min(CARD_PAGE_SIZE, remainingCards) })}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCount(filteredEntries.length)}
-                        className="hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold"
-                      >
-                        {t("actions.showAll")}
-                      </button>
-                    </div>
-                  ) : null}
+                  <BandoriCardGridActions className="mt-4" remainingCount={remainingCards} batchSize={CARD_PAGE_SIZE}
+                    onShowMore={showMore} onShowAll={() => setCount(filteredEntries.length)} />
                 </>
               )}
             </div>

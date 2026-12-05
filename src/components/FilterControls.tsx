@@ -24,7 +24,7 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, clearLab
         <div className="relative min-w-0 flex-1">
           <Search className="hhwx-filter-search-icon pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-color-text-muted)]" aria-hidden="true" />
           <input ref={searchInputRef} type="search" defaultValue={query} enterKeyHint="search" aria-label={placeholder} placeholder={placeholder}
-            className="hhwx-control h-9 w-full rounded-xl border pl-9 pr-3 text-sm transition sm:h-10"
+            className="hhwx-field hhwx-control w-full rounded-xl border pl-9 pr-3 text-sm transition"
             onInput={(event) => {
               if (event.currentTarget.value === "" && query !== "" && !(event.nativeEvent as InputEvent).isComposing) onQueryChange("");
             }}
@@ -34,7 +34,7 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, clearLab
               if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.preventDefault();
             }} />
         </div>
-        <button type="submit" aria-label={searchLabel} className="hhwx-control inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition sm:h-10 sm:w-10">
+        <button type="submit" aria-label={searchLabel} className="hhwx-control inline-flex size-control shrink-0 items-center justify-center rounded-xl border transition">
           <Search className="h-4 w-4" aria-hidden="true" />
         </button>
         {help}
@@ -44,7 +44,7 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, clearLab
         <button type="button" onClick={() => {
           if (searchInputRef.current) searchInputRef.current.value = "";
           onClear();
-        }} className="hhwx-control inline-flex h-8 items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition sm:h-10 sm:gap-2 sm:px-3 sm:text-sm">
+        }} className="hhwx-control inline-flex h-control items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition sm:gap-2 sm:px-3 sm:text-sm">
           <X className="h-4 w-4" aria-hidden="true" />{clearLabel}
         </button>
       </div>

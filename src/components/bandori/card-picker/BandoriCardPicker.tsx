@@ -35,7 +35,7 @@ import {
   reconcileBandoriCardFilterSelection,
 } from "@/lib/bandori/cards/filter";
 import { cn } from "@/lib/utils";
-import VirtualizedBandoriCardGrid from "@/components/bandori/VirtualizedBandoriCardGrid";
+import VirtualizedBandoriCardGrid, { BandoriCardGridActions } from "@/components/bandori/VirtualizedBandoriCardGrid";
 import {
   buildBandoriCardCatalog,
   filterBandoriCardCatalog,
@@ -492,27 +492,9 @@ export default function BandoriCardPicker({
                 );
               }}
             />
-            {hiddenCardCount > 0 ? (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVisibleState({
-                    key: filterKey,
-                    count: Math.min(visibleCount + PAGE_SIZE, filteredCards.length),
-                  })}
-                  className="hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold shadow-xs transition"
-                >
-                  {t("actions.showMore", { count: Math.min(PAGE_SIZE, hiddenCardCount) })}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibleState({ key: filterKey, count: filteredCards.length })}
-                  className="hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold shadow-xs transition"
-                >
-                  {t("actions.showAll")}
-                </button>
-              </div>
-            ) : null}
+            <BandoriCardGridActions className="mt-4" remainingCount={hiddenCardCount} batchSize={PAGE_SIZE}
+              onShowMore={() => setVisibleState({ key: filterKey, count: Math.min(visibleCount + PAGE_SIZE, filteredCards.length) })}
+              onShowAll={() => setVisibleState({ key: filterKey, count: filteredCards.length })} />
           </>
         ) : (
           <div className="flex min-h-56 items-center justify-center text-sm font-semibold text-[var(--theme-color-text-muted)]">

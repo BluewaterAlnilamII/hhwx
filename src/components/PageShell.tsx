@@ -31,7 +31,7 @@ export default function PageShell({
   spaced = true,
 }: PageShellProps) {
   return (
-    <div className={cn("relative z-10 min-h-full font-sans text-[var(--theme-color-text-default)]", className)}>
+    <div className={cn("relative z-10 min-h-full text-[var(--theme-color-text-default)]", className)}>
       <PageContent className={contentClassName} spaced={spaced}>
         {children}
       </PageContent>

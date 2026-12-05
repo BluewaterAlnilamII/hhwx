@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
 import { EyeOff } from "lucide-react";
 import { useProfileTabs } from "./useProfileTabs";
 import { resetCollectionOnReload } from "./useCollectionNavigation";
@@ -107,13 +108,13 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
     <ProfileHeader profile={profile} ownProfile={profile.isOwner ? ownProfile : null} degree={degree} onAccountChange={updateAccount} saving={Boolean(cover.pending)} onSave={value => cover.save(value, "cover")} onSaveSignature={saveSignature} feedback={cover.feedbackFor("cover")} />
     <div className={styles.columns}>
       <div ref={root} className={styles.main}>
-        <div role="tablist" aria-label={t("navigation")} className={styles.tabs}>
-          {tabs.map((name, index) => <button key={name} type="button" role="tab" id={`profile-tab-${name}`} aria-selected={selectedTab === name} aria-controls={`profile-panel-${name}`} tabIndex={selectedTab === name ? 0 : -1}
+        <SectionTabs aria-label={t("navigation")}>
+          {tabs.map((name, index) => <SectionTab key={name} label={t(name)} id={`profile-tab-${name}`} aria-selected={selectedTab === name} aria-controls={`profile-panel-${name}`} tabIndex={selectedTab === name ? 0 : -1}
             onClick={e => selectTab(name, e.detail === 0)} onKeyDown={e => {
               const next = e.key === "ArrowRight" ? (index + 1) % tabs.length : e.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
               if (next >= 0) { e.preventDefault(); selectTab(tabs[next], true); document.getElementById(`profile-tab-${tabs[next]}`)?.focus({preventScroll: true}); }
-            }} data-label={t(name)}>{t(name)}{index === 0 && <span className={styles.tabIndicator} data-tab-indicator aria-hidden="true" />}</button>)}
-        </div>
+            }}>{index === 0 && <SectionTabIndicator />}</SectionTab>)}
+        </SectionTabs>
         <div className={styles.panels} data-tab-panels>
           <div id="profile-panel-home" role="tabpanel" aria-labelledby="profile-tab-home" className={styles.panel} data-empty="true" inert={selectedTab !== "home"} aria-hidden={selectedTab !== "home"} hidden={!isVisible("home")}>
             <ProfileFavorites profile={profile} viewerId={viewerId} homeVisible={selectedTab === "home"} editable={profile.isOwner && !ownProfileError && ownProfile?.emailVerified} />

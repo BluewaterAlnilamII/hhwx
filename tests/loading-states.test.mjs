@@ -4,36 +4,40 @@ import { createRequire } from "node:module";
 import { createElement } from "react";
 import { renderToReadableStream, renderToString } from "react-dom/server";
 import { useCachedFetch, updateFetchCache } from "../src/hooks/useCachedFetch.ts";
-import avatarModule from "../src/components/account/AccountCardAvatar.tsx";
-import loadingModule from "../src/components/LoadingIndicator.tsx";
-import imageModule from "../src/components/LoadingImage.tsx";
-import switcherModule from "../src/app/[locale]/bandori/BandoriEventSwitcher.tsx";
-import { Top10PlayerList } from "../src/app/[locale]/bandori/events/_tracker/Top10PlayerList.tsx";
-import pickerModule from "../src/components/bandori/card-picker/BandoriCardPicker.tsx";
-import { BandoriFullCardArt } from "../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriFullCardArt.tsx";
-import relatedMediaModule from "../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriCardRelatedMedia.tsx";
-import eventInfoModule from "../src/app/[locale]/bandori/events/_info/EventInfoPanel.tsx";
 import { useBandoriEventDetail } from "../src/app/[locale]/bandori/events/_info/useBandoriEventDetail.ts";
 
-const AccountCardAvatar = avatarModule.default ?? avatarModule;
-const LoadingIndicator = loadingModule.default ?? loadingModule;
-const LoadingImage = imageModule.default ?? imageModule;
-const BandoriEventSwitcher = switcherModule.default ?? switcherModule;
-const BandoriCardPicker = pickerModule.default ?? pickerModule;
-const BandoriCardRelatedMedia = relatedMediaModule.default ?? relatedMediaModule;
-const EventInfoPanel = eventInfoModule.default ?? eventInfoModule;
-const { NextIntlClientProvider } = createRequire(import.meta.url)("next-intl");
 const require = createRequire(import.meta.url);
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "loading-test-key";
 process.env.NEXT_PUBLIC_BANDORI_ASSET_CDN_BASE_URL = "https://assets.example.invalid";
+// This test renders DOM markup. Next handles stylesheet imports in the application.
+require.extensions[".css"] = () => {};
+const avatarModule = require("../src/components/account/AccountCardAvatar.tsx");
+const loadingModule = require("../src/components/LoadingIndicator.tsx");
+const imageModule = require("../src/components/LoadingImage.tsx");
+const { Top10PlayerList } = require("../src/app/[locale]/bandori/events/_tracker/Top10PlayerList.tsx");
+const pickerModule = require("../src/components/bandori/card-picker/BandoriCardPicker.tsx");
+const { BandoriFullCardArt } = require("../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriFullCardArt.tsx");
+const relatedMediaModule = require("../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriCardRelatedMedia.tsx");
+const eventInfoModule = require("../src/app/[locale]/bandori/events/_info/EventInfoPanel.tsx");
+const AccountCardAvatar = avatarModule.default ?? avatarModule;
+const LoadingIndicator = loadingModule.default ?? loadingModule;
+const LoadingImage = imageModule.default ?? imageModule;
+const BandoriCardPicker = pickerModule.default ?? pickerModule;
+const BandoriCardRelatedMedia = relatedMediaModule.default ?? relatedMediaModule;
+const EventInfoPanel = eventInfoModule.default ?? eventInfoModule;
+const { NextIntlClientProvider } = createRequire(import.meta.url)("next-intl");
+const switcherModule = await import("../src/app/[locale]/bandori/BandoriEventSwitcher.tsx");
+const BandoriEventSwitcher = switcherModule.default.default ?? switcherModule.default;
+const { EventSwitcherBanner } = switcherModule;
 const commentsModule = await import("../src/app/[locale]/bandori/events/EventComments.tsx");
 const EventComments = commentsModule.default.default ?? commentsModule.default;
-const messages = Object.fromEntries(["bandori", "common", "comments", "navigation"].map((namespace) => (
+const messages = Object.fromEntries(["account", "bandori", "common", "comments", "navigation"].map((namespace) => (
   [namespace, require(`../messages/en/${namespace}.json`)]
 )));
-const renderLocalized = (component, props) => renderToString(createElement(NextIntlClientProvider,
-  { locale: "en", timeZone: "UTC", messages }, createElement(component, props)));
+const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.shared-runtime");
+const renderLocalized = (component, props) => renderToString(createElement(AppRouterContext.Provider, { value: {} },
+  createElement(NextIntlClientProvider, { locale: "en", timeZone: "UTC", messages }, createElement(component, props))));
 
 test("unloaded images request the target source while showing an accessible placeholder", () => {
   for (const src of ["/cn.png", "/tw.png"]) {
@@ -145,8 +149,8 @@ test("avatar waits for identity and card metadata without showing a username or 
 });
 
 test("event catalog failure keeps an empty styled picker and replaces the event summary", () => {
-  const props = { title: "Event", events: [], selectedEventId: "302", onSelectedEventIdChange() {},
-    startText: "Known start", endText: "Known end", catalogError: new Error("Catalog unavailable"), onRetryCatalog() {} };
+  const props = { server: 3, events: [], selectedEventId: "302", onSelectedEventIdChange() {},
+    catalogError: new Error("Catalog unavailable"), onRetryCatalog() {} };
   const failed = renderLocalized(BandoriEventSwitcher, props);
   assert.ok(failed.includes(messages.common.states.loadFailed));
   assert.match(failed, /role="alert"/u);
@@ -163,7 +167,7 @@ test("event catalog failure keeps an empty styled picker and replaces the event 
 
 test("event selection retains known metadata while the full catalog is loading", () => {
   const html = renderLocalized(BandoriEventSwitcher, {
-    title: "Event", events: [{ id: 302, name: "Event", startAt: null, endAt: null }],
+    server: 3, events: [{ id: 302, name: "Event", startAt: null, endAt: null }],
     selectedEventId: "302", recommendedEventId: "302", onSelectedEventIdChange() {}, loading: true,
   });
   assert.match(html, /<select[^>]*disabled/u);
@@ -172,11 +176,8 @@ test("event selection retains known metadata while the full catalog is loading",
 });
 
 test("event banners share one unavailable state without individual retry buttons", () => {
-  const render = (props) => renderLocalized(BandoriEventSwitcher, {
-    title: "Event", events: [{ id: 302, name: "Event", startAt: null, endAt: null }],
-    selectedEventId: "302", onSelectedEventIdChange() {}, ...props,
-  });
-  assert.match(render({ bannerLoading: true }), /aria-busy="true"/u);
+  const render = (props) => renderLocalized(EventSwitcherBanner, { bannerUrl: null, loading: false, ...props });
+  assert.match(render({ loading: true }), /aria-busy="true"/u);
   const failed = render({ bannerError: new Error("Index unavailable") });
   assert.ok(failed.includes(messages.common.states.imageUnavailable));
   assert.doesNotMatch(failed, />Retry<\/button>/u);

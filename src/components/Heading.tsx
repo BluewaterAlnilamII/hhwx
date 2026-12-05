@@ -25,7 +25,7 @@ export type HeadingProps = HeadingBaseProps & (
 const headingVisualRoleClassNames: Record<HeadingVisualRole, string> = {
   page: "text-2xl font-bold text-[var(--theme-color-heading-page-foreground)] sm:text-3xl",
   section: "text-xl font-black text-[var(--theme-color-heading-section-foreground)]",
-  subsection: "text-lg font-bold text-[var(--theme-color-heading-subsection-foreground)]",
+  subsection: "text-[17px] font-bold text-[var(--theme-color-heading-subsection-foreground)]",
 };
 
 const headingAccentSlotClassNames: Record<HeadingAccentSlot, string> = {

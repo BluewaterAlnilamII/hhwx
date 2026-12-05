@@ -190,6 +190,7 @@
   --theme-color-tab-foreground: var(--theme-color-text-muted);
   --theme-color-tab-background-hover: var(--theme-color-control-background);
   --theme-color-tab-foreground-hover: var(--theme-color-text-default);
+  --theme-color-tab-indicator-hover: var(--theme-color-border-subtle);
   --theme-color-tab-foreground-selected: var(--theme-seed-brand-emphasis);
   --theme-color-tab-indicator-selected: var(--theme-seed-brand-emphasis);
 

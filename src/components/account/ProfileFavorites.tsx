@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, Pencil } from "lucide-react";
 import { favoritesRequest, subscribeFavoriteChanges, syncOwnFavoriteKeys } from "@/hooks/useBandoriFavorites";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
+import Heading from "@/components/Heading";
 import ActionFeedback from "@/components/ActionFeedback";
 import { applyFavoriteChange, favoritePreviewLimit, type FavoriteCardLayout, type FavoriteChange, type FavoriteGroup } from "@/lib/bandori/favorites";
 import { ApiRouteError } from "@/lib/api-contracts";
@@ -151,7 +152,7 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
               <ChevronRight size={18} aria-hidden="true" />
             </button> : <span className={styles.disclosure} aria-hidden="true" />}
           <div className={styles.headingContent}>
-            <div className={styles.headingTitle}><h2 data-heading-part="title">{collectionTitle(kind, items.length)}</h2>{privateModule(kind) && privacy}</div>
+            <div className={styles.headingTitle}><Heading as="h2" visualRole="subsection" data-heading-part="title" className="min-w-0 truncate">{collectionTitle(kind, items.length)}</Heading>{privateModule(kind) && privacy}</div>
             {controls}
           </div>
           {editable && <button type="button" className={styles.editCollection} data-edit={kind} data-heading-part="edit"

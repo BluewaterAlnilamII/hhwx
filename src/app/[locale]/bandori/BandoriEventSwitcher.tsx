@@ -1,16 +1,21 @@
 "use client";
+
+import "./BandoriEventSwitcher.css";
 import LoadingError from "@/components/LoadingError";
 import LoadingIndicator from "@/components/LoadingIndicator";
 
-import type { ReactNode } from "react";
+import BandoriFavoriteButton from "@/components/bandori/BandoriFavoriteButton";
+import { useBandoriEventsAssetIndex } from "@/hooks/useBandoriPublicAssetIndex";
+import { buildBandoriPublicAssetUrl, lookupBandoriEventBanner } from "@/lib/bandori-public-asset-index";
+import type { MinimalEvent } from "./events/_tracker/types";
 import { memo, useId, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as Dialog from "@radix-ui/react-dialog";
 import { History, ImageOff, Search, X } from "lucide-react";
 import BandoriServerIcon from "@/components/bandori/BandoriServerIcon";
 import LoadingImage from "@/components/LoadingImage";
 import { cn } from "@/lib/utils";
-import { BANDORI_SERVERS, getBandoriServerCode, type BandoriServer } from "@/lib/bandori-server";
+import { BANDORI_SERVERS, getBandoriRegionalDisplayOrder, getBandoriServerCode, getBandoriServerTimeZone, type BandoriServer } from "@/lib/bandori-server";
 
 const WIDE_EVENT_TITLE_CHARACTER_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}]/u;
 
@@ -25,77 +30,58 @@ function getEventTitleSizeClass(title: string) {
   return "text-2xl sm:text-3xl";
 }
 
-export type BandoriEventSwitcherEvent = {
-  id: number;
-  name: string;
-  startAt: number | null;
-  endAt: number | null;
-  hasCn?: boolean;
-  hasJp?: boolean;
-  typeLabel?: string;
-  statusLabel?: string;
-  statusTone?: "blue" | "emerald" | "muted";
-};
-
 type BandoriEventSwitcherProps = {
-  action?: React.ReactNode;
-  className?: string;
-  pickerClassName?: string;
-  title: string;
-  events: BandoriEventSwitcherEvent[];
+  headingAs?: "h1" | "h2";
+  events: MinimalEvent[];
   selectedEventId: string;
   onSelectedEventIdChange: (eventId: string) => void;
-  bannerUrl?: string;
-  bannerAlt?: string;
-  bannerLoading?: boolean;
-  bannerError?: Error | null;
+  initialBannerEventId?: number | null;
   catalogError?: Error | null;
   onRetryCatalog?: () => void;
-  startText?: ReactNode;
-  endText?: ReactNode;
   recommendedEventId?: string | null;
-  recommendedLabel?: string;
   allowNoEvent?: boolean;
-  noEventLabel?: string;
   loading?: boolean;
-  server?: BandoriServer;
+  server: BandoriServer;
   onServerChange?: (server: BandoriServer) => void;
 };
 
 export default memo(function BandoriEventSwitcher({
-  className,
-  pickerClassName,
-  title,
-  action,
+  headingAs: Title = "h1",
   events,
   selectedEventId,
   onSelectedEventIdChange,
-  bannerUrl,
-  bannerAlt,
-  bannerLoading = false,
-  bannerError,
+  initialBannerEventId,
   catalogError,
   onRetryCatalog,
-  startText,
-  endText,
   recommendedEventId,
-  recommendedLabel,
   allowNoEvent = false,
-  noEventLabel,
   loading = false,
   server,
   onServerChange,
 }: BandoriEventSwitcherProps) {
   const t = useTranslations("bandori.eventSwitcher");
-  const selectId = useId();
+  const eventLabelId = useId();
   const commonT = useTranslations("common");
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
 
-  const effectiveBannerAlt = bannerAlt ?? t("bannerAlt");
-  const effectiveRecommendedLabel = recommendedLabel ?? t("recommendedLabel");
-  const effectiveNoEventLabel = noEventLabel ?? t("noEvent");
+  const locale = useLocale();
+  const selectedEvent = events.find((event) => String(event.id) === selectedEventId);
+  const noEvent = allowNoEvent && selectedEventId === "none";
+  const title = selectedEvent?.name ?? (noEvent ? t("noEvent") : "");
+  const { value: eventAssetIndex, loading: bannerLoading, error: bannerError } = useBandoriEventsAssetIndex();
+  const bannerId = initialBannerEventId ?? selectedEvent?.id;
+  const bannerAsset = getBandoriRegionalDisplayOrder(server)
+    .map((region) => lookupBandoriEventBanner(eventAssetIndex, bannerId, getBandoriServerCode(region)))
+    .find((asset) => asset !== null);
+  const bannerUrl = noEvent ? "/res/530.png" : buildBandoriPublicAssetUrl(bannerAsset);
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, {
+    timeZone: getBandoriServerTimeZone(server), year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }), [locale, server]);
+  const serverCode = getBandoriServerCode(server).toUpperCase();
+  const startText = selectedEvent?.startAt != null ? `${dateFormat.format(selectedEvent.startAt)} (${serverCode})` : null;
+  const endText = selectedEvent?.endAt != null ? `${dateFormat.format(selectedEvent.endAt)} (${serverCode})` : null;
 
   const filteredEvents = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
@@ -115,14 +101,14 @@ export default memo(function BandoriEventSwitcher({
   const catalogUnavailable = events.length === 0 && (loading || catalogFailed || !allowNoEvent);
 
   return (
-    <div className={cn("hhwx-panel relative z-20 grid grid-cols-1 gap-6 border p-4 sm:p-8 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] xl:items-center xl:gap-10", className)}>
+    <div className="event-heading hhwx-panel relative z-20 grid grid-cols-1 gap-6 border p-4 sm:p-8 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] xl:items-center xl:gap-10">
       <div className={cn(
         "flex min-w-0 flex-1 flex-col gap-4",
-        server !== undefined && "sm:grid sm:grid-cols-[auto_minmax(280px,1fr)] sm:items-end sm:gap-x-4",
+        onServerChange && "sm:grid sm:grid-cols-[auto_minmax(280px,1fr)] sm:items-end sm:gap-x-4",
       )}>
-        {server !== undefined && onServerChange ? (
+        {onServerChange ? (
           <div className="flex items-center justify-between gap-4 sm:col-start-1 sm:row-start-1 sm:block">
-            <div className="event-switcher-label text-sm font-semibold text-[var(--theme-color-text-muted)] sm:mb-2">{t("serverLabel")}</div>
+            <div className="hhwx-picker-label sm:mb-2">{t("serverLabel")}</div>
             <div className="event-switcher-servers inline-grid grid-cols-4 overflow-hidden rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] shadow-xs">
               {BANDORI_SERVERS.map((option) => {
                 const active = option === server;
@@ -159,18 +145,17 @@ export default memo(function BandoriEventSwitcher({
           </div>
         ) : null}
 
-        <div className={cn("event-switcher-field min-h-13", server !== undefined && "sm:col-start-2 sm:row-start-1")}>
-          {server !== undefined ? <label htmlFor={selectId} className="event-switcher-label mb-2 block text-sm font-semibold text-[var(--theme-color-text-muted)]">{t("eventLabel")}</label> : null}
+        <div className={cn("event-switcher-field min-h-13", onServerChange && "sm:col-start-2 sm:row-start-1")}>
+          <span id={eventLabelId} className="hhwx-picker-label mb-1.5 block sm:mb-2">{t("eventLabel")}</span>
             <div className="event-switcher-selection grid w-full max-w-[492px] grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-2">
               <select
-                id={selectId}
-                aria-label={t("eventLabel")}
-                className="min-w-0 cursor-pointer truncate rounded-xl border border-[var(--theme-color-control-border-accent)] bg-[var(--theme-color-control-background)] px-4 py-2.5 text-sm font-bold text-[var(--theme-color-text-default)] shadow-xs outline-hidden transition-colors focus:border-[var(--theme-color-focus-ring)] focus:ring-2 focus:ring-[var(--theme-color-focus-ring)]"
+                aria-labelledby={eventLabelId}
+                className="min-w-0 cursor-pointer truncate rounded-xl border border-[var(--theme-color-control-border-accent)] bg-[var(--theme-color-control-background)] px-4 py-2.5 text-sm font-bold text-[var(--theme-color-text-default)] shadow-xs transition-colors focus:border-[var(--theme-color-focus-ring)]"
                 value={catalogUnavailable ? "" : selectedEventId}
                 disabled={loading || catalogUnavailable}
                 onChange={(event) => onSelectedEventIdChange(event.target.value)}
               >
-                {catalogUnavailable ? <option value="" /> : allowNoEvent ? <option value="none">{effectiveNoEventLabel}</option> : <option disabled value="">{t("switchPastEvents")}</option>}
+                {catalogUnavailable ? <option value="" /> : allowNoEvent ? <option value="none">{t("noEvent")}</option> : <option disabled value="">{t("switchPastEvents")}</option>}
                 {events.map((event) => (
                   <option key={event.id} value={event.id}>
                     {t("eventOption", { eventId: event.id, eventName: event.name })}
@@ -183,8 +168,8 @@ export default memo(function BandoriEventSwitcher({
                 onClick={() => recommendedEventId && onSelectedEventIdChange(recommendedEventId)}
                 disabled={loading || catalogUnavailable || !recommendedEventId}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] text-[var(--theme-color-action-secondary-foreground)] shadow-xs transition-all hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:cursor-not-allowed disabled:border-[var(--theme-color-control-border-disabled)] disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 disabled:hover:bg-[var(--theme-color-control-background-disabled)]"
-                title={effectiveRecommendedLabel}
-                aria-label={effectiveRecommendedLabel}
+                title={t("recommendedLabel")}
+                aria-label={t("recommendedLabel")}
               >
                 <History size={22} className="transition-transform duration-500 hover:-rotate-45" />
               </button>
@@ -204,7 +189,7 @@ export default memo(function BandoriEventSwitcher({
 
                 <Dialog.Portal>
                   <Dialog.Overlay className="fixed inset-0 z-100 bg-black/50 animate-in fade-in duration-200" />
-                  <Dialog.Content className={cn("fixed left-1/2 top-1/2 z-101 flex max-h-[82vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-[var(--theme-color-floating-background)] shadow-[var(--theme-shadow-floating)]", pickerClassName)}>
+                  <Dialog.Content className="event-search-dialog fixed left-1/2 top-1/2 z-101 flex max-h-[82vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-[var(--theme-color-floating-background)] shadow-[var(--theme-shadow-floating)]">
                     <div className="flex items-center justify-between border-b border-[var(--theme-color-border-subtle)] p-5">
                       <Dialog.Title className="text-xl font-bold text-[var(--theme-color-text-default)]">{t("pickerTitle")}</Dialog.Title>
                       <Dialog.Description className="sr-only">{t("searchPlaceholder")}</Dialog.Description>
@@ -248,7 +233,7 @@ export default memo(function BandoriEventSwitcher({
                           onClick={() => handleSelect("none")}
                           className="flex w-full items-center justify-between px-6 py-3.5 text-left text-sm font-bold text-[var(--theme-color-text-muted)] transition-colors hover:bg-[var(--theme-color-control-background-hover)]"
                         >
-                          {effectiveNoEventLabel}
+                          {t("noEvent")}
                         </button>
                       ) : null}
                       {filteredEvents.map((event) => {
@@ -270,19 +255,6 @@ export default memo(function BandoriEventSwitcher({
                             {t("eventOption", { eventId: event.id, eventName: event.name })}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
-                            {event.typeLabel ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)]">{event.typeLabel}</span> : null}
-                            {event.statusLabel ? (
-                              <span
-                                className={cn(
-                                  "text-[11px] font-bold",
-                                  event.statusTone === "emerald" && "text-[var(--theme-color-status-ongoing-foreground)]",
-                                  event.statusTone === "blue" && "text-[var(--theme-color-status-upcoming-foreground)]",
-                                  (!event.statusTone || event.statusTone === "muted") && "text-[var(--theme-color-text-muted)]",
-                                )}
-                              >
-                                {event.statusLabel}
-                              </span>
-                            ) : null}
                             {event.hasCn ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] transition-colors group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">CN</span> : null}
                             {event.hasJp ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] transition-colors group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">JP</span> : null}
                           </span>
@@ -297,13 +269,13 @@ export default memo(function BandoriEventSwitcher({
         </div>
 
         {catalogUnavailable ? (
-          <div className={cn("event-switcher-summary flex min-h-26 items-center justify-center", server !== undefined && "sm:col-span-2 sm:row-start-2 sm:row-span-2")}>
+          <div className={cn("event-switcher-summary flex min-h-26 items-center justify-center", onServerChange && "sm:col-span-2 sm:row-start-2 sm:row-span-2")}>
             {catalogFailed ? <LoadingError onRetry={onRetryCatalog} />
               : <LoadingIndicator compact label={commonT("states.loading")} />}
           </div>
         ) : <>
-        <div className={cn("flex min-w-0 items-center gap-2", server !== undefined && "sm:col-span-2 sm:row-start-2")}>
-          <h1
+        <div className={cn("flex min-w-0 items-center gap-2", onServerChange && "sm:col-span-2 sm:row-start-2")}>
+          <Title
             title={title}
             className={cn(
               "block h-10 min-w-0 max-w-full truncate whitespace-nowrap font-extrabold leading-10 tracking-[-0.02em] text-[var(--theme-color-heading-page-foreground)]",
@@ -311,11 +283,11 @@ export default memo(function BandoriEventSwitcher({
             )}
           >
             {title}
-          </h1>
-          {action}
+          </Title>
+          {selectedEvent && <BandoriFavoriteButton detail kind="events" id={selectedEvent.id} server={server} />}
         </div>
 
-        <div className={cn("event-switcher-dates flex min-h-12 items-center gap-3 text-sm font-medium text-[var(--theme-color-text-muted)]", server !== undefined && "sm:col-span-2 sm:row-start-3")}>
+        <div className={cn("event-switcher-dates flex min-h-12 items-center gap-3 text-sm font-medium text-[var(--theme-color-text-muted)]", onServerChange && "sm:col-span-2 sm:row-start-3")}>
           <div className="grid min-w-0 flex-1 gap-1">
             {startText || endText ? <>
               {startText && <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 leading-5 sm:block">
@@ -335,28 +307,41 @@ export default memo(function BandoriEventSwitcher({
         </>}
       </div>
 
-      <div className="w-full max-w-[420px] xl:w-[420px] xl:justify-self-end">
-        <div className="hhwx-panel-media relative aspect-3/1 w-full overflow-hidden">
-          {(bannerUrl ? bannerUrl !== failedBannerUrl : !bannerError && (loading || bannerLoading)) ? (
-            <LoadingImage
-              src={bannerUrl || null}
-              alt={effectiveBannerAlt}
-              loadingLabel={commonT("states.loading")}
-              loading="eager"
-              fetchPriority="high"
-              revealBeforeHydration
-              decoding="async"
-              onError={() => setFailedBannerUrl(bannerUrl ?? null)}
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-            />
-          ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-[var(--theme-color-text-muted)]">
-              <ImageOff className="h-6 w-6" aria-hidden="true" />
-              <span>{commonT("states.imageUnavailable")}</span>
-            </div>
-          )}
-        </div>
-      </div>
+      <EventSwitcherBanner bannerUrl={bannerUrl} loading={loading || bannerLoading} bannerError={bannerError} />
     </div>
   );
 });
+
+export function EventSwitcherBanner({ bannerUrl, loading, bannerError }: {
+  bannerUrl: string | null;
+  loading: boolean;
+  bannerError?: Error | null;
+}) {
+  const t = useTranslations("bandori.eventSwitcher");
+  const commonT = useTranslations("common");
+  const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+  return (
+    <div className="w-full max-w-[420px] xl:w-[420px] xl:justify-self-end">
+      <div className="hhwx-panel-media relative aspect-3/1 w-full overflow-hidden">
+        {(bannerUrl ? bannerUrl !== failedBannerUrl : !bannerError && loading) ? (
+          <LoadingImage
+            src={bannerUrl || null}
+            alt={t("bannerAlt")}
+            loadingLabel={commonT("states.loading")}
+            loading="eager"
+            fetchPriority="high"
+            revealBeforeHydration
+            decoding="async"
+            onError={() => setFailedBannerUrl(bannerUrl ?? null)}
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+          />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-[var(--theme-color-text-muted)]">
+            <ImageOff className="h-6 w-6" aria-hidden="true" />
+            <span>{commonT("states.imageUnavailable")}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { measureSectionTab, sectionIndicatorTransform } from "@/components/SectionTabs";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { bindTabSwipe, getTabSlideTiming, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
@@ -52,14 +53,11 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
     let first = index;
     let last = index;
     let animations: Animation[] = [];
-    const measureTabs = () => buttons.map(button => ({ left: button.offsetLeft, width: button.offsetWidth }));
+    const measureTabs = () => buttons.map(measureSectionTab);
     let bounds = measureTabs();
     const underline = (at: number) => {
       const a = bounds[pages[Math.floor(at)]], b = bounds[pages[Math.ceil(at)]];
-      const part = at - Math.floor(at);
-      const left = a.left + (b.left - a.left) * part - bounds[0].left;
-      const width = a.width + (b.width - a.width) * part;
-      return `translateX(${left}px) scaleX(${width / bounds[0].width})`;
+      return sectionIndicatorTransform(bounds[0], a, b, at - Math.floor(at));
     };
     const panelTransform = (slot: number, at: number) => `translateX(${(slot - at) * 100}%)`;
     const paint = (at: number) => {

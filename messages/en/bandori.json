@@ -171,6 +171,10 @@
     },
     "info": {
       "unannounced": "Not announced",
+      "bonusAttribute": "Bonus attribute",
+      "bonusCharacters": "Bonus characters",
+      "bonusParameters": "Bonus parameters",
+      "bonusCards": "Bonus cards",
       "overviewTitle": "Event overview",
       "eventId": "Event ID",
       "eventTitle": "Event title",
@@ -1148,7 +1152,6 @@
       "song": "Song",
       "unselectedSong": "No song selected",
       "unselected": "Not selected",
-      "cloud": "Cloud",
       "local": "Local",
       "cardCount": "Cards {count}",
       "lastSynced": "Last synced: {date}",
