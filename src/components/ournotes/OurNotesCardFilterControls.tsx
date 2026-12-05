@@ -42,10 +42,10 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
       {row("rarities", options.rarities, t("filters.rarities"), (id) => OURNOTES_RARITY_NAMES[id] ?? `#${id}`, (id) => <span className="px-1 text-xs font-black">{OURNOTES_RARITY_NAMES[id] ?? `#${id}`}</span>)}
       {row("characterIds", options.characterIds, t("filters.characters"), (id) => pickOurNotesRegionalText(characters[id]?.characterName, server) || `#${id}`, (id) => icon(ourNotesCharacterIcon(id), "h-6 w-6 rounded-full"))}
       <FilterRow label={t("filters.sort")} inlineOnMobile>
-        <select aria-label={t("filters.sort")} value={filter.sortBy} onChange={(event) => onChange({ sortBy: event.target.value as OurNotesCardFilter["sortBy"] })} className="hhwx-control h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:h-10 sm:min-w-64 sm:flex-none">
+        <select aria-label={t("filters.sort")} value={filter.sortBy} onChange={(event) => onChange({ sortBy: event.target.value as OurNotesCardFilter["sortBy"] })} className="hhwx-field hhwx-control min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:min-w-64 sm:flex-none">
           {OURNOTES_SORTS.map((sort) => <option value={sort} key={sort}>{t(`sort.${sort}`)}</option>)}
         </select>
-        <button type="button" className="hhwx-control inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:h-10 sm:gap-2 sm:px-3" onClick={() => onChange({ direction: filter.direction === "desc" ? "asc" : "desc" })}>
+        <button type="button" className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" onClick={() => onChange({ direction: filter.direction === "desc" ? "asc" : "desc" })}>
           {filter.direction === "desc" ? <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" /> : <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />}{t(`sort.${filter.direction}`)}
         </button>
       </FilterRow>

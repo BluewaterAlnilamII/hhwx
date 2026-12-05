@@ -28,6 +28,7 @@ const api = new Map([
   ["/api/account/game-profiles/fixture/payload", { compressed }],
   ["/api/account/game-profiles/fixture-jp/payload", { compressed: compressedJp }],
   ["/api/bandori/master/events", { 1: { eventType: "story", eventName: ["Fixture", "Fixture", "Fixture", "Fixture"],
+    limitBreaks: [1, 2, 3, 4, 5].map(rarity => ({ rarity, rank: 0, percent: 0 })),
     startAt: ["1740000000000", null, null, "1740000000000"], endAt: ["1740600000000", null, null, "1740600000000"] },
     2: { eventType: "versus", eventName: ["Fixture VS", "Fixture VS", "Fixture VS", "Fixture VS"],
       startAt: ["1735000000000", null, null, "1735000000000"], endAt: ["1735600000000", null, null, "1735600000000"] },
@@ -47,7 +48,13 @@ const api = new Map([
   ["/api/bandori/master/cards", fixture.cardsById],
   ["/api/bandori/master/characters", { payload: fixture.charactersById }],
   ["/api/bandori/master/characters/main", { payload: fixture.charactersById }],
-  ["/api/bandori/master/skills", { payload: fixture.skillsById }],
+  ["/api/bandori/master/skills", { payload: {
+    ...fixture.skillsById,
+    101: { ...fixture.skillsById[1], activationEffect: { ...fixture.skillsById[1].activationEffect,
+      unificationActivateConditionBandId: 1, unificationActivateEffectValue: 150 } },
+    102: { ...fixture.skillsById[1], activationEffect: { ...fixture.skillsById[1].activationEffect,
+      unificationActivateConditionType: "powerful", unificationActivateEffectValue: [100, null, null, 140] } },
+  } }],
   ["/api/bandori/master/areaItems", { payload: fixture.areaItemsById }],
   ["/api/bandori/charts/1/expert", { chart: [...fixture.songs[0].chart,
     { type:"System", data:"cmd_fever_start.wav", beat:0 }, { type:"System", data:"cmd_fever_end.wav", beat:6 }] }],
@@ -57,13 +64,29 @@ const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL 
 try {
   const context = await browser.newContext({ locale: "zh-CN", serviceWorkers: "block",
     permissions: ["clipboard-read", "clipboard-write"] });
+  const favoriteWrites = [];
+  const fixtureFavorites = new Set();
   const wasmResponses = [];
   context.on("response", response => {
     if (new URL(response.url()).pathname.endsWith(".wasm") && response.ok()) wasmResponses.push(response.url());
   });
-  await context.route("**/*", route => {
+  const accountReady = Promise.withResolvers();
+  await context.route("**/*", async route => {
     const url = new URL(route.request().url());
+    if (url.origin === origin && url.pathname === "/api/bandori/favorites" && url.searchParams.get("view") === "keys") {
+      return route.fulfill({ json: { success: true, data: [...fixtureFavorites] } });
+    }
+    if (url.origin === origin && url.pathname.startsWith("/api/bandori/favorites/")) {
+      const key = url.pathname.slice("/api/bandori/favorites/".length);
+      const method = route.request().method();
+      if (method === "PUT") fixtureFavorites.add(key);
+      else if (method === "DELETE") fixtureFavorites.delete(key);
+      else return route.abort();
+      favoriteWrites.push([method, key]);
+      return route.fulfill({ json: { success: true, data: { selected: method === "PUT" } } });
+    }
     if (url.origin === origin && api.has(url.pathname)) {
+      if (url.pathname === "/api/account/profile") await accountReady.promise;
       return route.fulfill({ json: { success: true, data: api.get(url.pathname) } });
     }
     if (url.origin === origin && (url.pathname === "/bandori/teambuilder" || url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/res/"))) {
@@ -123,10 +146,10 @@ try {
   }, { authKey, user, token, expires });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
-  const calculate = page.getByRole("button", { name: "计算", exact: true });
+  const calculateTab = page.getByRole("tab", { name: "计算", exact: true });
   const power = page.getByRole("textbox", { name: "最低综合力" });
   const leader = page.getByRole("textbox", { name: "最低队长技能倍率" });
-  const submit = calculate.nth(1);
+  const submit = page.getByRole("button", { name: "计算", exact: true });
   const noTeam = page.getByRole("status").filter({ hasText: "没有符合条件的队伍" });
   const resultHeading = page.getByRole("heading", { name: "结果", exact: true });
   async function search(expected, hasTeam) {
@@ -143,12 +166,323 @@ try {
       assert.equal(await resultHeading.count(), 0);
     }
   }
+  async function checkOutsideField(field, outside) {
+    const value = await field.inputValue();
+    await field.click();
+    await outside.click();
+    assert.equal(await field.evaluate(input => input === document.activeElement), false);
+    await page.keyboard.type("9");
+    assert.equal(await field.inputValue(), value);
+  }
   async function openCalculate() {
-    await calculate.first().click();
+    await calculateTab.click();
+  }
+  async function expectResultCaptionAligned(result) {
+    const header = result.locator("header").first();
+    const title = await header.getByRole("heading", {level: 3}).boundingBox();
+    const caption = await header.locator("p > span").first().boundingBox();
+    assert.ok(caption.y >= title.y + title.height && Math.abs(caption.x - title.x) <= 1,
+      "the context starts directly below the result title, leaving the index column clear");
   }
   try {
     await page.goto(`${origin}/bandori/teambuilder`);
-    await openCalculate();
+    const persistentHeader = page.locator(".team-builder header").first();
+    await persistentHeader.getByRole("tab", { name: "活动", disabled: true }).waitFor();
+    const headerElement = await persistentHeader.elementHandle();
+    const pageName = persistentHeader.getByRole("heading", { level: 1, name: "组队计算器" });
+    assert.ok((await pageName.boundingBox()).height <= 1, "the accessible page name occupies no visual row");
+    assert.equal(await persistentHeader.locator('[role="tab"] svg[aria-hidden="true"]').count(), 5);
+    accountReady.resolve();
+    const initialViewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const steps = page.getByRole("tablist", { name: "组队计算器" });
+    const eventTab = steps.getByRole("tab", { name: "活动", selected: true });
+    const eventPanel = page.getByRole("tabpanel", { name: "活动" });
+    const bonusCaption = eventPanel.getByRole("heading", { name: "活动加成", exact: true });
+    await bonusCaption.waitFor();
+    const siteFamilies = await page.locator("body").evaluate(body =>
+      getComputedStyle(body).fontFamily.split(",").map(face => face.trim().replaceAll('"', "")));
+    assert.deepEqual(siteFamilies, ["Segoe UI", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+      "ordinary UI uses the three shared families followed by the browser's sans-serif fallback");
+    assert.ok(await headerElement.evaluate(header => header.isConnected), "the header survives account and data loading");
+    for (const viewport of [initialViewport, ...[320, 375, 390, 430].map(width => ({ width, height: 844 }))]) {
+      await page.setViewportSize(viewport);
+      const padding = await eventTab.locator(".hhwx-section-tab-label").evaluate(label => {
+        const style = getComputedStyle(label);
+        return [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
+      });
+      const verticalPadding = viewport.width < 640 ? 12 : 16;
+      assert.deepEqual(padding, [verticalPadding, verticalPadding], "the labels retain vertical breathing room");
+      const bar = await steps.boundingBox();
+      const last = await calculateTab.boundingBox();
+      const first = await eventTab.boundingBox();
+      const leftMargin = first.x - bar.x;
+      const rightMargin = bar.x + bar.width - last.x - last.width;
+      if (viewport.width < 640) {
+        assert.ok(Math.abs(leftMargin - 16) < 1 && Math.abs(rightMargin - leftMargin) < 1, "both ends of the mobile tab bar have a full 16px inset");
+        const gaps = await steps.getByRole("tab").evaluateAll(items => {
+          const rects = items.map(item => item.getBoundingClientRect());
+          return rects.slice(1).map((rect, i) => rect.left - rects[i].right);
+        });
+        assert.ok(Math.min(...gaps) >= 3.9 && Math.max(...gaps) - Math.min(...gaps) < 1, "mobile tabs have equal gaps");
+      }
+      if (viewport.width >= 1024) {
+        const second = await steps.getByRole("tab").nth(1).boundingBox();
+        const [padding, iconGap] = await eventTab.locator(".hhwx-section-tab-label").evaluate(label => {
+          const css = getComputedStyle(label);
+          return [css.paddingInlineStart, css.columnGap];
+        });
+        assert.deepEqual([padding, iconGap], ["12px", "8px"], "desktop preserves the original icon and text spacing");
+        assert.equal(second.x - first.x - first.width, 4, "adjacent desktop buttons keep the original gutter");
+        assert.ok(last.x + last.width - first.x < bar.width * 0.9, "the subsection group does not stretch across a wide panel");
+      }
+      const blankX = (last.x + last.width + bar.x + bar.width) / 2;
+      assert.ok(blankX > last.x + last.width, "the subsections leave unused space after the last label");
+      await page.mouse.click(blankX, bar.y + bar.height / 2);
+      assert.equal(await eventTab.getAttribute("aria-selected"), "true");
+      await calculateTab.hover();
+      assert.equal(await calculateTab.locator(".hhwx-section-tab-label").evaluate(label => getComputedStyle(label, "::after").height), "2px");
+      assert.equal(await eventTab.getAttribute("aria-selected"), "true", "hover previews a destination without selecting it");
+      for (const name of ["演出", "歌曲", "卡牌", "计算", "活动"]) {
+        const tab = steps.getByRole("tab", { name, exact: true });
+        await tab.click();
+        assert.deepEqual(await tab.evaluate(el => {
+          const css = getComputedStyle(el);
+          return [css.outlineStyle, css.boxShadow, css.textDecorationLine, css.fontSize, css.fontWeight,
+            css.fontFamily === getComputedStyle(document.body).fontFamily];
+        }), ["none", "none", "none", "14px", "600", true], "mouse selection preserves the original text face and weight without a focus frame");
+        assert.ok(await steps.locator('[aria-selected="false"]').evaluateAll(tabs =>
+          tabs.every(tab => getComputedStyle(tab).fontWeight === "500")), "inactive subsection labels use medium weight");
+        const content = page.getByRole("tabpanel", { name, exact: true });
+        if (name === "计算") {
+          const labels = content.locator(".team-builder-summary dt");
+          assert.deepEqual(await labels.allTextContents(), ["活动", "歌曲", "档案"]);
+          assert.ok(await labels.evaluateAll(terms => terms.every(term => {
+            const style = getComputedStyle(term);
+            return style.fontSize === "14px" && style.fontWeight === "600";
+          })), "summary terms follow the same detail-label role on desktop and phones");
+        }
+        const header = await persistentHeader.boundingBox();
+        const body = await content.boundingBox();
+        if (name === "卡牌") {
+          const labels = content.locator(".team-builder-owned label");
+          assert.equal(await labels.count(), 4);
+          assert.ok(await labels.locator("span").evaluateAll(captions => captions.every(caption => {
+            const { fontSize, lineHeight, fontWeight } = getComputedStyle(caption);
+            return fontSize === "14px" && lineHeight === "20px" && fontWeight === "400";
+          })), "all four card options use ordinary parameter text at every viewport");
+          assert.ok(await labels.evaluateAll(items => items.every(label => {
+            const box = label.querySelector("input").getBoundingClientRect();
+            const caption = label.querySelector("span");
+            const firstLineCenter = caption.getBoundingClientRect().top + parseFloat(getComputedStyle(caption).lineHeight) / 2;
+            return Math.abs(box.top + box.height / 2 - firstLineCenter) <= 1;
+          })), "each checkbox is centered on the first line of its description");
+          if (viewport.width >= 640) {
+            const tops = await labels.locator("span").evaluateAll(captions => captions.map(caption => caption.getBoundingClientRect().top));
+            assert.ok(Math.abs(tops[0] - tops[1]) <= 1 && Math.abs(tops[2] - tops[3]) <= 1,
+              "both option columns share their first line, including rows with a rarity selector");
+          }
+          const thresholds = content.locator(".team-builder-owned select");
+          assert.equal(await thresholds.count(), 2);
+          for (const select of await thresholds.all()) {
+            const field = await select.boundingBox();
+            const label = await select.locator("..").locator("label span").boundingBox();
+            if (field.y >= label.y + label.height) assert.ok(Math.abs(field.x - label.x) <= 1, "wrapped rarity starts under its description");
+          }
+        }
+        if (viewport.width < 640) {
+          assert.ok(await content.evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1), name + " fits the mobile panel");
+          if (name === "计算") {
+            const offsets = await content.locator(".team-builder-summary-row").evaluateAll(rows => rows.map(row =>
+              row.querySelector("dd").getBoundingClientRect().left - row.querySelector("dt").getBoundingClientRect().left));
+            assert.deepEqual(offsets, [64, 64, 64], "short summary labels use the compact desktop column and gap");
+            const summary = await content.locator(".team-builder-summary").boundingBox();
+            const summaryRow = await content.locator(".team-builder-summary-row").first().boundingBox();
+            assert.ok(Math.abs((summaryRow.x - summary.x) - (summary.x + summary.width - summaryRow.x - summaryRow.width)) <= 1,
+              "the two summary columns sit together in the center of the mobile card");
+            const options = content.getByRole("button", {name:"50", exact:true}).locator("..");
+            assert.ok(Math.abs((await power.boundingBox()).x - (await options.boundingBox()).x) <= 1, "parameter controls share their own value column");
+          }
+          if (name === "卡牌") {
+            const dates = [];
+            for (const profile of await content.locator(".team-builder-profiles button").all()) {
+              const count = await profile.getByText(/^卡牌 \d/).boundingBox();
+              const date = await profile.getByText(/最后同步/).boundingBox();
+              assert.equal(date.x - count.x, 76, "the sync column starts at a fixed offset from the count");
+              dates.push(date.x);
+            }
+            assert.equal(new Set(dates).size, 1, "all mobile profiles share a sync column");
+            const title = content.getByRole("heading", { name: "计算卡牌偏好" });
+            assert.equal((await title.boundingBox()).x - body.x, 21, "the heading has the Event bonus inset inside the 1px border");
+            const keep = content.getByRole("button", { name: "保留全部", exact:true });
+            const exclude = content.getByRole("button", { name: "排除全部", exact:true });
+            const filter = content.getByRole("button", { name: "展开筛选", exact:true });
+            await keep.scrollIntoViewIfNeeded();
+            const firstTile = content.locator("[data-reading-index='0']");
+            await firstTile.waitFor();
+            const row = await firstTile.locator("..").locator("[data-reading-index]").all();
+            const [first, last, keepBox, excludeBox, filterBox] = await Promise.all([row[0], row.at(-1), keep, exclude, filter].map(item => item.boundingBox()));
+            assert.ok(Math.abs(keepBox.width - excludeBox.width) <= 1 && keepBox.y === excludeBox.y, "both bulk actions share one line and one width");
+            assert.ok(Math.abs(keepBox.x - first.x) <= 1 && Math.abs(excludeBox.x + excludeBox.width - last.x - last.width) <= 1, "the paired bulk actions span the visible card row");
+            const exclusionsTitle = await content.getByRole("heading", { name: "排除卡牌", exact: true }).boundingBox();
+            assert.ok(Math.abs(filterBox.y + filterBox.height / 2 - exclusionsTitle.y - exclusionsTitle.height / 2) <= 1 && filterBox.y + filterBox.height < keepBox.y, "the filter shares the heading row above the bulk actions");
+            assert.equal(await filter.evaluate(button => getComputedStyle(button).paddingInlineStart), "10px", "the filter keeps its normal padding on narrow phones");
+          }
+          if (name === "活动") {
+            const label = content.locator("dt").filter({ hasText: "星光等级" });
+            const chips = label.locator("..").locator("dd > div > span");
+            const firstChip = await chips.first().boundingBox();
+            assert.ok((await chips.last().boundingBox()).y > firstChip.y, "the rank bonuses wrap");
+            const term = await label.boundingBox();
+            const offset = term.y + term.height / 2 - firstChip.y - firstChip.height / 2;
+            assert.ok(Math.abs(offset) <= 1, "the rank label sits beside the first chip (offset " + offset + ")");
+          }
+        }
+        assert.equal(header.y + header.height, body.y, name + " meets the header without an external gap");
+        const sections = name === "歌曲" ? content.locator(":scope > div")
+          : name === "计算" ? content.locator(".team-builder-setup > *") : null;
+        if (sections) {
+          const primary = await sections.nth(0).boundingBox();
+          const editor = await sections.nth(1).boundingBox();
+          if (body.width >= 768) {
+            assert.ok(editor.x >= primary.x + primary.width && Math.abs(editor.y - primary.y) < 2,
+              name + " pairs the current selection and its editor on desktop");
+            if (name === "计算") {
+              const [eventY, songY, profileY] = await content.locator(".team-builder-summary-row > :first-child")
+                .evaluateAll(labels => labels.map(label => label.getBoundingClientRect().top));
+              assert.ok(Math.abs((profileY - songY) - (songY - eventY)) <= 0.5,
+                "caption spacing stays even beside plain text, a level badge and a server icon");
+            }
+          } else {
+            assert.ok(editor.y >= primary.y + primary.height, name + " keeps the reading order on mobile");
+          }
+        }
+      }
+    }
+    assert.equal(await bonusCaption.locator("svg").count(), 0, "the field group has a plain caption");
+    assert.deepEqual(await bonusCaption.evaluate(heading => {
+      const css = getComputedStyle(heading);
+      return [css.fontSize, css.fontWeight, css.fontFamily === getComputedStyle(document.body).fontFamily];
+    }), ["17px", "700", true], "the bonus heading follows the original profile collection title");
+    assert.ok(await eventPanel.locator("dt").evaluateAll(labels =>
+      labels.every(label => getComputedStyle(label.parentElement).borderBottomWidth === "0px")),
+      "whitespace separates the bonus fields");
+    const bonusLabels = await eventPanel.locator("dt").allTextContents();
+    assert.deepEqual(bonusLabels, ["类型", "属性", "角色", "匹配", "星光等级", "卡牌", "分数公式"]);
+    assert.ok(await eventPanel.locator("dt").evaluateAll(labels => labels.every(label => {
+      const style = getComputedStyle(label);
+      return style.fontSize === "14px" && style.fontWeight === "600";
+    })), "event detail field names keep the shared detail-row emphasis");
+    const eventSelect = eventPanel.getByRole("combobox", { name: "活动选择" });
+    assert.ok(await eventSelect.evaluate(select =>
+      getComputedStyle(select).fontFamily === getComputedStyle(document.body).fontFamily),
+      "the prominent event selector inherits the same site typeface as navigation and headings");
+    const fixtureIds = Object.keys(api.get("/api/bandori/master/events")).sort((left, right) => Number(right) - Number(left));
+    assert.deepEqual(await eventSelect.locator("option").evaluateAll(items => items.map(item => item.value)), ["none", ...fixtureIds]);
+    assert.equal(await eventSelect.inputValue(), "1");
+    await eventPanel.getByRole("button", { name: "收藏", exact: true }).click();
+    await eventPanel.getByRole("button", { name: "取消收藏", exact: true }).click();
+    assert.deepEqual(favoriteWrites, [["PUT", "events:cn:1"], ["DELETE", "events:cn:1"]]);
+    await eventSelect.selectOption("none");
+    assert.equal(await eventPanel.locator("[data-detail=true]").count(), 0);
+    await eventPanel.getByRole("button", { name: "最新活动" }).click();
+    assert.equal(await eventSelect.inputValue(), "1");
+    await eventPanel.getByRole("button", { name: "搜索活动" }).click();
+    const menu = page.getByRole("dialog");
+    assert.deepEqual(await menu.locator(".event-picker-item").evaluateAll(items => items.map(item => item.textContent.match(/^[0-9]+/u)?.[0])), fixtureIds);
+    await page.getByRole("dialog").getByRole("textbox").fill("Fixture VS");
+    await page.getByRole("dialog").getByRole("button", { name: /Fixture VS/ }).waitFor();
+    await page.keyboard.press("Escape");
+    const bounds = await eventTab.boundingBox();
+    assert.equal(bounds.height, 52, "mobile subsections retain the public profile tab height");
+    const indicator = steps.locator(".hhwx-section-tab-indicator");
+    const sliding = indicator.evaluate(line => new Promise(resolve => {
+      line.addEventListener("transitionend", event => resolve(event.propertyName), { once: true });
+    }));
+    await eventTab.focus();
+    await page.keyboard.press("End");
+    const selectedStep = steps.getByRole("tab", { name: "计算", selected: true });
+    await selectedStep.waitFor();
+    assert.equal(await sliding, "transform", "the existing underline slides to the new selection");
+    assert.ok(await indicator.evaluate(line => {
+      const marker = line.getBoundingClientRect();
+      const target = line.closest('[role="tablist"]').querySelector('[aria-selected="true"] .hhwx-section-tab-label').getBoundingClientRect();
+      return Math.abs(marker.left - target.left) <= 1 && Math.abs(marker.width - target.width) <= 1;
+    }));
+    assert.deepEqual(await selectedStep.evaluate(el => {
+      const css = getComputedStyle(el);
+      return [css.outlineStyle, css.textDecorationLine];
+    }), ["none", "none"]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await steps.getByRole("tab", { name: "演出", exact: true }).click();
+    assert.equal(await indicator.evaluate(line => line.getAnimations().length), 0);
+    await calculateTab.click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const panel = page.getByRole("tabpanel", { name: "计算" });
+    assert.equal(await selectedStep.getAttribute("aria-controls"), await panel.getAttribute("id"));
+    assert.deepEqual(await steps.getByRole("tab").allTextContents(), ["活动", "演出", "歌曲", "卡牌", "计算"]);
+    assert.ok(await steps.evaluate(bar => bar.scrollWidth <= bar.clientWidth));
+    await submit.waitFor();
+    const selectedMode = panel.getByRole("button", { name: "最大化", pressed: true });
+    const counts = panel.getByRole("group", { name: "组队结果", exact: true });
+    const slide = await counts.evaluate(async group => {
+      const buttons = [...group.querySelectorAll("button")];
+      const select = async button => { button.click(); await Promise.resolve(); };
+      const frame = button => button.querySelector('[aria-hidden="true"]');
+      await select(buttons[2]);
+      const animation = frame(buttons[2]).getAnimations()[0];
+      await animation.ready;
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration / 2;
+      const middle = frame(buttons[2]).getBoundingClientRect().left;
+      await select(buttons[1]);
+      const redirect = frame(buttons[1]).getAnimations()[0];
+      redirect.pause();
+      redirect.currentTime = 0;
+      const restart = frame(buttons[1]).getBoundingClientRect().left;
+      redirect.finish();
+      return [
+        middle > buttons[0].getBoundingClientRect().left && middle < buttons[2].getBoundingClientRect().left,
+        Math.abs(restart - middle) <= 1,
+        frame(buttons[1]).getBoundingClientRect().left === buttons[1].getBoundingClientRect().left,
+        buttons[1].getAttribute("aria-pressed"),
+      ];
+    });
+    assert.deepEqual(slide, [true, true, true, "true"], "one selection frame moves, redirects from its visible position and lands on the selected option");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const tenTeams = counts.getByRole("button", {name:"10", exact:true});
+    await tenTeams.focus();
+    await tenTeams.press("Space");
+    assert.equal(await tenTeams.getAttribute("aria-pressed"), "true");
+    assert.equal(await tenTeams.evaluate(button => button.querySelector('[aria-hidden="true"]').getAnimations().length), 0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    assert.deepEqual(await selectedMode.evaluate(button => {
+      const style = getComputedStyle(button);
+      return [style.fontSize, style.fontWeight, style.lineHeight];
+    }), ["13px", "600", "16px"]);
+    const segment = await selectedMode.boundingBox();
+    const track = await selectedMode.locator("..").boundingBox();
+    assert.equal(track.height, 32);
+    const edges = await selectedMode.locator("..").evaluate(el => {
+      const css = getComputedStyle(el);
+      return [parseFloat(css.borderTopWidth), parseFloat(css.borderBottomWidth)];
+    });
+    assert.deepEqual(edges, [1, 1], "the group owns a visible border around its buttons");
+    assert.equal(segment.y, track.y + edges[0]);
+    assert.equal(segment.height, track.height - edges[0] - edges[1], "the selected segment fills the space inside the border");
+    assert.equal((await power.boundingBox()).height, track.height, "ordinary fields match the complete choice control");
+    assert.ok(await submit.evaluate(button => button.getBoundingClientRect().bottom + scrollY <= innerHeight));
+    await page.setViewportSize(initialViewport);
+    await checkOutsideField(power, panel.getByText("最低综合力", { exact: true }));
+    await checkOutsideField(leader, panel.getByText("%", { exact: true }));
+    await checkOutsideField(panel.getByRole("spinbutton", { name: "时间限制" }), panel.getByText("秒", { exact: true }));
+    const powerBox = await power.boundingBox();
+    await page.mouse.click(powerBox.x - 4, powerBox.y + powerBox.height / 2);
+    await page.keyboard.type("9");
+    assert.equal(await power.inputValue(), "");
+    await leader.focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await power.evaluate(input => input === document.activeElement));
     await power.pressSequentially("50000");
     assert.equal(await power.inputValue(), "50,000");
     await power.press("Home");
@@ -160,7 +494,99 @@ try {
     await search({ minTotalPower: 50000 }, false);
     await power.fill("");
     await search({}, true);
+    const result = page.locator(".team-builder-result").first();
+    for (const width of [320, 390, 430, 1100, 1280, 1536]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectResultCaptionAligned(result);
+      const formation = await result.locator(".team-builder-lineup").boundingBox();
+      if (width < 640) {
+        const leadingEdge = (await panel.boundingBox()).x + 21;
+        assert.equal((await panel.getByRole("heading", {level:2, name:"结果", exact:true}).boundingBox()).x, leadingEdge);
+        for (const label of await panel.locator(".team-builder-result-option > :first-child").all()) {
+          assert.equal((await label.boundingBox()).x, leadingEdge, "result controls align with the section title");
+        }
+        const tiles = result.locator(".team-builder-lineup > article");
+        assert.equal(await tiles.count(), 5);
+        const first = await tiles.first().boundingBox(), last = await tiles.last().boundingBox();
+        assert.equal(first.y, last.y);
+        assert.ok(Math.abs(first.x - formation.x - (formation.x + formation.width - last.x - last.width)) <= 1, "five cards sit centrally regardless of the formation help button");
+      }
+      const area = await result.getByText("区域道具配置", { exact: true }).boundingBox();
+      const metrics = await result.locator(".team-builder-result-metrics").boundingBox();
+      assert.ok(Math.abs(area.x - formation.x) <= 1 && area.y >= formation.y + formation.height
+        && area.y - formation.y - formation.height < 20, "the area items immediately follow the five card positions");
+      const sideBySide = width >= 1280;
+      assert.ok(sideBySide ? metrics.x >= formation.x + formation.width : metrics.y >= area.y + area.height,
+        "secondary metrics sit beside the team when the result is wide enough and follow it otherwise");
+      const summary = panel.locator(".team-builder-summary");
+      const facts = result.locator(".team-builder-facts");
+      const typography = field => field.first().evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.color];
+      });
+      const expectedLabel = await typography(summary.locator("dt"));
+      for (const label of [
+        panel.getByText("最低队长技能倍率", { exact: true }),
+        result.getByText("期望分", { exact: true }),
+        facts.locator("dt"),
+      ]) {
+        assert.deepEqual(await typography(label), expectedLabel);
+      }
+      const metricWeights = await result.locator(".team-builder-result-metrics dd")
+        .evaluateAll(values => values.map(value => getComputedStyle(value).fontWeight));
+      assert.deepEqual(metricWeights, Array(5).fill("600"), "the five summary numbers are semibold");
+      assert.equal((await typography(facts.locator("dd")))[2], "400", "supporting details have regular weight");
+      assert.ok(parseFloat((await typography(result.getByRole("heading")))[1]) >= 20);
+      if (sideBySide) {
+        const layout = await result.locator(".team-builder-result-layout").boundingBox();
+        const lastItem = await result.locator(".team-builder-lineup").getByRole("button").last().boundingBox();
+        const visibleGap = metrics.x - (lastItem.x + lastItem.width);
+        assert.ok(metrics.x <= layout.x + layout.width / 2 + 1, "desktop metrics start by the result midpoint");
+        assert.ok(visibleGap >= 23 && visibleGap <= 32, `visible gutter after the lineup: ${visibleGap}px at ${width}px`);
+      }
+      if (width === 1536) {
+        const card = await result.locator(".team-builder-lineup > article").first().boundingBox();
+        assert.deepEqual([card.width, card.height], [76, 76], "the lineup fits standard desktop tiles");
+      }
+      const valueStyle = value => value.first().evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.fontSize, style.lineHeight];
+      });
+      assert.deepEqual(await valueStyle(facts.locator("dd")), await valueStyle(summary.locator("dd")));
+      const gap = list => list.evaluate(el => getComputedStyle(el).rowGap);
+      assert.ok(parseFloat(await gap(facts)) < parseFloat(await gap(result.locator(".team-builder-formation"))),
+        "supplementary facts sit closer together than the lineup and its equipment");
+    }
+    await page.setViewportSize(initialViewport);
 
+    // A failed chart read for the new song must not inherit the previous song's successful result.
+    for (const [width, newId] of [[375, 2], [1440, 3]]) {
+      await page.setViewportSize({ width, height: 900 });
+      const tab = page.getByRole("tab", { name: "歌曲", exact: true });
+      await tab.click();
+      const songList = page.locator(".team-builder-song-picker");
+      await songList.getByRole("button", { name: `#${newId}`, exact: true }).click();
+      await openCalculate();
+      const loadError = page.getByRole("tabpanel", { name: "计算" }).getByRole("alert");
+      const retry = loadError.getByRole("button", { name: "重试" });
+      await retry.waitFor();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await resultHeading.count(), 0);
+      assert.equal(await page.getByRole("status").filter({ hasText: /完成/ }).count(), 0);
+      assert.doesNotMatch(await loadError.innerText(), /Failed to fetch/i);
+      const chartPath = `/api/bandori/charts/${newId}/expert`;
+      api.set(chartPath, { chart: fixture.songs.find(song => Number(song.songIdText) === newId).chart });
+      await retry.click();
+      await submit.click({ trial: true });
+      assert.equal(await retry.count(), 0);
+      assert.equal(await resultHeading.count(), 0);
+      await tab.click();
+      await songList.getByRole("button", { name: "#1", exact: true }).click();
+      await openCalculate();
+      await resultHeading.waitFor();
+      api.delete(chartPath);
+    }
+    await page.setViewportSize(initialViewport);
     await page.evaluate(() => navigator.clipboard.writeText("50,000"));
     await power.focus();
     await power.press("Control+v");
@@ -205,8 +631,9 @@ try {
         const caption = step.getByText("控分", { exact: true }).locator("..");
         assert.equal(await caption.textContent(), `控分 / ${eventType} / ${liveType}`);
         const { totalPower, pointBonusRate } = legs[index];
-        assert.deepEqual(await step.locator("dt").allTextContents(), ["单局 Pt", "段末累计 Pt", "综合力", "加成"]);
-        assert.deepEqual((await step.locator("dd").allTextContents()).slice(-2), [
+        const metrics = step.locator(".team-builder-result-metrics");
+        assert.deepEqual(await metrics.locator("dt").allTextContents(), ["单局 Pt", "段末累计 Pt", "综合力", "加成"]);
+        assert.deepEqual((await metrics.locator("dd").allTextContents()).slice(-2), [
           Math.trunc(Math.fround(totalPower)).toLocaleString("zh-CN"), `+${Math.round(pointBonusRate * 100)}%`,
         ]);
       }
@@ -261,14 +688,20 @@ try {
     assert.equal(await approachBoost.isChecked(), true);
     assert.equal(await autoBoost.isChecked(), false);
     const desktop = page.viewportSize();
+    const inputDevice = await context.newCDPSession(page);
     for (const viewport of [{ width: 390, height: 844 }, desktop]) {
       await page.setViewportSize(viewport);
+      const touch = viewport.width === 390;
+      await inputDevice.send("Emulation.setTouchEmulationEnabled", { enabled:touch });
       const first = await approachBoost.boundingBox();
       const second = await autoBoost.boundingBox();
-      assert.ok(first && second && first.y + first.height <= second.y);
+      assert.equal(first.height, touch ? 44 : 22);
+      const ptPitch = (await targetPt.boundingBox()).y - (await currentPt.boundingBox()).y;
+      assert.equal(second.y - first.y, ptPitch, "permission rows follow the spacing of the two Pt fields");
       assert.ok(await page.getByText(approachLabel, { exact: true }).isVisible());
       assert.ok(await page.getByText(autoLabel, { exact: true }).isVisible());
     }
+    await inputDevice.detach();
     await autoRemaining.fill("0");
     assert.ok(await autoBoost.isDisabled());
     await approachBoost.press("Space");
@@ -290,9 +723,9 @@ try {
     async function stopBeforeWasmLoads(stop, notice) {
       const pendingWasm = await startWithWasmPaused();
       for (const tab of ["活动", "演出", "歌曲", "卡牌"]) {
-        await page.getByRole("button", { name: tab, exact: true }).click();
+        await page.getByRole("tab", { name: tab, exact: true }).click();
       }
-      await calculate.first().click();
+      await calculateTab.click();
       await stop();
       await page.getByRole("status").filter({ hasText: notice }).waitFor();
       assert.equal(await page.getByText("当前条件下无法精确到达目标").count(), 0);
@@ -305,22 +738,22 @@ try {
     await page.getByText("本次搜索尚未找到路线", { exact: true }).waitFor();
     await approachBoost.uncheck();
     const heldRoute = await startWithWasmPaused();
-    await page.getByRole("button", {name:"歌曲", exact:true}).click();
+    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
     await heldRoute.continue();
     await page.waitForFunction(() => window.searches.at(-1)?.status === "found");
     assert.equal(await page.getByRole("textbox", { name:"Perfect率" }).isVisible(), true);
-    await calculate.first().click();
+    await calculateTab.click();
     await page.getByText("0 → 122 Pt",{exact:true}).waitFor();
     await expectLeg("手动", 2, 61);
     await page.getByText("期望分 · 100% PERFECT").locator("..").getByText("117,096").waitFor();
     await currentPt.fill("57");
     await page.getByText("0 → 122 Pt",{exact:true}).waitFor();
-    await page.getByRole("button", {name:"歌曲", exact:true}).click();
+    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
     const perfectRate = page.getByRole("textbox", {name:"Perfect率"});
     await perfectRate.fill("95");
     await openCalculate();
     await page.getByText("期望分 · 100% PERFECT", {exact:true}).waitFor();
-    await page.getByRole("button", {name:"歌曲", exact:true}).click();
+    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
     await perfectRate.fill("100");
     await openCalculate();
     await plan.click();
@@ -385,6 +818,30 @@ try {
     assert.equal(mixed.autoUsed, 1);
     assert.deepEqual(mixed.modes, ["manual", "auto"]);
     await page.getByText("沿用上段配置").waitFor();
+    const routeSteps = page.getByRole("region", { name: "控分路线" }).getByRole("listitem");
+    for (const width of [320, 390, 920, 1536]) {
+      await page.setViewportSize({ width, height: 900 });
+      const first = routeSteps.first();
+      const reused = routeSteps.filter({ hasText: "沿用上段配置" }).first();
+      await expectResultCaptionAligned(first);
+      await expectResultCaptionAligned(reused);
+      const stepHeadings = await routeSteps.getByRole("heading", { level: 3 }).evaluateAll(headings =>
+        headings.map(heading => [getComputedStyle(heading).fontSize, getComputedStyle(heading).fontWeight]));
+      assert.deepEqual(stepHeadings, [["17px", "700"], ["17px", "700"]], "manual and AUTO instructions use the shared subsection heading");
+      assert.equal(await reused.locator(".team-builder-lineup > article").count(), 0);
+      const note = await reused.getByText("沿用上段配置").boundingBox();
+      const slot = await reused.locator(".team-builder-lineup").boundingBox();
+      const cards = first.locator(".team-builder-lineup > article");
+      const left = await cards.first().boundingBox(), right = await cards.last().boundingBox();
+      assert.ok(Math.abs(note.x + note.width / 2 - (left.x + right.x + right.width) / 2) <= 1,
+        "the reuse note sits at the center of the five card positions");
+      assert.equal(slot.height, 44, "a repeated formation reserves one compact row");
+      assert.ok(Math.abs(note.y + note.height / 2 - slot.y - slot.height / 2) <= 1);
+      assert.equal((await first.locator(".team-builder-result-metrics").boundingBox()).x, (await reused.locator(".team-builder-result-metrics").boundingBox()).x);
+      const rangeValue = step => step.getByText("需要分数范围", { exact: true }).locator("..").locator(":scope > :last-child").boundingBox();
+      assert.equal((await rangeValue(first)).x, (await rangeValue(reused)).x);
+    }
+    await page.setViewportSize(initialViewport);
     await expectStepLabels("普通活动", "自由演出");
 
     await autoRemaining.fill("1");
@@ -416,17 +873,17 @@ try {
     await approachBoost.uncheck();
 
     async function chooseProfile(name) {
-      await page.getByRole("button", { name: "卡牌", exact: true }).click();
+      await page.getByRole("tab", { name: "卡牌", exact: true }).click();
       await page.getByRole("button", { name: new RegExp(name) }).click();
       await openCalculate();
     }
     async function chooseEvent(id) {
-      await page.getByRole("button", { name: "活动", exact: true }).click();
+      await page.getByRole("tab", { name: "活动", exact: true }).click();
       await page.getByRole("combobox", { name: "活动选择" }).selectOption(id);
       await openCalculate();
     }
     await chooseEvent("6");
-    const liveTab = page.getByRole("button", {name:"演出",exact:true});
+    const liveTab = page.getByRole("tab", { name: "演出",exact:true});
     const maximizeMode = page.getByRole("button", {name:"最大化",exact:true});
     const notice = page.getByRole("dialog", {name:"你知道吗",exact:true});
     for (const name of ["协力演出", "挑战演出"]) {
@@ -435,6 +892,86 @@ try {
       await liveTab.click();
       for (const option of ["自由演出", "协力演出", "挑战演出"]) assert.ok(await page.getByRole("button", {name:option,exact:true}).isEnabled());
       await page.getByRole("button", {name,exact:true}).click();
+      if (!challenge) {
+        const condition = page.getByRole("switch", { name: "同乐团／同属性技能加成条件已满足" });
+        const captain = index => page.getByRole("combobox", { name: `队长 ${index}`, exact: true });
+        assert.equal(await condition.count(), 0);
+        await captain(2).selectOption("101");
+        await captain(3).selectOption("102");
+        assert.equal(await condition.count(), 2);
+        const caption = condition.first().locator("..").getByText("同乐团／同属性技能加成条件已满足", { exact: true });
+        const verifySetting = async () => {
+          const text = await caption.boundingBox(), control = await condition.first().boundingBox();
+          assert.ok(text.x + text.width <= control.x, "the explanation precedes the switch");
+          assert.deepEqual(await caption.evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.fontFamily === getComputedStyle(document.body).fontFamily, css.fontSize, css.fontWeight];
+          }), [true, "14px", "600"], "skill condition names use the field label weight on desktop and phones");
+          const checked = await condition.first().isChecked();
+          await caption.click();
+          assert.equal(await condition.first().isChecked(), checked, "reading the caption does not toggle the switch");
+        };
+        assert.equal((await caption.boundingBox()).x, (await captain(2).boundingBox()).x);
+        const skill = await captain(2).boundingBox();
+        const levelsFor = index => captain(index).locator("..").getByRole("button", {name:"5", exact:true}).locator("..");
+        const desktopLevels = await levelsFor(2).boundingBox();
+        assert.ok(desktopLevels.x >= skill.x + skill.width && Math.abs(desktopLevels.y - skill.y) <= 1, "desktop levels sit beside the skill");
+        const toggle = await condition.first().boundingBox();
+        const nextSkill = await captain(3).boundingBox();
+        const center = box => box.y + box.height / 2;
+        const pitch = skill.y - (await page.getByRole("combobox", {name:"技能6", exact:true}).boundingBox()).y;
+        assert.equal(pitch, 44);
+        assert.equal(toggle.height, 22);
+        assert.equal(center(toggle) - center(skill), pitch, "the condition occupies one form row below the skill");
+        assert.equal(center(nextSkill) - center(toggle), pitch, "the following captain is one row below the condition");
+        await verifySetting();
+        const liveViewport = page.viewportSize();
+        await page.setViewportSize({ width: 390, height: 844 });
+        const liveDevice = await context.newCDPSession(page);
+        await liveDevice.send("Emulation.setTouchEmulationEnabled", {enabled:true});
+        for (const width of [320, 430, 390]) {
+          await page.setViewportSize({ width, height: 844 });
+          for (const index of [2, 3, 4, 5]) {
+            const field = await captain(index).boundingBox();
+            const levels = await levelsFor(index).boundingBox();
+            assert.ok(levels.y >= field.y + field.height, "mobile levels follow their own skill");
+            assert.ok(Math.abs((field.x + field.width) - (levels.x + levels.width)) <= 1, "mobile skill and levels share a right edge");
+            const track = captain(index).locator("..").getByRole("switch").locator(":scope > [aria-hidden=true]");
+            if (await track.count()) {
+              const box = await track.boundingBox();
+              assert.ok(Math.abs(box.x + box.width - levels.x - levels.width) <= 1,
+                "the conditional switch track shares the right edge of the mobile skill levels");
+            }
+          }
+        }
+        await verifySetting();
+        const mobileSkill = await captain(2).boundingBox();
+        const mobileToggle = await condition.first().boundingBox();
+        assert.equal(mobileToggle.height, 44);
+        assert.equal(center(mobileToggle) - center(mobileSkill), 88, "the skill level occupies the intervening row on phones");
+        assert.equal(center(await captain(3).boundingBox()) - center(mobileToggle), 44);
+        await condition.first().uncheck();
+        assert.ok(await condition.last().isChecked());
+        assert.ok(await condition.first().evaluate(el => el.getBoundingClientRect().right <= document.documentElement.clientWidth));
+        await liveDevice.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+        await liveDevice.detach();
+        await page.setViewportSize(liveViewport);
+        await captain(2).selectOption("1");
+        assert.equal(await condition.count(), 1);
+        const previousSkill = await captain(2).boundingBox();
+        assert.equal((await captain(3).boundingBox()).y - previousSkill.y, pitch, "hiding the condition frees its whole row");
+        await captain(2).selectOption("101");
+        assert.ok(!await condition.first().isChecked(), "switching skills retains that captain's preference");
+        await chooseProfile("Fixture JP");
+        await liveTab.click();
+        assert.equal(await condition.count(), 1, "the attribute bonus equals the base score on JP");
+        await chooseProfile("Fixture CN");
+        await liveTab.click();
+        assert.equal(await condition.count(), 2);
+        await condition.first().check();
+        await captain(2).selectOption("1");
+        await captain(3).selectOption("1");
+      }
       await openCalculate();
       assert.ok(await controlMode.isEnabled());
       assert.equal(await page.getByText("前往演出选择自由演出", {exact:true}).count(), 0);
@@ -466,6 +1003,32 @@ try {
       assert.equal(await notice.count(), 0);
     }
     await chooseEvent("1");
+    async function scoreControlLayout() {
+      const previous = page.viewportSize();
+      const layouts = [];
+      for (const width of [1600, 1280, 390]) {
+        await page.setViewportSize({ width, height:900 });
+        const [summary, form, mode, current, target, allowance, boost] = await Promise.all([
+          panel.locator(".team-builder-summary"), panel.locator("fieldset"), controlMode,
+          currentPt, targetPt, autoRemaining, approachBoost,
+        ].map(item => item.boundingBox()));
+        assert.ok(current.y >= mode.y + mode.height, "Pt inputs begin after the mode row");
+        if (width === 390) {
+          assert.equal(target.x, current.x);
+          assert.ok(target.y >= current.y + current.height, "single-column Pt inputs follow reading order");
+        } else {
+          assert.equal(target.x, current.x, "current and target Pt share the left column");
+          assert.ok(target.y >= current.y + current.height);
+          assert.ok(allowance.x >= current.x + current.width && allowance.y < current.y, "AUTO heads the right column");
+          assert.ok(boost.x >= current.x + current.width && boost.y > allowance.y, "Boost permissions follow AUTO");
+        }
+        layouts.push([summary.width, form.width, current.x - form.x, target.x - form.x,
+          target.y - current.y, allowance.y - target.y, boost.x - form.x, boost.y - allowance.y]);
+      }
+      await page.setViewportSize(previous);
+      return layouts;
+    }
+    const ordinaryControlLayout = await scoreControlLayout();
     await chooseProfile("Fixture JP");
     assert.equal(await autoRemaining.inputValue(), "10");
     await targetPt.fill("57");
@@ -479,6 +1042,40 @@ try {
     await expectStepLabels("普通活动", "自由演出");
     const settlement = page.getByRole("group", { name: "结算条件", exact: true });
     await settlement.getByText("注意不要触发其他试炼目标奖励", { exact: true }).waitFor();
+    const device = await context.newCDPSession(page);
+    for (const [width, touch, pitch] of [[1600, false, 44], [600, false, 40], [390, true, 44], [320, true, 44]]) {
+      await page.setViewportSize({width, height:900});
+      await device.send("Emulation.setTouchEmulationEnabled", {enabled:touch});
+      const centers = await Promise.all([
+        controlMode, settlement,
+        currentPt, targetPt, autoRemaining, approachBoost, autoBoost,
+      ].map(control => control.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      })));
+      const rows = width === 1600 ? [0, 3, 1, 2, 0, 1, 2] : [0, 6, 1, 2, 3, 4, 5];
+      centers.forEach((center, index) => assert.ok(Math.abs(center - centers[0] - rows[index] * pitch) <= 0.5,
+        `Control ${index} should be centered on row ${rows[index]} at ${width}px: ${centers.join(", ")}`));
+      const lines = await settlement.locator("dt, dd").evaluateAll(items => items.map(item => {
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        return Array.from(range.getClientRects(), rect => rect.top);
+      }));
+      assert.ok(Math.abs(lines[0][0] - lines[1][0]) <= 1, "settlement caption aligns with the first line of its value");
+      if (width === 320) assert.ok(lines[1].length > 1, "the narrow viewport exercises a wrapped value");
+      const labelStyle = el => {
+        const {fontFamily, fontSize, fontWeight, lineHeight, color} = getComputedStyle(el);
+        return [fontFamily, fontSize, fontWeight, lineHeight, color];
+      };
+      const expectedLabel = await settlement.locator("dt").evaluate(labelStyle);
+      for (const toggle of [approachBoost, autoBoost]) {
+        assert.deepEqual(await toggle.locator("..").locator(":scope > span").evaluate(labelStyle), expectedLabel,
+          "Boost switch names match the other parameter labels");
+      }
+    }
+    await device.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+    await device.detach();
+    await page.setViewportSize(desktop);
     assert.equal(await settlement.getByRole("button").count(), 0);
     await chooseEvent("2");
     assert.equal(await autoRemaining.count(), 0);
@@ -530,11 +1127,14 @@ try {
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).modes), ["manual"]);
     await chooseEvent("4");
     await settlement.getByText("第一首结束后立即结束演出", { exact: true }).waitFor();
+    assert.deepEqual(await scoreControlLayout(), ordinaryControlLayout,
+      "ordinary and medley score control share panel widths and field placement at each breakpoint");
     assert.equal(await settlement.getByRole("button").count(), 0);
     assert.equal(await autoRemaining.inputValue(), "1");
-    const songTab = page.getByRole("button", { name: "歌曲", exact: true });
+    const songTab = page.getByRole("tab", { name: "歌曲", exact: true });
     await songTab.click();
     await page.getByText("第 1 首", { exact: true }).waitFor();
+    await page.getByRole("tabpanel").getByText("%", { exact: true }).waitFor();
     await page.getByRole("button", { name: /第 2 首/ }).click();
     await page.getByText("第 3 首", { exact: true }).waitFor();
     await openCalculate();
@@ -552,20 +1152,36 @@ try {
     await page.getByText("0 → 39 Pt", { exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).modes), ["manual"]);
     await autoRemaining.fill("1");
-    await page.getByRole("button", { name: "最大化", exact: true }).click();
+    const medleySummary = panel.locator(".team-builder-summary");
+    const firstSongPosition = () => medleySummary.evaluate(summary => {
+      const [event, songs] = summary.children;
+      const origin = event.firstElementChild.getBoundingClientRect();
+      const title = songs.lastElementChild.firstElementChild.children[1].getBoundingClientRect();
+      return [summary.clientWidth, title.x - origin.x, title.y - origin.y];
+    });
+    const controlSongPosition = await firstSongPosition();
+    await maximizeMode.click();
+    assert.deepEqual(await firstSongPosition(), controlSongPosition, "showing all three songs keeps the first title anchored to the event");
+    const optionRows = await panel.locator("fieldset > .team-builder-field").evaluateAll(fields =>
+      fields.map(field => field.getBoundingClientRect().top));
+    assert.equal(new Set(optionRows).size, 4, "each full-medley parameter has its own row");
     await songTab.click();
     await page.getByText("第 2 首", { exact: true }).waitFor();
     await page.getByText("第 3 首", { exact: true }).waitFor();
-    await calculate.first().click();
+    await calculateTab.click();
     await controlMode.click();
+    assert.deepEqual(await firstSongPosition(), controlSongPosition);
     await chooseEvent("1");
     assert.equal(await fifth.count(), 0);
     assert.equal(await autoRemaining.inputValue(), "1");
     await autoRemaining.fill("0");
     await targetPt.fill("122");
-    await page.getByRole("button", { name: "歌曲", exact: true }).click();
-    await page.getByRole("textbox", { name: "Perfect率" }).fill("98.5");
-    await calculate.first().click();
+    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await checkOutsideField(perfectRate, page.getByText("Perfect率", { exact: true }));
+    await checkOutsideField(perfectRate, page.getByRole("tabpanel").getByText("%", { exact: true }));
+    await checkOutsideField(page.getByRole("textbox", { name: "歌曲搜索" }), page.getByText("歌曲搜索", { exact: true }));
+    await perfectRate.fill("98.5");
+    await calculateTab.click();
     await plan.click();
     await page.getByText(/期望分 · 98\.5% PERFECT/).waitFor();
 
@@ -589,13 +1205,44 @@ try {
     for (const mode of ["最大化", "控分"]) {
       await page.getByRole("button", {name:mode,exact:true}).click();
       for (const tab of ["活动", "演出", "歌曲", "卡牌"]) {
-        await page.getByRole("button", {name:tab,exact:true}).click();
+        const revisitingRoster = tab === "卡牌" && tabContents.has(tab);
+        if (revisitingRoster) await page.evaluate(() => {
+          window.rosterPreparationShown = false;
+          window.rosterObserver = new MutationObserver(() => {
+            const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+            if (panel?.textContent.includes("正在准备卡牌列表")) window.rosterPreparationShown = true;
+          });
+          window.rosterObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
+        });
+        await page.getByRole("tab", { name: tab,exact:true}).click();
         if (tab === "活动") await page.getByText("V1", {exact:true}).waitFor();
         if (tab === "歌曲") await page.getByRole("status").getByText("该谱面适合控分", { exact: true }).waitFor();
         if (tab === "卡牌") {
           const rosterButtons = page.getByRole("button", {name:"排除卡牌",exact:true});
           await rosterButtons.nth(6).waitFor();
           assert.equal(await rosterButtons.count(), 7);
+          if (revisitingRoster) {
+            assert.equal(await page.evaluate(() => {
+              window.rosterObserver.disconnect();
+              return window.rosterPreparationShown;
+            }), false, "returning to a prepared roster displays the cards without a loading state");
+          } else {
+            const profileButton = page.getByRole("button", { name: /Fixture CN/ });
+            assert.equal(await profileButton.getByText("云端", { exact: true }).count(), 0);
+            const viewport = page.viewportSize();
+            for (const width of [390, 1536]) {
+              await page.setViewportSize({ width, height: viewport.height });
+              const name = await profileButton.getByText("Fixture CN", { exact: true }).boundingBox();
+              const count = await profileButton.getByText(/^卡牌 \d+$/).boundingBox();
+              assert.equal(name.x, count.x, "the card count starts under the profile name");
+              for (const button of await page.locator(".team-builder-profiles button").all()) {
+                const cardCount = await button.getByText(/^卡牌 \d+$/).boundingBox();
+                const sync = await button.getByText(/最后同步/).boundingBox();
+                assert.equal(sync.x - cardCount.x, 76, "every profile reserves the same count column on both layouts");
+              }
+            }
+            await page.setViewportSize(viewport);
+          }
         }
         const contents = await page.locator("main").ariaSnapshot();
         if (mode === "最大化") tabContents.set(tab, contents);
@@ -628,7 +1275,7 @@ try {
     api.set("/api/account/game-profiles/fixture/payload", { compressed });
     await page.reload();
     await chooseEvent("8");
-    await page.getByRole("button", { name: "卡牌", exact: true }).click();
+    await page.getByRole("tab", { name: "卡牌", exact: true }).click();
     await page.getByRole("button", { name: "排除卡牌", exact: true }).first().click();
     await openCalculate();
     await submit.click();
@@ -680,6 +1327,7 @@ try {
     songs[1].difficulty[0] = { playLevel: 5 };
     songs[1].difficulty[1] = { playLevel: 10 };
     songs[1].difficulty[2] = { playLevel: 17 };
+    songs[2].difficulty[4] = { playLevel: 30 };
     api.set("/api/bandori/master/music", songs);
     api.set("/api/bandori/charts/1/easy", { chart: [] });
     const chord = [...fixture.songs[0].chart, { type: "Single", beat: 2 }];
@@ -703,7 +1351,7 @@ try {
       await targetPt.fill("0");
       let preparingGap;
       if (level === "Normal") {
-        const preparing = page.getByText("正在准备计算数据", { exact: true });
+        const preparing = panel.getByRole("status").filter({ hasText: "正在准备计算数据" });
         await preparing.waitFor();
         const preparingButton = await page.getByRole("button", { name: "准备数据中", exact: true }).boundingBox();
         preparingGap = (await preparing.boundingBox()).y - (preparingButton.y + preparingButton.height);
@@ -768,6 +1416,61 @@ try {
     assert.ok(!colors.includes(green));
     assert.equal(await suitable.locator("svg[aria-hidden=true]").count(), 1);
     const selectDifficulty = name => page.getByRole("radio").and(page.locator(`[title^="${name} "]`)).click();
+    const difficultySlots = page.getByRole("radiogroup");
+    const songOptions = page.locator(".team-builder-song-picker");
+    const perfectField = page.getByRole("textbox", {name:"Perfect率"});
+    for (const width of [320, 390, 1536]) {
+      await page.setViewportSize({width, height: 900});
+      const before = await perfectField.boundingBox();
+      const card = await page.locator(".team-builder-song-step .team-builder-inset").boundingBox();
+      const unit = await page.getByRole("tabpanel").getByText("%", { exact: true }).boundingBox();
+      assert.ok(unit.x > before.x + before.width && unit.x + unit.width < card.x + card.width);
+      const slots = await difficultySlots.locator(":scope > *").all();
+      assert.equal(slots.length, 5);
+      assert.equal(await slots[4].getAttribute("aria-hidden"), "true");
+      const easy = await slots[0].boundingBox();
+      const normal = await slots[1].boundingBox();
+      const gap = normal.x - (easy.x + easy.width);
+      const ring = await expert.evaluate(input => {
+        const style = getComputedStyle(input.parentElement);
+        return { width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset) };
+      });
+      assert.ok(ring.width >= 2 && ring.offset > 0 && ring.width + ring.offset < gap && gap <= 8,
+        "the selected outline sits outside the badge, with visible space before its neighbor");
+      if (width === 320) {
+        assert.ok(before.y >= easy.y + easy.height, "the rate moves below the strip on a narrow card");
+      } else {
+        assert.ok(before.x >= card.x + card.width / 2, "the rate starts in the right half of the song card");
+        assert.ok(Math.abs((before.y + before.height / 2) - (easy.y + easy.height / 2)) < 1);
+      }
+      assert.deepEqual(await slots[0].locator("input").boundingBox(), await slots[0].locator("span").boundingBox());
+      await page.mouse.click(easy.x + easy.width + 2, easy.y + easy.height / 2);
+      assert.ok(await expert.isChecked(), "the gap between difficulty badges does not select a chart");
+      if (width === 390) {
+        const touch = await context.newCDPSession(page);
+        await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+        try {
+          const tap = async x => {
+            await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x, y: easy.y + easy.height / 2}] });
+            await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          };
+          await tap(easy.x - 2);
+          await tap(easy.x + easy.width + 2);
+          assert.ok(await expert.isChecked(), "touch adjustment must not activate a neighboring badge");
+          await tap(normal.x + normal.width / 2);
+          assert.ok(await slots[1].locator("input").isChecked(), "touching the badge itself selects it");
+          await expert.click();
+        } finally {
+          await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+          await touch.detach();
+        }
+      }
+      await songOptions.getByRole("button", { name: "#2", exact: true }).click();
+      assert.equal(await difficultySlots.getByRole("radio", { name: /^Special / }).count(), 1);
+      assert.deepEqual(await perfectField.boundingBox(), before, "an available SPECIAL keeps the adjacent control in place");
+      await songOptions.getByRole("button", { name: "#1", exact: true }).click();
+      assert.deepEqual(await perfectField.boundingBox(), before);
+    }
     const searchOffset = () => page.getByRole("textbox", { name: "歌曲搜索" }).evaluate(input =>
       input.getBoundingClientRect().top - document.querySelector('[role="radiogroup"]').getBoundingClientRect().top);
     const emptyChart = Promise.withResolvers();
@@ -817,6 +1520,62 @@ try {
     await plan.waitFor();
     assert.equal(await warning.count(), 0);
     assert.equal(await suitable.count(), 0);
+    // A full medley needs fifteen cards and all three charts. Exercise the same Worker and result view as the app.
+    const profilesPath = "/api/account/game-profiles";
+    const profiles = api.get(profilesPath);
+    const medleyProfile = structuredClone(fixture.profilePayload);
+    medleyProfile.bestdoriProfile.data.items.PoppinParty = [1, 1, 6, 0];
+    const areaItem = {
+      targetBandIds: [1], targetAttributes: ["powerful"],
+      performance: { 1: [10, 10, 10, 10] }, technique: { 1: [10, 10, 10, 10] }, visual: { 1: [10, 10, 10, 10] },
+    };
+    api.set("/api/bandori/master/areaItems", { payload: Object.fromEntries([1, 6, 11, 16, 21, 26, 31].map(id => [id, areaItem])) });
+    const medleyMusic = structuredClone(songs);
+    ["好き・スキ・だいすき〜ズっ！", "かぼーんっと極楽☆湯〜とぴあ！", "強風オールバック"].forEach((name, index) => {
+      medleyMusic[index + 1].musicTitle = Array(4).fill(name);
+    });
+    api.set("/api/bandori/master/music", medleyMusic);
+    api.set(profilesPath, [...profiles, { ...profiles[0], id: "medley", name: "Medley Roster", cardCount: 15 }]);
+    api.set("/api/account/game-profiles/medley/payload", { compressed: await encodeCompressedGameProfilePayload(medleyProfile) });
+    for (const song of fixture.songs) api.set(`/api/bandori/charts/${song.songIdText}/${song.difficulty}`, { chart: song.chart });
+    await page.reload();
+    await chooseEvent("4");
+    await chooseProfile("Medley Roster");
+    await maximizeMode.click();
+    await panel.getByRole("spinbutton", { name: "时间限制" }).fill("10");
+    await submit.click();
+    const medleyResult = page.locator(".team-builder-result").filter({ has: page.locator(".team-builder-medley-songs") }).first();
+    await medleyResult.waitFor({ timeout: 60_000 });
+    await medleyResult.getByText("#1", { exact: true }).waitFor();
+    assert.equal(await medleyResult.getByText("区域道具配置", { exact: true }).count(), 1);
+    assert.match(await medleyResult.locator(".team-builder-result-area").textContent(), /PoppinParty/);
+    const songsInResult = medleyResult.locator(".team-builder-medley-song");
+    assert.equal(await songsInResult.count(), 3);
+    for (const width of [390, 920, 1536]) {
+      await page.setViewportSize({ width, height: 900 });
+      const candidateHeading = page.getByRole("heading", { name: "已评估候选", exact: true });
+      assert.deepEqual(await candidateHeading.evaluate(el => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight]), ["17px", "700"]);
+      await expectResultCaptionAligned(medleyResult);
+      const bounds = await songsInResult.locator(".team-builder-lineup").evaluateAll(rows => rows.map(row => {
+        const rect = row.getBoundingClientRect();
+        const song = row.closest(".team-builder-medley-song").getBoundingClientRect();
+        const cards = [...row.children].map(card => card.getBoundingClientRect());
+        return {
+          x: rect.x, y: rect.y, count: cards.length,
+          oneRow: cards.every(card => card.y === cards[0].y && card.right <= rect.right + 1),
+          insideSong: cards.every(card => card.left >= song.left - 1 && card.right <= song.right + 1),
+        };
+      }));
+      assert.ok(bounds.every(row => row.count === 5 && row.oneRow));
+      assert.ok(bounds.every(row => row.insideSong), `All five cards fit inside their song column at ${width}px`);
+      assert.ok(width === 1536 ? bounds.every(row => row.y === bounds[0].y) && bounds[2].x > bounds[1].x && bounds[1].x > bounds[0].x
+        : bounds[0].y < bounds[1].y && bounds[1].y < bounds[2].y);
+    }
+    await chooseProfile("Fixture CN");
+    api.set(profilesPath, profiles);
+    api.set("/api/bandori/master/music", songs);
+    api.set("/api/bandori/master/areaItems", { payload: fixture.areaItemsById });
+    await page.setViewportSize(initialViewport);
     // Cross the CN game-day boundary in the open page, independently of the test machine's timezone.
     const beforeReset = new Date(Date.now() - 86_400_000);
     beforeReset.setUTCHours(19, 40, 0, 0);

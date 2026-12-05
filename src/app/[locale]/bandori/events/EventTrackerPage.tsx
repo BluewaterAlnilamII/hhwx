@@ -1,7 +1,7 @@
 "use client";
 
-import BandoriFavoriteButton from "@/components/bandori/BandoriFavoriteButton";
 
+import Heading from "@/components/Heading";
 import LoadingIndicator from "@/components/LoadingIndicator";
 
 import { Activity, Suspense, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
@@ -11,11 +11,9 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { Calculator } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
-import { useBandoriEventsAssetIndex } from "@/hooks/useBandoriPublicAssetIndex";
 import { useBandoriMusicMaster } from "@/hooks/useBandoriMusicMaster";
 import {
   DEFAULT_BANDORI_PREFERRED_SERVER,
-  getBandoriRegionalDisplayOrder,
   getBandoriServerCode,
   pickBandoriRegionalText,
   type BandoriServer,
@@ -26,10 +24,6 @@ import {
   useBandoriPreferredServer,
   useBandoriPreferencesStore,
 } from "@/store/useBandoriPreferencesStore";
-import {
-  buildBandoriPublicAssetUrl,
-  lookupBandoriEventBanner,
-} from "@/lib/bandori-public-asset-index";
 import type { ComparisonConfig, ComparisonTargetType, TrackerMouseState, TrackerTooltipPayloadEntry, TrackingMode } from "./_tracker/types";
 import {
   BESTDORI_PREDICTION_STORAGE_KEY,
@@ -104,7 +98,6 @@ import {
   findNearestMainTooltipPoint,
   findPreviousMonthlyComparisonTarget,
   findPreviousSameTypeEventComparisonTarget,
-  formatBandoriDateTime,
   getComparisonConfigKey,
   getComparisonTierOptions,
   getMainTrackerTierOptions,
@@ -246,7 +239,6 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
   const router = useRouter();
   const preferredServer = useBandoriPreferredServer();
   const hasHydratedPreferredServer = useBandoriPreferencesStore((state) => state.hydrated);
-  const { value: eventAssetIndex, loading: eventAssetIndexLoading, error: eventAssetIndexError } = useBandoriEventsAssetIndex();
   const [currentEventId, setCurrentEventId] = useState<number | null>(initialEventId);
   const [trackingMode, setTrackingMode] = useState<TrackingMode>("event");
   const [selectedRanking, setSelectedRanking] = useState<TrackerRankingSelection>(() => getDefaultTierForMode("event"));
@@ -290,7 +282,6 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
     selectedSongId: resolvedSelectedSongId,
     startDate,
     endDate,
-    eventTimeServer,
     eventStatusStartDate,
     eventStatusEndDate,
     chartData,
@@ -876,21 +867,6 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
   }, [setComparisonConfigs]);
 
   // ===== 数据派生层 =====
-  const selectedEventName = eventMeta
-    ? pickBandoriRegionalText(
-        [eventMeta.name.jp, eventMeta.name.en, eventMeta.name.tw, eventMeta.name.cn],
-        selectedServer,
-        selectedServer,
-      ) ?? commonT("eventFallback", { eventId: eventMeta.eventId })
-    : "";
-  const bannerAsset = getBandoriRegionalDisplayOrder(selectedServer)
-    .map((candidateServer) => lookupBandoriEventBanner(
-      eventAssetIndex,
-      initialEventId ?? resolvedCurrentEventId,
-      getBandoriServerCode(candidateServer),
-    ))
-    .find((candidate) => candidate !== null) ?? null;
-  const bannerUrl = buildBandoriPublicAssetUrl(bannerAsset) ?? "";
   const eventDetail = useBandoriEventDetail(
     resolvedCurrentEventId,
     hasAppliedInitialUrlState && (activeView === "info" || previewView === "info"),
@@ -1137,23 +1113,15 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
           </div>
         ) : (
         <BandoriEventSwitcher
-          className="event-heading"
-          action={routeReady && eventMeta ? <BandoriFavoriteButton detail kind="events" id={eventMeta.eventId} server={selectedServer} /> : undefined}
-          pickerClassName="event-search-dialog"
-          title={routeReady ? selectedEventName : ""}
           events={routeReady ? allEvents : []}
           selectedEventId={routeReady && resolvedCurrentEventId ? String(resolvedCurrentEventId) : ""}
           onSelectedEventIdChange={handleSelectedEventIdChange}
           server={selectedServer}
           onServerChange={handleServerChange}
-          bannerUrl={bannerUrl}
+          initialBannerEventId={initialEventId}
           loading={!routeReady || catalogLoading}
-          bannerLoading={eventAssetIndexLoading}
-          bannerError={eventAssetIndexError}
           catalogError={routeReady ? catalogError : null}
           onRetryCatalog={refreshCatalog}
-          startText={routeReady && startDate ? `${formatBandoriDateTime(startDate, eventTimeServer, locale)} (${getBandoriServerCode(eventTimeServer).toUpperCase()})` : null}
-          endText={routeReady && endDate ? `${formatBandoriDateTime(endDate, eventTimeServer, locale)} (${getBandoriServerCode(eventTimeServer).toUpperCase()})` : null}
           recommendedEventId={recommendedEventId !== null ? String(recommendedEventId) : null}
         />
         )}
@@ -1206,9 +1174,9 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
             <Tabs.Content value={trackingMode} className="event-tracker-content w-full outline-hidden focus:outline-hidden">
               <div data-calculator-open={calculatorOpen} data-calculator-motion={calculator ? !calculator.autoOpened : false} className="event-pt-calculator-layout grid items-start gap-y-4">
               <div className="event-chart-surface relative min-w-0">
-                <h2 className="event-chart-title mb-2 px-0.5 text-balance text-[15px] font-semibold leading-6 text-[var(--theme-color-text-default)] sm:text-base">
+                <Heading as="h2" visualRole="subsection" className="event-chart-title mb-2 px-0.5 text-balance">
                   {chartTitle}
-                </h2>
+                </Heading>
                 {!isTop10Selected && loading && (
                   <LoadingIndicator label={commonT("loadingLatestData")} className="absolute inset-0 z-30 rounded-2xl bg-[color-mix(in_srgb,var(--theme-color-panel-background)_75%,transparent)]" />
                 )}

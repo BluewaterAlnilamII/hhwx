@@ -1,6 +1,26 @@
 @import 'tailwindcss';
 @import './visual-theme/index.css';
 
+@theme {
+  --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --text-setting-label: var(--text-sm);
+  --text-setting-label--line-height: 1.25rem;
+  --text-setting-label--font-weight: 400;
+  --spacing-control: 2rem;
+}
+
+:root { --bandori-compact-card-size: 56px; }
+@media (min-width: 640px) {
+  :root { --bandori-compact-card-size: 76px; }
+}
+
+@layer base {
+  :where(button, input, select, [role="button"]):focus-visible {
+    outline: 2px solid var(--theme-color-focus-ring);
+    outline-offset: -2px;
+  }
+}
+
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still
@@ -41,6 +61,135 @@
 
 /* Shared appearance follows theme roles; utilities retain component layout. */
 @layer components {
+  .hhwx-section-tabs {
+    position: relative;
+    display: flex;
+    gap: .25rem;
+    padding-inline: 1rem;
+    overflow-x: auto;
+    background: var(--theme-color-panel-background);
+    border-bottom: 1px solid var(--theme-color-border-subtle);
+  }
+
+  .hhwx-section-tabs > [role='tab'] {
+    position: relative;
+    flex-shrink: 0;
+    height: 3.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: inherit;
+    transition: color 140ms ease-out;
+  }
+
+  .hhwx-section-tab-label {
+    position: relative;
+    display: inline-flex;
+    height: 100%;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  /* Reserve the selected label's width so adjacent tabs stay in place. */
+  .hhwx-section-tab-label > [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    height: 0;
+    visibility: hidden;
+    font-weight: var(--selected-tab-weight, var(--font-weight-semibold));
+  }
+
+  .hhwx-section-tabs .hhwx-section-tab-label {
+    padding-inline: .75rem;
+  }
+  [data-with-icon] > .hhwx-section-tab-label {
+    gap: .5rem;
+    padding-block: 1rem;
+  }
+  .hhwx-section-tabs > [data-with-icon] {
+    color: var(--theme-color-text-muted);
+  }
+  .hhwx-section-tabs > :disabled {
+    color: var(--theme-color-control-foreground-disabled);
+  }
+  @media (width < 40rem) {
+    .hhwx-section-tabs { padding-inline: .5rem; }
+    [data-with-icon] > .hhwx-section-tab-label {
+      gap: .25rem;
+      padding: .75rem .25rem;
+    }
+  }
+  @media (width < 23rem) {
+    [data-with-icon] > .hhwx-section-tab-label { gap: .125rem; padding-inline: .125rem; }
+  }
+  @media (hover: hover) {
+    .hhwx-section-tabs .hhwx-section-tab-label::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      background: var(--theme-color-tab-indicator-hover);
+      opacity: 0;
+      pointer-events: none;
+    }
+    [role='tab']:enabled[aria-selected='false']:hover > .hhwx-section-tab-label {
+      color: var(--theme-color-tab-foreground-hover);
+    }
+    .hhwx-section-tabs > [role='tab']:enabled[aria-selected='false']:hover > .hhwx-section-tab-label::after {
+      opacity: 1;
+    }
+    .hhwx-section-tabs > [aria-selected='true'] > .hhwx-section-tab-label::after {
+      visibility: hidden;
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .hhwx-section-tab-label { transition: color 140ms ease-out; }
+    .hhwx-section-tabs .hhwx-section-tab-label::after { transition: opacity 140ms ease-out; }
+  }
+
+  .hhwx-section-tabs > [role='tab']:focus-visible {
+    outline: none;
+  }
+
+  .hhwx-tab-weights > [role='tab'] {
+    font-weight: var(--inactive-tab-weight, var(--font-weight-medium));
+  }
+  .hhwx-tab-weights > [role='tab'][aria-selected='true'] {
+    font-weight: var(--selected-tab-weight, var(--font-weight-semibold));
+  }
+  .hhwx-section-tabs > [aria-selected='true']:enabled {
+    color: var(--theme-color-action-secondary-foreground);
+  }
+
+  .hhwx-section-tab-indicator {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+    background: var(--theme-color-action-secondary-foreground);
+    transform-origin: left;
+    pointer-events: none;
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hhwx-section-tab-indicator[data-follow-selection] { transition-property: transform; }
+  }
+
+  .hhwx-field {
+    height: var(--spacing-control);
+    padding-block: 0;
+  }
+
+  .hhwx-picker-label {
+    @apply text-sm font-semibold text-[var(--theme-color-text-muted)];
+  }
+  .hhwx-compact-choice {
+    @apply text-[0.8125rem] leading-4 font-semibold;
+  }
+  @media (width < 40rem) {
+    .hhwx-picker-label { @apply text-[0.8125rem] leading-5 font-medium; }
+  }
+
   .hhwx-bandori-difficulty {
     border-color: transparent;
     background-color: var(--difficulty-background);
@@ -215,7 +364,7 @@
   }
   .chat-icon-button:focus-visible {
     outline: 2px solid var(--theme-color-focus-ring);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
   .hhwx-panel {
     border-radius: 0;
@@ -340,7 +489,7 @@
   .hhwx-title-link:focus-visible,
   .hhwx-action-accent:focus-visible {
     outline: 2px solid var(--theme-color-focus-ring);
-    outline-offset: 3px;
+    outline-offset: -2px;
   }
 
   .hhwx-control:disabled,
@@ -396,7 +545,7 @@
 
   :is(.hhwx-catalog-row, .hhwx-catalog-action):focus-visible {
     outline: 2px solid var(--theme-color-focus-ring);
-    outline-offset: 3px;
+    outline-offset: -2px;
     box-shadow: none;
   }
 
@@ -502,7 +651,7 @@
 
 .hhwx-accent-button:focus-visible {
   outline: 2px solid var(--theme-color-focus-ring);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 
 .hhwx-accent-button:disabled,
@@ -539,7 +688,7 @@
 html,
 body {
   min-height: 100vh;
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
 }
 
 html {

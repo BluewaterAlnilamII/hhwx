@@ -1,10 +1,11 @@
+import Heading from "@/components/Heading";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import type { BandoriTeamSearchResultCard } from "@/lib/bandori-team-search";
 import type { ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
 import { getBandoriPowerDisplayValue } from "@/lib/bandori/power-display";
-import { formatPointBonus, ResultFact, SupportBandDetails, TeamResultCard, type TeamResultCaption } from "./TeamResultCard";
+import { formatPointBonus, ResultFact, ResultFormation, SupportBandDetails, TeamResultCard, type TeamResultCaption } from "./TeamResultCard";
 
 export default function ScoreControlRoute({ result, caption, perfectRate, renderCard }: {
   result: ScoreControlResult;
@@ -32,15 +33,15 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
   }
   return (
     <section aria-label={t("route")} className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-xl font-bold text-[var(--theme-color-text-default)]">{labels("results")}</h2>
+      <div className="team-builder-content-inset flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <Heading as="h2" visualRole="section">{labels("results")}</Heading>
         <p role="status" className="text-sm font-semibold tabular-nums">{t("routeTotal", { start: result.currentPt, end: result.targetPt })}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-[var(--theme-color-text-muted)]">
+      <div className="team-builder-content-inset flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-[var(--theme-color-text-muted)]">
         <span>{t("summary", { plays: result.plays, changes: result.changes, boost: result.fireUsed })}</span>
         {result.autoRemaining !== null && <span>{t("autoBudgetSummary", { used: result.autoUsed })}</span>}
       </div>
-      <ol className="space-y-3">
+      <ol className="team-builder-route-steps space-y-3">
         {result.segments.map((segment, index) => {
           const { areaItems, supportCards } = segment;
           const isAuto = segment.playMode === "auto";
@@ -49,7 +50,7 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
             && areaItems.selectedAreaItemIds.join(",") === previous.areaItems.selectedAreaItemIds.join(",");
           return (
             <li key={index}>
-              <TeamResultCard indexLabel={t("step", { number: index + 1 })}
+              <TeamResultCard kind="step" indexLabel={t("step", { number: index + 1 })}
                 title={t.rich("play", {
                   method: t(isAuto ? "autoLive" : "manualLive"), count: segment.plays, boost: segment.boost,
                   factor: (content) => <span className="inline-block">{content}</span>,
@@ -61,19 +62,26 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
                   { label: labels("totalPower"), value: format.number(getBandoriPowerDisplayValue(segment.totalPower)) },
                   { label: labels("bonus"), value: formatPointBonus(segment.pointBonusRate) },
                 ]}
-                lineup={sameTeam ? <span className="col-span-full text-sm font-semibold text-[var(--theme-color-text-muted)]">{t("sameTeam")}</span>
-                  : segment.cards.map((card, slot) => renderCard(card, slot))}>
-                <div className="mt-3 grid grid-cols-2 gap-1 text-sm text-[var(--theme-color-text-muted)] sm:gap-3 lg:grid-cols-3">
+                formation={sameTeam ? (
+                  <div className="team-builder-formation mt-4">
+                    <p className="team-builder-lineup team-builder-reused-lineup min-h-11 text-sm font-semibold text-[var(--theme-color-text-muted)]">
+                      <span className="col-span-full place-self-center text-center">{t("sameTeam")}</span>
+                    </p>
+                  </div>
+                ) : (
+                  <ResultFormation cards={segment.cards.map((card, slot) => renderCard(card, slot))} areaItems={<>
+                    {areaItems.bandKey ?? "–"} / {areaItems.attribute?.toUpperCase() ?? "–"} / {areaItems.parameter ? labels(areaItems.parameter) : "–"}
+                  </>}>
+                    {supportCards.length > 0 && <SupportBandDetails power={segment.supportPower}>
+                      {supportCards.map(card => renderCard(card))}
+                    </SupportBandDetails>}
+                  </ResultFormation>
+                )}>
+                <dl className="team-builder-facts">
                   <ResultFact label={t("scoreWindow")}>{segment.maxScore === null ? t("scoreAtLeast", { min: segment.minScore })
                     : t("range", { min: segment.minScore, max: segment.maxScore })}</ResultFact>
                   <ResultFact label={isAuto ? t("autoModelScore") : t("modelScore", { rate: perfectRate })}>{format.number(segment.modelScore)}</ResultFact>
-                  {!sameTeam && <ResultFact label={labels("areaItemConfiguration")}>
-                    {areaItems.bandKey ?? "–"} / {areaItems.attribute?.toUpperCase() ?? "–"} / {areaItems.parameter ? labels(areaItems.parameter) : "–"}
-                  </ResultFact>}
-                </div>
-                {!sameTeam && supportCards.length > 0 && <SupportBandDetails power={segment.supportPower}>
-                  {supportCards.map(card => renderCard(card))}
-                </SupportBandDetails>}
+                </dl>
               </TeamResultCard>
             </li>
           );

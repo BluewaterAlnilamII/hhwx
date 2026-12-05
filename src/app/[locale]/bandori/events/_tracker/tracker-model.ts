@@ -3,7 +3,6 @@ import {
   isChinaMainlandRestDay,
 } from "@/lib/bandori-china-mainland-holiday-calendar";
 import {
-  getBandoriServerTimeZone,
   type BandoriServer,
 } from "@/lib/bandori-server";
 import { getEventTrackerTiersForMode } from "./constants";
@@ -361,22 +360,6 @@ export function findPreviousMonthlyComparisonTarget(
   ));
 
   return target ? { targetId: target.monthId, tier } : null;
-}
-
-export function formatBandoriDateTime(
-  timestamp: number,
-  server: BandoriServer,
-  locale: string,
-): string {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: getBandoriServerTimeZone(server),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(timestamp);
 }
 
 export function buildNonWorkingDayBands(

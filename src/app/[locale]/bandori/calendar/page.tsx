@@ -96,7 +96,7 @@ function TimeSelector({
       <select
         value={hour}
         onChange={(event) => onChange(`${event.target.value}:${minute}`)}
-        className="hhwx-control w-full rounded-lg border px-3 py-2 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
+        className="hhwx-field hhwx-control w-full rounded-lg border px-3 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
         disabled={disabled}
       >
         {REMINDER_HOURS.map((option) => (
@@ -109,7 +109,7 @@ function TimeSelector({
       <select
         value={minute}
         onChange={(event) => onChange(`${hour}:${event.target.value}`)}
-        className="hhwx-control w-full rounded-lg border px-3 py-2 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
+        className="hhwx-field hhwx-control w-full rounded-lg border px-3 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
         disabled={disabled}
       >
         {REMINDER_MINUTES.map((option) => (
@@ -601,11 +601,11 @@ export default function CalendarPage() {
                 type="text"
                 value={icsUrl}
                 readOnly
-                className="hhwx-control flex-1 text-xs md:text-sm border rounded-xl px-3 py-2"
+                className="hhwx-field hhwx-control flex-1 text-xs md:text-sm border rounded-xl px-3"
               />
               <button
                 onClick={handleCopyIcs}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                className={`h-control px-4 rounded-xl text-sm font-semibold transition-colors ${
                   copied
                     ? "bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)]"
                     : " hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"

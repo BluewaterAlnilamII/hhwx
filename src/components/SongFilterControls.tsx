@@ -18,11 +18,11 @@ function LevelInput({ label, value, onCommit, inputRef }: {
     const next = Number.isSafeInteger(number) && number > 0 ? number : null;
     if (next !== value) onCommit(next);
   };
-  return <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--theme-color-text-muted)] sm:gap-2">
-    {label}<input ref={inputRef} type="number" min={1} inputMode="numeric" defaultValue={value ?? ""} onBlur={commit}
+  return <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--theme-color-text-muted)] sm:gap-2">
+    <span>{label}</span><input aria-label={label} ref={inputRef} type="number" min={1} inputMode="numeric" defaultValue={value ?? ""} onBlur={commit}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(); } }}
-      className="hhwx-control h-9 w-14 rounded-xl border px-2 text-sm transition sm:h-10 sm:w-20 sm:px-3" />
-  </label>;
+      className="hhwx-field hhwx-control w-14 rounded-xl border px-2 text-sm transition sm:w-20 sm:px-3" />
+  </div>;
 }
 
 export default function SongFilterControls<S extends string>({ filter, resultCountLabel, labels, sortOptions, help, children, onFilterChange, onClearFilter }: {
@@ -49,11 +49,11 @@ export default function SongFilterControls<S extends string>({ filter, resultCou
       </FilterRow>
       {sortOptions.length > 0 ? <FilterRow label={labels.sort} inlineOnMobile>
         <select value={filter.sortBy} aria-label={labels.sort} onChange={(event) => onFilterChange({ sortBy: event.target.value as S })}
-          className="hhwx-control h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:h-10 sm:min-w-64 sm:flex-none">
+          className="hhwx-field hhwx-control min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:min-w-64 sm:flex-none">
           {sortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
         <button type="button" onClick={() => onFilterChange({ sortDirection: filter.sortDirection === "desc" ? "asc" : "desc" })}
-          className="hhwx-control inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold transition sm:h-10 sm:gap-2 sm:px-3" title={labels.directionTitle} aria-label={labels.directionAria}>
+          className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold transition sm:gap-2 sm:px-3" title={labels.directionTitle} aria-label={labels.directionAria}>
           {filter.sortDirection === "desc" ? <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" /> : <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />}
           {labels[filter.sortDirection]}
         </button>

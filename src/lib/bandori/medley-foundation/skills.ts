@@ -6,7 +6,8 @@ import type {
   ResolvedScoreSkillV1,
   SkillBehaviorV1,
 } from "./contracts";
-import { failInput } from "./errors";
+import type { BestdoriSkillMaster } from "../team-builder/core/calculator";
+import { failInput, MedleyFoundationInputError } from "./errors";
 
 const SCORE_EFFECT_TYPES = new Set([
   "score",
@@ -224,4 +225,24 @@ export function resolveBestdoriScoreSkill(options: {
     behavior,
     isRateUpWithPerfect,
   };
+}
+
+export function hasExternalSkillScoreCondition(skillId: number, skillLevel: number, skill: BestdoriSkillMaster | undefined, server: BandoriServer): boolean {
+  const activation = skill?.activationEffect;
+  if (!activation) return false;
+  const bandId = finiteNumber(activation.unificationActivateConditionBandId);
+  const attribute = String(activation.unificationActivateConditionType ?? "").toLowerCase();
+  if (!(bandId !== null && bandId > 0) && !["powerful", "cool", "happy", "pure"].includes(attribute)) return false;
+  const conditional = regionalNumber(activation.unificationActivateEffectValue, server);
+  if (conditional === null || conditional < 0) return false;
+
+  try {
+    const { behavior } = resolveBestdoriScoreSkill({ skillId, skillLevel, skillMaster: skill, server,
+      context: { sameBandId: null, sameAttribute: null } });
+    if (behavior.kind === "neutral") return false;
+    return conditional !== (behavior.kind === "continued_perfect" ? behavior.activeScoreUpPercent : behavior.scoreUpPercent);
+  } catch (error) {
+    if (error instanceof MedleyFoundationInputError) return false;
+    throw error;
+  }
 }

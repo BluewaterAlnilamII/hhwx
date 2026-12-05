@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, ListFilter } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   buildBandoriCardAttributeIconUrl,
@@ -19,6 +19,22 @@ import {
   type BandoriCardFilterState,
 } from "@/lib/bandori/cards/filter";
 import { getBandoriServerCode, type BandoriServer } from "@/lib/bandori-server";
+
+export function BandoriCardFilterToggle({ expanded, label, onToggle, compact = false }: {
+  expanded: boolean;
+  label: string;
+  onToggle: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <button type="button" aria-expanded={expanded} onClick={onToggle}
+      className={`hhwx-control inline-flex items-center justify-center gap-2 rounded-xl border transition ${compact ? "min-h-9 px-2.5 text-[13px] font-semibold" : "h-10 px-3 text-sm font-bold"}`}>
+      <ListFilter className="size-4 shrink-0" aria-hidden="true" />
+      {label}
+      <ChevronDown className={`size-4 shrink-0 transition ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+    </button>
+  );
+}
 
 export type BandoriCardFilterControlsProps<TSortBy extends string> = {
   className?: string;
@@ -240,7 +256,7 @@ export default function BandoriCardFilterControls<TSortBy extends string>({
             value={filter.sortBy}
             onChange={(event) => onFilterChange({ sortBy: event.target.value as TSortBy })}
             aria-label={t("rows.sort")}
-            className="hhwx-control h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:h-10 sm:min-w-64 sm:flex-none"
+            className="hhwx-field hhwx-control min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:min-w-64 sm:flex-none"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -249,7 +265,7 @@ export default function BandoriCardFilterControls<TSortBy extends string>({
           <button
             type="button"
             onClick={() => onFilterChange({ sortDirection: filter.sortDirection === "desc" ? "asc" : "desc" })}
-            className="hhwx-control inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold transition sm:h-10 sm:gap-2 sm:px-3"
+            className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold transition sm:gap-2 sm:px-3"
             title={filter.sortDirection === "desc" ? t("sortDirection.descTitle") : t("sortDirection.ascTitle")}
             aria-label={filter.sortDirection === "desc" ? t("sortDirection.descAria") : t("sortDirection.ascAria")}
           >

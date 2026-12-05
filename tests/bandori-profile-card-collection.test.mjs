@@ -746,10 +746,12 @@ test("profile cards and team builder use one shared collection implementation", 
   for (const source of [page, panel]) {
     assert.match(source, /BandoriCardFilterControls/u);
     assert.match(source, /BandoriCardTile/u);
-    assert.match(source, /useBandoriProfileCardEntries/u);
     assert.match(source, /useBandoriProfileCardFilter/u);
     assert.match(source, /buildBandoriCardSortValues/u);
     assert.match(source, /skillEffectLanguageTag=\{entry\.skillEffectLanguageTag\}/u);
+  }
+  for (const owner of [page, teamBuilderPage]) {
+    assert.match(owner, /useBandoriProfileCardEntries\(/u);
   }
   assert.match(picker, /BandoriCardFilterControls/u);
   assert.match(filterControls, /aria-label=\{t\("rows\.sort"\)\}/u);

@@ -5,7 +5,6 @@
 .headingContent { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; align-self: center; gap: 2px 8px; }
 .headingTitle { display: flex; max-width: 100%; min-width: 0; gap: 6px; align-items: center; }
 .headingTitle svg { flex: none; color: var(--theme-color-text-muted); }
-.heading h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 700; }
 .editCollection, .dragHandle, .dividerHandle { display: inline-flex; align-items: center; justify-content: center; color: var(--theme-color-text-muted); }
 .editCollection { position: relative; z-index: 2; width: 36px; height: 36px; flex: none; border-radius: 4px; }
 .editCollection[aria-pressed=true] { color: var(--theme-color-action-secondary-foreground); }

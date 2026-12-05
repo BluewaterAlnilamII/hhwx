@@ -386,9 +386,18 @@ try {
         scrollTo({top: origin + ratio * (normal - compact), behavior: 'instant'});
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const bounds = strip.getBoundingClientRect();
+        if (matchMedia('(hover: hover)').matches) {
+          const inactive = strip.querySelector('[aria-selected="false"]');
+          const preview = getComputedStyle(inactive, '::before');
+          const previewBottom = inactive.getBoundingClientRect().top + parseFloat(preview.top) + parseFloat(preview.height);
+          const selectedBottom = strip.querySelector('.event-view-indicator').getBoundingClientRect().bottom;
+          if (Math.abs(previewBottom - selectedBottom) > 0.1) throw new Error('Hover and selection underlines must share a baseline throughout collapse');
+        }
         frames.push({height: bounds.height, bottom: bounds.bottom,
           contentTop: root.querySelector('.event-view-viewport').getBoundingClientRect().top,
-          font: parseFloat(getComputedStyle(button).fontSize)});
+          font: parseFloat(getComputedStyle(button).fontSize),
+          selectedWeight: getComputedStyle(strip.querySelector('[aria-selected="true"]')).fontWeight,
+          inactiveWeight: getComputedStyle(strip.querySelector('[aria-selected="false"]')).fontWeight});
       }
       return {origin, normal, compact, frames};
     });
@@ -399,6 +408,8 @@ try {
     assert.equal(collapse.frames[8].height, collapse.normal);
     assert.equal(collapse.frames[0].font, 16);
     assert.equal(collapse.frames[4].font, width < 640 ? 13 : 14);
+    assert.ok(collapse.frames.every(frame => frame.selectedWeight === '700' && frame.inactiveWeight === '600'),
+      'main tabs keep their selected and inactive weights throughout collapse');
     await page.emulateMedia({reducedMotion:'reduce'});
     for (const [offset, expected] of [[3, collapse.compact], [-3, collapse.normal]]) {
       await page.evaluate(top => scrollTo({top, behavior:'instant'}), collapse.origin + offset);

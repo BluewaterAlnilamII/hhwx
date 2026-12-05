@@ -3,11 +3,8 @@ import LoadingError from "@/components/LoadingError";
 
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  ClipboardList,
-  Gift,
-} from "lucide-react";
-import BandoriEventBonusPanel from "@/components/bandori/BandoriEventBonusPanel";
+import { ClipboardList, Gift } from "lucide-react";
+import BandoriEventBonusPanel, { eventInfoPanelClassName, EventTypeBadge } from "@/components/bandori/BandoriEventBonusPanel";
 import BandoriStampView from "@/components/bandori/BandoriStampView";
 import Heading from "@/components/Heading";
 import LoadingIndicator from "@/components/LoadingIndicator";
@@ -304,7 +301,7 @@ export default function EventInfoPanel({
   }
 
   return (
-    <article className="event-info hhwx-panel border">
+    <article className={eventInfoPanelClassName}>
       <section className="@container">
         <Heading as="h2" visualRole="section" accentSlot="a" icon={<ClipboardList className="h-5 w-5" />}>{t("overviewTitle")}</Heading>
         <div className="mt-4">
@@ -315,9 +312,7 @@ export default function EventInfoPanel({
               {jpTitle ? <span className="mt-1 block font-normal text-[var(--theme-color-text-muted)]">{jpTitle}</span> : null}
             </OverviewRow>
             <OverviewRow label={t("eventType")} alignment="center">
-              <span className="inline-flex rounded-full border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] px-3 py-1 text-[var(--theme-color-semantic-info-foreground)]">
-                {eventTypeLabel}
-              </span>
+              <EventTypeBadge>{eventTypeLabel}</EventTypeBadge>
             </OverviewRow>
             <OverviewRow label={t("featuredBand")} alignment="center">
               <span className="inline-flex items-center gap-2">

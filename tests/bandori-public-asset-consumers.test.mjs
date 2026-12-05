@@ -166,9 +166,11 @@ test("event banners use their exact index slot without bundle or proxy fallback"
   const tracker = await readSource("src/app/[locale]/bandori/events/EventTrackerPage.tsx");
   const teamBuilder = await readSource("src/app/[locale]/bandori/teambuilder/page.tsx");
 
+  const switcher = await readSource("src/app/[locale]/bandori/BandoriEventSwitcher.tsx");
+  assert.match(switcher, /useBandoriEventsAssetIndex/u);
+  assert.match(switcher, /lookupBandoriEventBanner/u);
   for (const source of [tracker, teamBuilder]) {
-    assert.match(source, /useBandoriEventsAssetIndex/u);
-    assert.match(source, /lookupBandoriEventBanner/u);
+    assert.match(source, /<BandoriEventSwitcher/u);
     assert.doesNotMatch(source, /buildBandoriEventBannerPublicUrl|resolveBandoriEventBannerBundleName/u);
   }
   assert.doesNotMatch(tracker, /useBandoriCardsAssetIndex/u);
@@ -230,12 +232,12 @@ test("Stamps consumers join the private master response with the public hash ind
 });
 
 test("public index failure stays isolated from master loading and calculations", async () => {
-  const tracker = await readSource("src/app/[locale]/bandori/events/EventTrackerPage.tsx");
+  const switcher = await readSource("src/app/[locale]/bandori/BandoriEventSwitcher.tsx");
   const teamBuilder = await readSource("src/app/[locale]/bandori/teambuilder/page.tsx");
 
-  assert.match(tracker, /buildBandoriPublicAssetUrl\([\s\S]*\) \?\? ""/u);
-  assert.match(teamBuilder, /buildBandoriPublicAssetUrl\([\s\S]*\) \?\? ""/u);
-  assert.doesNotMatch(teamBuilder, /loading\s*\|\|[^;\n]*eventAsset/u);
+  assert.match(switcher, /buildBandoriPublicAssetUrl\(bannerAsset\)/u);
+  assert.match(switcher, /<EventSwitcherBanner[^>]*bannerError=\{bannerError\}/u);
+  assert.doesNotMatch(teamBuilder, /eventAssetIndex|useBandoriEventsAssetIndex/u);
 });
 
 test("server-side Music metadata and charts read the public bucket directly instead of its CDN", async () => {

@@ -3,7 +3,7 @@
 .profile button,.profile summary{cursor:pointer}
 .profile button:disabled{cursor:not-allowed;opacity:.5}
 .settings button[aria-disabled=true]:enabled{cursor:progress}
-.profile button:focus-visible,.profile summary:focus-visible,.coverWindow:focus-visible{outline:2px solid var(--theme-color-focus-ring);outline-offset:-2px}
+.profile button:not([role=tab]):focus-visible,.profile summary:focus-visible,.coverWindow:focus-visible{outline:2px solid var(--theme-color-focus-ring);outline-offset:-2px}
 .header{position:relative;isolation:isolate;background:var(--theme-color-panel-background)}
 .backdrop{position:absolute;inset:0;overflow:hidden;z-index:-1;background:var(--theme-color-control-background-muted)}
 .backdrop img{height:100%;width:100%;object-fit:cover;user-select:none}
@@ -46,11 +46,6 @@
 .mobileInfo{display:none}
 .columns{display:grid;grid-template-columns:minmax(0,1fr) 256px;gap:24px;margin-top:20px;align-items:start}
 .main{min-width:0;container-type:inline-size}
-.tabs{position:relative;display:flex;gap:24px;padding:0 18px;background:var(--theme-color-panel-background);border-bottom:1px solid var(--theme-color-border-subtle)}
-.tabs button{height:52px;position:relative;flex-shrink:0;font-size:14px;transition:color 140ms ease-out}
-.tabs button::before{content:attr(data-label);display:block;height:0;visibility:hidden;font-weight:600}
-.tabIndicator{position:absolute;left:0;bottom:-1px;width:100%;height:3px;background:var(--theme-color-action-secondary-foreground);transform-origin:left;pointer-events:none}
-.tabs button[aria-selected=true]{color:var(--theme-color-action-secondary-foreground);font-weight:600}
 .panels{position:relative;display:flow-root;overflow-x:clip;overflow-anchor:none}
 .panels[data-sliding]{overflow:clip;min-height:var(--swipe-visible-height)}
 .panels[data-sliding]>.panel:not([data-slide-origin]){position:absolute;inset-inline:0}
@@ -78,7 +73,7 @@
 .settings>section{position:relative}
 .settingChild{padding-left:28px}
 .visibilityState{display:inline-flex;min-inline-size:2em;justify-content:center;font-size:12px;color:var(--theme-color-text-muted)}
-.settingRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:13px}
+.settingRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:var(--text-setting-label);line-height:var(--text-setting-label--line-height);font-weight:var(--text-setting-label--font-weight)}
 .lookupRow{container-type:inline-size}
 @container (max-width:21rem){
  .lookupRow>span:last-child{max-inline-size:max(7.5rem,calc(100% - 9.5rem))}
@@ -90,7 +85,7 @@
 .sortContent{min-width:0;flex:1}
 .drag{width:24px;height:32px;display:flex;align-items:center;justify-content:center;touch-action:none;border-radius:4px;color:var(--theme-color-text-muted)}
 .switch{padding:0!important;border-radius:11px!important;flex-shrink:0;box-shadow:none!important}
-.switch:focus-visible{outline:2px solid var(--theme-color-focus-ring);outline-offset:2px}
+.switch:focus-visible{outline:2px solid var(--theme-color-focus-ring);outline-offset:-2px}
 @container (max-width:740px){
  .coverWindow{aspect-ratio:4.4}.backdrop{height:auto;bottom:auto;width:100%;aspect-ratio:4.4}
  .identity{grid-template-columns:64px minmax(0,1fr);grid-template-rows:minmax(44px,auto) auto auto;gap:8px;padding:0 16px;min-height:0;background:var(--theme-color-panel-background)}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useListReadingPosition } from "@/hooks/useListReadingPosition";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 type VirtualizedBandoriCardGridProps<T> = {
@@ -25,6 +26,29 @@ const DEFAULT_DESKTOP_ITEM_SIZE = 76;
 const DEFAULT_GAP = 6;
 const DEFAULT_OVERSCAN = 5;
 const TAILWIND_SM_MEDIA_QUERY = "(min-width: 640px)";
+
+export const compactMobileCardGridStyle = {
+  gridTemplateColumns: `repeat(auto-fill, ${DEFAULT_MOBILE_ITEM_SIZE}px)`,
+  columnGap: DEFAULT_GAP,
+};
+
+export function BandoriCardGridActions({ remainingCount, batchSize, onShowMore, onShowAll, className }: {
+  remainingCount: number;
+  batchSize: number;
+  onShowMore: () => void;
+  onShowAll: () => void;
+  className?: string;
+}) {
+  const t = useTranslations("bandori.gameProfiles.cards.actions");
+  if (remainingCount <= 0) return null;
+  const buttonClass = "hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold";
+  return (
+    <div className={cn("flex flex-wrap justify-center gap-2", className)}>
+      <button type="button" className={buttonClass} onClick={onShowMore}>{t("showMore", { count: Math.min(batchSize, remainingCount) })}</button>
+      <button type="button" className={buttonClass} onClick={onShowAll}>{t("showAll")}</button>
+    </div>
+  );
+}
 
 function useDesktopBreakpoint() {
   const [isDesktop, setIsDesktop] = useState(() => (

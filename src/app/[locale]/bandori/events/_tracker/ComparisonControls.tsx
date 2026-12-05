@@ -108,7 +108,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showInstantProjection}
               onClick={() => setShowInstantProjection((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
                 showInstantProjection
                   ? "border-red-300 bg-[var(--theme-color-control-background)] text-red-600 shadow-xs dark:text-red-300"
                   : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
@@ -122,7 +122,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showDayProjection}
               onClick={() => setShowDayProjection((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
                 showDayProjection
                   ? "border-blue-300 bg-[var(--theme-color-control-background)] text-blue-600 shadow-xs dark:text-blue-300"
                   : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
@@ -137,7 +137,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                 type="button"
                 aria-pressed={showBestdoriPrediction}
                 onClick={() => setShowBestdoriPrediction((prev) => !prev)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
                   showBestdoriPrediction
                     ? "border-[var(--eventtracker-bestdori-color)] bg-[var(--theme-color-control-background)] text-[var(--eventtracker-bestdori-color)] shadow-xs"
                     : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
@@ -175,7 +175,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   type="button"
                   aria-pressed={config.enabled}
                   onClick={() => onToggleComparison(config.id)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
                     config.enabled
                       ? "text-[var(--theme-color-text-default)]"
                       : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] border-dashed"
@@ -196,12 +196,12 @@ export const ComparisonControls = memo(function ComparisonControls({
             })}
 
           </div>
-            <div className="event-comparison-alignment inline-flex items-center gap-1 rounded-xl bg-[var(--theme-color-control-background-muted)] p-0.5 text-xs sm:text-sm">
+            <div className="event-comparison-alignment inline-flex items-center gap-1 rounded-xl bg-[var(--theme-color-control-background-muted)] p-0.5">
               <button
                 type="button"
                 aria-pressed={comparisonAlignment === "start"}
                 onClick={() => onAlignmentChange("start")}
-                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium"
+                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 hhwx-compact-choice"
               >
                 <AlignStartVertical size={16} strokeWidth={1.75} aria-hidden />
                 {t("alignLeft")}
@@ -210,7 +210,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                 type="button"
                 aria-pressed={comparisonAlignment === "end"}
                 onClick={() => onAlignmentChange("end")}
-                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium"
+                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 hhwx-compact-choice"
               >
                 <AlignEndVertical size={16} strokeWidth={1.75} aria-hidden />
                 {t("alignRight")}
@@ -230,7 +230,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               <span className="event-comparison-field event-comparison-target">
               <select
                 aria-label={t("selectTarget")}
-                className={`h-8 max-w-full rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] outline-hidden transition-colors hover:border-[var(--theme-color-action-secondary-border)] focus:ring-2 focus:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:text-sm ${
+                className={`hhwx-field max-w-full rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-action-secondary-border)] sm:text-sm ${
                   comparisonTargetType === "monthly" ? "w-30" : "min-w-52"
                 }`}
                 value={config.targetId ?? ""}
@@ -246,7 +246,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               <span className="event-comparison-field event-comparison-tier">
               <select
                 aria-label={t("selectTier")}
-                className="h-8 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] outline-hidden transition-colors hover:border-[var(--theme-color-action-secondary-border)] focus:ring-2 focus:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:text-sm"
+                className="hhwx-field rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-action-secondary-border)] sm:text-sm"
                 value={config.tier ?? ""}
                 onChange={(event) => {
                   const nextTier = event.target.value ? Number(event.target.value) : null;
@@ -267,7 +267,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = index;
                   onRemoveComparison(config.id);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-semantic-danger-border)] hover:bg-[var(--theme-color-semantic-danger-background)] hover:text-[var(--theme-color-semantic-danger-foreground)] sm:h-9 sm:text-sm"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 hhwx-compact-choice text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-semantic-danger-border)] hover:bg-[var(--theme-color-semantic-danger-background)] hover:text-[var(--theme-color-semantic-danger-foreground)] sm:h-9"
                 aria-label={t("removeLine")}
               >
                 <X size={13} />
@@ -286,7 +286,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               title={comparisonConfigs.length >= MAX_COMPARISON_LINES
                 ? t("maxLines", { count: MAX_COMPARISON_LINES })
                 : t("addLine")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-semantic-success-foreground)] transition-colors hover:bg-[var(--theme-color-semantic-success-background)] disabled:cursor-not-allowed disabled:border-[var(--theme-color-control-border-disabled)] disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 disabled:hover:bg-[var(--theme-color-control-background-disabled)] sm:h-9 sm:text-sm"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-control-background)] px-3 hhwx-compact-choice text-[var(--theme-color-semantic-success-foreground)] transition-colors hover:bg-[var(--theme-color-semantic-success-background)] disabled:cursor-not-allowed disabled:border-[var(--theme-color-control-border-disabled)] disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 disabled:hover:bg-[var(--theme-color-control-background-disabled)] sm:h-9"
             >
               <Plus size={15} />
               {t("addComparison")}
@@ -298,7 +298,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = 0;
                   onRemoveAllComparisons();
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 text-xs font-semibold text-[var(--theme-color-action-destructive-foreground)] transition-colors hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9 sm:text-sm"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 hhwx-compact-choice text-[var(--theme-color-action-destructive-foreground)] transition-colors hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9"
                 aria-label={t("removeAllLines")}
                 title={t("removeAllLines")}
               >

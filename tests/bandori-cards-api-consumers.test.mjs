@@ -309,6 +309,7 @@ test("profile-bound card displays receive profile server context without changin
   const [
     profileCardsPage,
     teamBuilderPage,
+    eventBonusPanel,
     preferencesPanel,
     profileEntries,
     pickerDialog,
@@ -316,6 +317,7 @@ test("profile-bound card displays receive profile server context without changin
   ] = await Promise.all([
     readSource("src/app/[locale]/bandori/game-profiles/[profileId]/cards/page.tsx"),
     readSource("src/app/[locale]/bandori/teambuilder/page.tsx"),
+    readSource("src/components/bandori/BandoriEventBonusPanel.tsx"),
     readSource("src/app/[locale]/bandori/teambuilder/CardPreferencesPanel.tsx"),
     readSource("src/hooks/useBandoriProfileCardEntries.ts"),
     readSource("src/components/bandori/card-picker/BandoriCardPickerDialog.tsx"),
@@ -327,7 +329,7 @@ test("profile-bound card displays receive profile server context without changin
   assert.match(teamBuilderPage, /displayServer=\{selectedProfileCardServer\}/u);
   assert.match(teamBuilderPage, /canonicalData: canonicalCards/u);
   assert.match(teamBuilderPage, /useBandoriCardsMaster\(selectedProfileCardServer, true, "jp"\)/u);
-  assert.match(teamBuilderPage, /<EventBonusPanel[\s\S]*?cardMetadata=\{canonicalCardMetadata\}/u);
+  assert.match(teamBuilderPage, /<BandoriEventBonusPanel\b[^>]*cardMetadata=\{canonicalCardMetadata\}/u);
   assert.match(teamBuilderPage, /<TeamBuilderCardPreferencesPanel[\s\S]*?cardMetadata=\{profileCardMetadata\}/u);
   assert.match(preferencesPanel, /displayServer: BandoriServer/u);
   assert.match(profileEntries, /displayServer: BandoriServer/u);
@@ -340,13 +342,8 @@ test("profile-bound card displays receive profile server context without changin
   assert.match(teamBuilderPage, /missingCardFallback="jp"/u);
   assert.match(profileCardsPage, /cardMetadata=\{cardMetadata\}/u);
   assert.match(teamBuilderPage, /cardMetadata=\{profileCardMetadata\}/u);
-  assert.match(teamBuilderPage, /canonicalCardMetadata=\{canonicalCardMetadata\}/u);
-
-  const bonusCardBody = teamBuilderPage.slice(
-    teamBuilderPage.indexOf("function BonusCardThumbnail"),
-    teamBuilderPage.indexOf("function TeamBuilderCardTile"),
-  );
-  assert.doesNotMatch(bonusCardBody, /displayServer=/u);
+  assert.match(teamBuilderPage, /useBandoriProfileCardEntries\(\{[^}]*cardMetadata: profileCardMetadata,[^}]*canonicalCardMetadata,[^}]*displayServer: selectedProfileCardServer/u);
+  assert.match(eventBonusPanel, /<BandoriCardTile[\s\S]*?server=\{preferredServer\}/u);
 });
 
 test("team builder includes every JP card missing from another server without using release dates", () => {

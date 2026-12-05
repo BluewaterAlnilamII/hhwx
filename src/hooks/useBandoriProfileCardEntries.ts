@@ -138,6 +138,12 @@ function buildEntryCacheKey(
   ].join("|");
 }
 
+export type BandoriProfileCardEntryCollection = {
+  entries: BandoriProfileCardEntry[];
+  isReady: boolean;
+  searchContext: BandoriProfileCardSearchContext;
+};
+
 export function useBandoriProfileCardEntries({
   cacheScopeKey,
   isEnabled,
@@ -162,17 +168,19 @@ export function useBandoriProfileCardEntries({
   characterBonusesById: Record<string, BandoriCharacterBonusState | undefined>;
   displayServer: BandoriServer;
   unknownSkillLabel: string;
-}): { entries: BandoriProfileCardEntry[]; isReady: boolean; searchContext: BandoriProfileCardSearchContext } {
+}): BandoriProfileCardEntryCollection {
   const preferredServer = useBandoriPreferredServer();
+  const searchMetadata = useMemo(() => buildBandoriCardSearchMetadata(characters, skills), [characters, skills]);
   const searchContext = useMemo(() => ({
     canonicalCards: canonicalCardMetadata ?? cardMetadata,
-    metadata: buildBandoriCardSearchMetadata(characters, skills),
-  }), [canonicalCardMetadata, cardMetadata, characters, skills]);
+    metadata: searchMetadata,
+  }), [canonicalCardMetadata, cardMetadata, searchMetadata]);
   const previousSearchContext = useRef(searchContext);
   const entryCacheRef = useRef(new Map<string, BandoriProfileCardEntry>());
   const cacheScopeKeyRef = useRef(cacheScopeKey);
-  const [state, setState] = useState<{ entries: BandoriProfileCardEntry[]; isReady: boolean }>({
-    entries: [],
+  const [state, setState] = useState({
+    cacheScopeKey,
+    entries: [] as BandoriProfileCardEntry[],
     isReady: isEnabled && profileCards.length === 0,
   });
 
@@ -189,13 +197,14 @@ export function useBandoriProfileCardEntries({
 
     if (!isEnabled) {
       setState((current) => ({
+        cacheScopeKey,
         entries: hasCacheScopeChanged ? [] : current.entries,
         isReady: false,
       }));
       return;
     }
     if (profileCards.length === 0) {
-      setState({ entries: [], isReady: true });
+      setState({ cacheScopeKey, entries: [], isReady: true });
       return;
     }
 
@@ -207,6 +216,7 @@ export function useBandoriProfileCardEntries({
     const nextEntryCache = new Map<string, BandoriProfileCardEntry>();
 
     setState((current) => ({
+      cacheScopeKey,
       entries: hasCacheScopeChanged ? [] : current.entries,
       isReady: false,
     }));
@@ -250,7 +260,7 @@ export function useBandoriProfileCardEntries({
         return;
       }
       entryCacheRef.current = nextEntryCache;
-      setState({ entries: nextEntries, isReady: true });
+      setState({ cacheScopeKey, entries: nextEntries, isReady: true });
     };
 
     timer = window.setTimeout(buildChunk, 0);
@@ -273,5 +283,7 @@ export function useBandoriProfileCardEntries({
     unknownSkillLabel,
   ]);
 
-  return { ...state, searchContext };
+  return state.cacheScopeKey === cacheScopeKey
+    ? { entries: state.entries, isReady: state.isReady, searchContext }
+    : { entries: [], isReady: false, searchContext };
 }

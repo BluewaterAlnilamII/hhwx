@@ -2,10 +2,13 @@
 
 import { Activity, useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { SectionTab } from "@/components/SectionTabs";
 import { bindTabSwipe, getTabSlideTiming, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
 import type { EventTrackerView } from "./urlQuery";
 
 const views = ["tracker", "info"] as const;
+
+const indicatorTransform = (index: number) => `translateX(calc(${index} * (100% + var(--event-tab-gap))))`;
 
 export const getEventTabsCollapseProgress = (markerTop: number, headerBottom: number, normalHeight: number, compactHeight: number) =>
   Math.max(0, Math.min(1, (headerBottom - markerTop) / (normalHeight - compactHeight)));
@@ -111,7 +114,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
         panel.style.transform = `translateX(${(panelIndex - next) * 100}%)`;
       });
       const indicator = strip.querySelector<HTMLElement>(".event-view-indicator");
-      if (indicator) indicator.style.transform = `translateX(${next * 100}%)`;
+      if (indicator) indicator.style.transform = indicatorTransform(next);
     };
     const stop = () => { cancelAnimationFrame(frame); window.clearTimeout(timer); };
     const rememberPosition = () => {
@@ -184,9 +187,9 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
 
   return <div ref={section} className="event-view-section hhwx-panel border" data-planner-open={plannerOpen || undefined}>
     <span ref={sentinel} className="event-view-sentinel" aria-hidden />
-    <div ref={bar} role="tablist" aria-label={t("label")} className="event-view-tabs-bar">
-      <span className="event-view-indicator" style={{ transform: `translateX(${views.indexOf(value) * 100}%)` }} aria-hidden />
-      {views.map((view, index) => <button key={view} type="button" role="tab" id={`${id}-${view}`}
+    <div ref={bar} role="tablist" aria-label={t("label")} className="event-view-tabs-bar hhwx-tab-weights">
+      <span className="event-view-indicator" style={{ transform: indicatorTransform(views.indexOf(value)) }} aria-hidden />
+      {views.map((view, index) => <SectionTab key={view} label={t(view)} id={`${id}-${view}`}
         aria-selected={value === view} aria-controls={`${id}-${view}-panel`} tabIndex={value === view ? 0 : -1}
         onClick={event => selectView.current(view, event.detail === 0)}
         onKeyDown={event => {
@@ -196,7 +199,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
           event.preventDefault();
           selectView.current(views[next], true);
           bar.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus({ preventScroll: true });
-        }}>{t(view)}</button>)}
+        }} />)}
     </div>
     <div ref={viewport} className="event-view-viewport">
       {/* Keep chart layout/effects intact; the tracker pauses its data work separately. */}

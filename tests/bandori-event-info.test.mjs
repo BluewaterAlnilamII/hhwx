@@ -233,7 +233,8 @@ test("event server switcher uses the shared compact local Bestdori-style icons",
   const serverLabel = eventSwitcherSource.indexOf('{t("serverLabel")}');
   const eventLabel = eventSwitcherSource.indexOf('{t("eventLabel")}');
   assert.ok(serverLabel >= 0 && serverLabel < eventLabel);
-  assert.ok(eventLabel < eventSwitcherSource.indexOf("<h1"));
+  assert.match(eventSwitcherSource, /headingAs: Title = "h1"/u);
+  assert.ok(eventLabel < eventSwitcherSource.indexOf("<Title"));
 });
 
 test("event title stays on one line with bounded adaptive sizing", () => {
@@ -278,14 +279,34 @@ test("event overview integrates bonuses into a responsive two-column layout", ()
   assert.match(eventInfoPanelSource, /<BandoriEventBonusPanel[\s\S]*variant="embedded"/u);
   assert.match(eventBonusPanelSource, /variant === "card" \? \([\s\S]*labelsT\("eventBonus"\)/u);
   assert.match(eventBonusPanelSource, /variant === "card" \? \([\s\S]*labelsT\("type"\)/u);
-  assert.match(eventBonusPanelSource, /border-b border-\[var\(--theme-color-border-subtle\)\] py-3 last:border-b-0[\s\S]*sm:grid-cols-\[9rem_minmax\(0,1fr\)\] sm:gap-5/u);
-  assert.match(eventBonusPanelSource, /grid-cols-\[7rem_minmax\(0,1fr\)\] items-center gap-3/u);
-  assert.match(eventBonusPanelSource, /variant === "embedded" && "justify-end"/u);
-  assert.match(eventBonusPanelSource, /const LabelElement = variant === "embedded" \? "dt" : "div"/u);
-  assert.match(eventBonusPanelSource, /const ValueElement = variant === "embedded" \? "dd" : "div"/u);
-  assert.match(eventBonusPanelSource, /const RowsContainer = variant === "embedded" \? "dl" : "div"/u);
-  for (const label of ["加成属性", "加成角色", "加成参数", "加成卡牌"]) {
-    assert.match(eventBonusPanelSource, new RegExp(`variant === "embedded" \\? "${label}"`, "u"));
+  assert.match(eventBonusPanelSource, /<BandoriDetailRow label=\{label\} mobileLayout=\{mobileLayout\} divided=\{variant === "embedded"\}/u);
+  assert.match(eventBonusPanelSource, /<Heading as="h2" visualRole="subsection">\{labelsT\("eventBonus"\)\}<\/Heading>/u);
+  assert.match(eventBonusPanelSource, /variant === "card" \? "text-left" : "justify-end"/u);
+  assert.match(detailLayoutSource, /divided && "border-b[^"]*py-3 last:border-b-0"/u);
+  for (const consumer of [eventInfoPanelSource, eventBonusPanelSource]) {
+    assert.match(consumer, /<EventTypeBadge>\{eventTypeLabel\}<\/EventTypeBadge>/u);
+  }
+  assert.match(eventBonusPanelSource, /<dl className=/u);
+  const info = JSON.parse(readFileSync(new URL("../messages/zh-CN/bandori.json", import.meta.url), "utf8")).events.info;
+  for (const [key, label] of Object.entries({ bonusAttribute: "加成属性", bonusCharacters: "加成角色", bonusParameters: "加成参数", bonusCards: "加成卡牌" })) {
+    assert.ok(eventBonusPanelSource.includes('overviewT("' + key + '")'));
+    assert.equal(info[key], label);
+  }
+});
+
+test("ranking charts, event bonus, event song groups and profile collections use the shared subsection heading", () => {
+  const headingUses = [
+    [eventTrackerPageSource, "chartTitle"],
+    [eventBonusPanelSource, 'labelsT("eventBonus")'],
+    [readFileSync(new URL("../src/app/[locale]/bandori/events/_info/EventSongs.tsx", import.meta.url), "utf8"), 't(`songGroups.${group.kind}`)'],
+    [readFileSync(new URL("../src/components/account/ProfileFavorites.tsx", import.meta.url), "utf8"), "collectionTitle(kind, items.length)"],
+  ];
+  for (const [component, title] of headingUses) {
+    const heading = [...component.matchAll(/<Heading\b([^>]*)>\s*\{([^\n]*?)\}\s*<\/Heading>/gu)]
+      .find(([, , content]) => content === title);
+    assert.ok(heading, title);
+    assert.match(heading[1], /visualRole="subsection"/u);
+    assert.doesNotMatch(heading[1], /\b(?:text-(?:xs|sm|base|lg|xl|\[)|font-|leading-|icon=)/u);
   }
 });
 
@@ -365,7 +386,7 @@ test("only source-sensitive activity information fields display fallback server 
     eventInfoPanelSource,
     /活动状态（|活动标题（|主题乐队（|活动横幅（|奖励卡牌（|加成角色（|加成卡牌（|歌曲标题（|乐队名（|封面（/u,
   );
-  assert.match(eventTrackerPageSource, /getBandoriRegionalDisplayOrder\(selectedServer\)[\s\S]*lookupBandoriEventBanner/u);
+  assert.match(eventSwitcherSource, /getBandoriRegionalDisplayOrder\(server\)[\s\S]*lookupBandoriEventBanner/u);
 });
 
 test("event songs omit the automatic publication-window matching description", () => {

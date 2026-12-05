@@ -69,8 +69,8 @@ function getBandoriCardTileClassName(
     : "";
 
   return cn(
-    "group relative overflow-visible rounded-[5px] outline-solid outline-1 outline-white/80 sm:h-[76px] sm:w-[76px]",
-    size === "compact" ? "h-[56px] w-[56px]" : "h-[74px] w-[74px]",
+    "group relative overflow-visible rounded-[5px] outline-solid outline-1 outline-white/80",
+    size === "compact" ? "size-(--bandori-compact-card-size)" : "size-[74px] sm:size-(--bandori-compact-card-size)",
     interactionClassName,
     activeClassName,
   );

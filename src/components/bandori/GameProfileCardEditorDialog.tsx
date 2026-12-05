@@ -5,6 +5,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Save, Trash2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type AppLocale } from "@/i18n/routing";
+import { DetailFieldLabel } from "@/components/DetailLayout";
+import { BandoriChoiceButton, BandoriChoiceGroup, BandoriParameterSelect } from "@/components/bandori/BandoriParameterControls";
 import SharedBandoriCardThumbnail from "@/components/bandori/BandoriCardThumbnail";
 import { isBandoriCardAttribute, type BandoriCardAttribute } from "@/lib/bandori/cards/filter";
 import { type BandoriServer } from "@/lib/bandori-server";
@@ -62,24 +64,25 @@ function SegmentedControl<T extends string | number | boolean>({
 }) {
   return (
     <div className="grid gap-1.5 sm:grid-cols-[128px_minmax(0,1fr)] sm:items-center sm:gap-2">
-      <div className="text-sm font-semibold text-[var(--theme-color-text-muted)] sm:text-right">{label}</div>
-      <div className="inline-flex w-fit overflow-hidden rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] shadow-xs" role="radiogroup" aria-label={label}>
+      <DetailFieldLabel as="div" className="sm:text-right">{label}</DetailFieldLabel>
+      <BandoriChoiceGroup role="radiogroup" aria-label={label}
+        onKeyDown={(event) => {
+          const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+          if (!direction) return;
+          event.preventDefault();
+          const index = options.findIndex(option => Object.is(option.value, value));
+          const next = (index + direction + options.length) % options.length;
+          onChange(options[next].value);
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+        }}>
         {options.map((option) => (
-          <button
-            key={String(option.value)}
-            type="button"
-            role="radio"
-            aria-checked={Object.is(option.value, value)}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "min-w-9 border-r border-[var(--theme-color-border-subtle)] px-3 py-1.5 text-sm font-semibold text-[var(--theme-color-text-muted)] transition last:border-r-0 hover:bg-[var(--theme-color-action-secondary-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] sm:min-w-10 sm:px-4 sm:py-2",
-              Object.is(option.value, value) && "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45)] hover:bg-[var(--theme-color-selection-strong-background)] hover:text-[var(--theme-color-selection-strong-foreground)]",
-            )}
-          >
+          <BandoriChoiceButton key={String(option.value)} role="radio"
+            aria-checked={Object.is(option.value, value)} tabIndex={Object.is(option.value, value) ? 0 : -1}
+            onClick={() => onChange(option.value)}>
             {option.label}
-          </button>
+          </BandoriChoiceButton>
         ))}
-      </div>
+      </BandoriChoiceGroup>
     </div>
   );
 }
@@ -254,18 +257,18 @@ export default function GameProfileCardEditorDialog({
               </div>
 
               <div className="mt-3 grid gap-3 sm:mt-5 sm:gap-4">
-                <label className="grid gap-2 sm:grid-cols-[128px_minmax(0,1fr)] sm:items-center">
-                  <span className="text-sm font-semibold text-[var(--theme-color-text-muted)] sm:text-right">{t("fields.level")}</span>
-                  <select
+                <div className="grid gap-2 sm:grid-cols-[128px_minmax(0,1fr)] sm:items-center">
+                  <DetailFieldLabel as="span" className="sm:text-right">{t("fields.level")}</DetailFieldLabel>
+                  <BandoriParameterSelect aria-label={t("fields.level")}
                     value={draft.level}
                     onChange={(event) => updateDraft("level", Number(event.target.value))}
-                    className="hhwx-control h-10 w-full rounded-2xl border px-4 text-sm font-semibold transition sm:h-11"
+                    className="w-full"
                   >
                     {Array.from({ length: levelLimit }, (_, index) => index + 1).map((level) => (
                       <option key={level} value={level}>{level}</option>
                     ))}
-                  </select>
-                </label>
+                  </BandoriParameterSelect>
+                </div>
 
                 <SegmentedControl label={t("fields.masterRank")} value={draft.masterRank} options={[0, 1, 2, 3, 4].map((value) => ({ value, label: String(value) }))} onChange={(value) => updateDraft("masterRank", value)} />
                 <SegmentedControl label={t("fields.skillLevel")} value={draft.skillLevel} options={[1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }))} onChange={(value) => updateDraft("skillLevel", value)} />

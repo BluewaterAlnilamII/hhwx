@@ -61,7 +61,7 @@ export default function BandoriSongMeta() {
   }
   function numberInput(key: "perfect" | "downtime", value: number, max: number) {
     return <input key={value} type="number" inputMode="decimal" min={0} max={max} step="any" defaultValue={value} aria-label={t(key)}
-      className="hhwx-control h-9 w-20 rounded-xl border px-3 text-sm sm:h-10 sm:w-24" onBlur={(event) => {
+      className="hhwx-field hhwx-control w-20 rounded-xl border px-3 text-sm sm:w-24" onBlur={(event) => {
         const next = event.currentTarget.valueAsNumber;
         if (Number.isFinite(next) && next >= 0 && next <= max) { if (next !== value) update({ [key]: next }); }
         else event.currentTarget.value = String(value);
@@ -88,7 +88,7 @@ export default function BandoriSongMeta() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-2">
               <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:pt-2 sm:text-sm">{t("liveSkill")}</div>
               <select aria-label={t("liveSkill")} value={selected?.id ?? ""} onChange={(event) => update({ liveSkill: event.target.value })}
-                className="hhwx-control col-span-2 row-start-2 h-9 w-full min-w-0 rounded-xl border px-3 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:h-10">
+                className="hhwx-field hhwx-control col-span-2 row-start-2 w-full min-w-0 rounded-xl border px-3 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1">
                 {options.map((option) => <option key={option.id} value={option.id}>{bandoriMetaSkillDescription(option, liveLevel, server)}</option>)}
               </select>
               <div role="group" aria-label={t("skillLevel", { skill: t("liveSkill") })} className="col-start-2 row-start-1 flex gap-1 sm:col-start-3">

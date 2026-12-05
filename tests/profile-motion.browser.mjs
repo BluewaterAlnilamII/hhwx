@@ -61,6 +61,25 @@ try {
       ...el.getAnimations(), ...(el.closest("[data-song-sheet]")?.getAnimations() ?? []),
     ].map(a => a.finished)));
     const selected = name => page.locator(tab(name) + '[aria-selected="true"]').waitFor();
+    const home = page.locator(tab("home"));
+    const details = page.locator(tab("details"));
+    const button = await home.boundingBox();
+    const line = await home.locator("[data-tab-indicator]").boundingBox();
+    const label = await home.locator("[data-label]").boundingBox();
+    assert.equal(line.x, button.x);
+    assert.equal(line.width, button.width);
+    assert.equal(label.x - line.x, 12);
+    assert.equal(line.x + line.width - label.x - label.width, 12);
+    assert.equal((await details.boundingBox()).x - button.x - button.width, 4);
+    if (!phone) {
+      await details.hover();
+      await page.waitForFunction(el => getComputedStyle(el, "::after").opacity === "1",
+        await details.locator(".hhwx-section-tab-label").elementHandle());
+      const previewWidth = await details.locator(".hhwx-section-tab-label")
+        .evaluate(el => parseFloat(getComputedStyle(el, "::after").width));
+      assert.equal(previewWidth, (await details.boundingBox()).width);
+      await page.mouse.move(0, 0);
+    }
     if (owner) {
       const coverMenu = page.locator("header details:has(summary)");
       await coverMenu.waitFor();

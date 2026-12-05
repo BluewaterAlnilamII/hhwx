@@ -328,6 +328,12 @@ try {
       const rows = page.locator("[data-reading-row]");
       await rows.nth(39).waitFor();
       assert.equal(await rows.count(), 40);
+      const searchForm = page.getByRole("search");
+      const field = searchForm.getByRole("searchbox");
+      assert.equal((await field.boundingBox()).height, 32);
+      assert.equal((await searchForm.locator('button[type="submit"]').boundingBox()).height, 32);
+      await field.focus();
+      assert.equal(await field.evaluate(input => getComputedStyle(input).outlineOffset), "-2px");
       await page.locator("button.hhwx-catalog-action").click();
       if (path === "/bandori/songs") {
         await rows.nth(79).waitFor();

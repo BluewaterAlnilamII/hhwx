@@ -1,18 +1,20 @@
 "use client";
-import RetryButton from "@/components/RetryButton";
+import Heading from "@/components/Heading";
+import { DetailFieldLabel, DetailRow } from "@/components/DetailLayout";
+import { SelectionButton } from "@/components/FilterControls";
 import NoticeDialog from "@/components/NoticeDialog";
-import Switch from "@/components/Switch";
-import { getSongDifficultyClassName } from "@/components/SongDifficultyStrip";
+import { SwitchSetting } from "@/components/Switch";
+import { CompactSongDifficultyBadge, CompactSongDifficultySlots } from "@/components/SongDifficultyStrip";
 
 import { Link } from "@/i18n/navigation";
 import dynamic from "next/dynamic";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { BandoriChoiceButton, BandoriChoiceGroup, BandoriParameterInput as TextInput, BandoriParameterSelect as SelectInput } from "@/components/bandori/BandoriParameterControls";
 import { useLocale, useMessages, useTranslations } from "next-intl";
 import {
   CircleAlert,
   Calculator,
   CheckCircle2,
-  ChevronDown,
   Clock3,
   FileJson,
   ListFilter,
@@ -20,30 +22,26 @@ import {
   Users,
 } from "lucide-react";
 import LoadingIndicator, { LoadingSpinner } from "@/components/LoadingIndicator";
-import BandoriAccountShell from "@/app/[locale]/bandori/BandoriAccountShell";
+import * as Tabs from "@radix-ui/react-tabs";
+import LoadingError from "@/components/LoadingError";
+import BandoriPageShell from "../BandoriPageShell";
+import { useEventKeyboardViewport } from "../events/useEventKeyboardViewport";
+import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
+import "./team-builder.css";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import BandoriEventBonusPanel from "@/components/bandori/BandoriEventBonusPanel";
 import BandoriHelpPopover from "@/components/bandori/BandoriHelpPopover";
 import BandoriServerIcon from "@/components/bandori/BandoriServerIcon";
-import BandoriEventSwitcher, { type BandoriEventSwitcherEvent } from "@/app/[locale]/bandori/BandoriEventSwitcher";
-import { AccountErrorState, AccountLoadingState, AccountSignInState } from "@/app/[locale]/account/AccountShell";
+import BandoriEventSwitcher from "@/app/[locale]/bandori/BandoriEventSwitcher";
+import { AccountLoadingState, AccountSignInState } from "@/app/[locale]/account/AccountShell";
 import { getAccessToken, useLocalizedAccountProfile } from "@/app/[locale]/account/useAccountProfile";
-import { useBandoriEventsAssetIndex } from "@/hooks/useBandoriPublicAssetIndex";
+import { useBandoriEventChoices } from "../useBandoriEventChoices";
 import { useBandoriCardsMaster } from "@/hooks/useBandoriCardsMaster";
+import { useBandoriProfileCardEntries } from "@/hooks/useBandoriProfileCardEntries";
 import { useBandoriEventsMaster } from "@/hooks/useBandoriEventsMaster";
 import { useBandoriMusicMaster } from "@/hooks/useBandoriMusicMaster";
 import { getApiErrorMessage, parseApiSuccessData } from "@/lib/api-contracts";
 import { groupedIntegerInputProps, parseIntegerMinimum, parseNonNegativeInteger } from "@/lib/grouped-integer-input";
-import type { BandoriAssetRegion } from "@/lib/bandori-asset-proxy";
-import {
-  buildBandoriPublicAssetUrl,
-  lookupBandoriEventBanner,
-} from "@/lib/bandori-public-asset-index";
-import {
-  hasBandoriOfficialCnEventContent,
-  resolveBandoriCnScheduleWindow,
-  resolveBandoriEventAssetRegion,
-} from "@/lib/bandori/events/region";
 import type { BandoriEventSummary } from "@/lib/bandori/events/summary";
 import type { BandoriMusicMasterRecord } from "@/lib/bandori-music-api-client";
 import { isBandoriCardAttribute, type BandoriCardAttribute } from "@/lib/bandori/cards/filter";
@@ -97,16 +95,17 @@ import {
   normalizeBandoriServer,
   type BandoriServer,
 } from "@/lib/bandori-server";
-import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedInteger } from "@/lib/localized-format";
+import { formatLocalizedDate, formatLocalizedInteger } from "@/lib/localized-format";
 import { getEventPointFormula } from "@/lib/bandori/team-builder/core/events";
 import { MAX_AUTO_LIVES, scoreControlLiveType, supportsScoreControl, type ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
 import { useAutoAllowance } from "./useAutoAllowance";
 import type { SkillChordWarning } from "@/lib/bandori/medley-foundation/chart";
+import { hasExternalSkillScoreCondition } from "@/lib/bandori/medley-foundation/skills";
 import { getBandoriPowerDisplayValue, getBandoriTotalPowerDisplayValue } from "@/lib/bandori/power-display";
 import { materializeBandoriCardsMasterForServerWithJpFallback } from "@/lib/bandori/cards/api-client";
 import { useBandoriPreferredServer } from "@/store/useBandoriPreferencesStore";
 import TeamBuilderCardPreferencesPanel from "./CardPreferencesPanel";
-import { TeamResultCard, ResultFact, SupportBandDetails, formatPointBonus } from "./TeamResultCard";
+import { TeamResultCard, ResultAreaItems, ResultFact, ResultFormation, ResultHeading, ResultMetrics, SupportBandDetails, formatPointBonus } from "./TeamResultCard";
 import ScoreControlRoute from "./ScoreControlRoute";
 import { type TemporaryCardEditorDialogProps } from "./TemporaryCardEditorDialog";
 import {
@@ -147,7 +146,6 @@ type PreloadState = {
   chart: PreloadStatus;
   eventBonus: PreloadStatus;
   profile: PreloadStatus;
-  message: string;
 };
 type MedleySongSource = "custom" | "event-cn" | "event-jp";
 type MedleyCalculationMode = "maximize";
@@ -273,13 +271,8 @@ type LivePreferenceState = {
   otherPlayers?: OtherPlayerDraft[];
 };
 
-const STEPS: Array<{ id: StepId; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: "event", icon: Clock3 },
-  { id: "live", icon: Users },
-  { id: "song", icon: Music2 },
-  { id: "profile", icon: FileJson },
-  { id: "calculate", icon: Calculator },
-];
+const STEPS: StepId[] = ["event", "live", "song", "profile", "calculate"];
+const STEP_ICONS = { event: Clock3, live: Users, song: Music2, profile: FileJson, calculate: Calculator };
 
 const SUPPORTED_EVENT_TYPES = new Set(["story", "challenge", "versus", "live_try", "mission_live", "festival", "medley"]);
 const DEFAULT_SONG_ID = "306";
@@ -296,7 +289,6 @@ const DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS = "300";
 const MIN_SEARCH_DURATION_SECONDS = 1;
 const MAX_SEARCH_DURATION_SECONDS = 3_600;
 const DEFAULT_PERFECT_RATE = "100";
-const NO_EVENT_BANNER_URL = "/res/530.png";
 const TEAMBUILDER_LIVE_PREFERENCES_STORAGE_KEY = "hhwx-bandori-teambuilder-live-preferences:v1";
 const TEAMBUILDER_PROFILE_PREFERENCE_STORAGE_KEY = "hhwx-bandori-teambuilder-selected-profile:v1";
 const DIFFICULTIES: BandoriTeamSearchDifficulty[] = ["easy", "normal", "hard", "expert", "special"];
@@ -474,81 +466,11 @@ function pickLocalizedName(
   return pickBestdoriLocalizedName(value, preferredServer, contextServer) ?? fallback;
 }
 
-function formatDate(value: number | null, locale: AppLocale, fallback: string): string {
-  if (!value) {
-    return fallback;
-  }
-  return formatLocalizedDateTime(value, locale, fallback);
-}
-
 function formatProfileSyncDate(value: string | null | undefined, locale: AppLocale, fallback: string): string {
   if (!value) {
     return fallback;
   }
   return formatLocalizedDate(value, locale, fallback);
-}
-
-function getEventStartAt(event: BandoriEventSummary): number | null {
-  return resolveBandoriCnScheduleWindow(event).startAt;
-}
-
-function getEventEndAt(event: BandoriEventSummary): number | null {
-  return resolveBandoriCnScheduleWindow(event).endAt;
-}
-
-function pickEventDisplayName(event: BandoriEventSummary, locale: AppLocale): string {
-  return locale === "en"
-    ? event.name.jp || event.name.cn || `Event ${event.eventId}`
-    : event.name.cn ?? event.name.jp ?? `Event ${event.eventId}`;
-}
-
-function getEventStatus(event: BandoriEventSummary, now: number): "ongoing" | "upcoming" | "ended" | "unknown" {
-  const startAt = getEventStartAt(event);
-  const endAt = getEventEndAt(event);
-  if (!startAt || !endAt) {
-    return "unknown";
-  }
-  if (startAt <= now && now < endAt) {
-    return "ongoing";
-  }
-  if (startAt > now) {
-    return "upcoming";
-  }
-  return "ended";
-}
-
-function getEventStatusLabel(status: ReturnType<typeof getEventStatus>, labels: Record<ReturnType<typeof getEventStatus>, string>): string {
-  if (status === "ongoing") {
-    return labels.ongoing;
-  }
-  if (status === "upcoming") {
-    return labels.upcoming;
-  }
-  if (status === "ended") {
-    return labels.ended;
-  }
-  return labels.unknown;
-}
-
-function findRecommendedEvent(events: BandoriEventSummary[], now: number): BandoriEventSummary | null {
-  const withStart = events
-    .map((event) => ({ event, startAt: getEventStartAt(event), endAt: getEventEndAt(event) }))
-    .filter((item): item is { event: BandoriEventSummary; startAt: number; endAt: number | null } => item.startAt !== null);
-  const ongoing = withStart
-    .filter((item) => item.endAt !== null && item.startAt <= now && now < item.endAt)
-    .sort((left, right) => (left.endAt ?? 0) - (right.endAt ?? 0))[0]?.event;
-  if (ongoing) {
-    return ongoing;
-  }
-
-  const upcoming = withStart
-    .filter((item) => item.startAt > now)
-    .sort((left, right) => left.startAt - right.startAt)[0]?.event;
-  if (upcoming) {
-    return upcoming;
-  }
-
-  return withStart.sort((left, right) => right.startAt - left.startAt)[0]?.event ?? null;
 }
 
 function formatNumber(value: number | null | undefined, locale: AppLocale = "zh-CN"): string {
@@ -802,7 +724,7 @@ function canShowEventSongPicker(eventType: BandoriTeamSearchEventType, liveType:
   if (eventType === "challenge") {
     return liveType === "challenge";
   }
-  return eventType === "versus" || eventType === "medley";
+  return eventType === "versus";
 }
 
 function isScoreLinkedEventPointTarget(eventType: BandoriTeamSearchEventType, liveType: LiveType): boolean {
@@ -1048,7 +970,7 @@ function buildSearchProgressSummary(progress: BandoriMedleyFrontendProgressDto, 
 }
 
 function getSearchProofStatusLabel(result: TeamBuilderSearchResponse, proofT: TeamBuilderTranslator): string | null {
-  if (!isMedleySearchResponse(result) || result.status === "exact") {
+  if (result.status === "exact") {
     return null;
   }
   return proofT("notExact");
@@ -1080,33 +1002,6 @@ function buildSkillOrderDisplay(
   return skillOrderCardIds.map((cardId) => positionByCardId.get(cardId) ?? "?").join(separator);
 }
 
-function StepButton({
-  step,
-  active,
-  onClick,
-}: {
-  step: (typeof STEPS)[number];
-  active: boolean;
-  onClick: () => void;
-}) {
-  const t = useTranslations("bandori.teamBuilder.steps");
-  const Icon = step.icon;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-w-max items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${
-        active
-          ? "border-[var(--theme-color-selection-subtle-ring)] text-[var(--theme-color-selection-subtle-foreground)]"
-          : "border-transparent text-[var(--theme-color-text-muted)] hover:border-[var(--theme-color-border-subtle)] hover:text-[var(--theme-color-text-default)]"
-      }`}
-    >
-      <Icon className="h-4 w-4" />
-      {t(step.id)}
-    </button>
-  );
-}
-
 function Segment<T extends string>({
   value,
   options,
@@ -1121,39 +1016,22 @@ function Segment<T extends string>({
   notice?: { option: T; message: string };
 }) {
   return (
-    <div className="inline-flex max-w-full gap-1 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-1">
+    <BandoriChoiceGroup className="team-builder-options">
       {options.map((option) => {
         const opensNotice = notice?.option === option;
         const button = (
-          <button
-            type="button"
+          <BandoriChoiceButton
             key={option}
             aria-label={labels?.[option] ?? option}
             aria-pressed={value === option}
             onClick={opensNotice ? undefined : () => onChange(option)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              value === option ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] shadow-xs ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]" : "text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
-            }`}
           >
             {labels?.[option] ?? option}
-          </button>
+          </BandoriChoiceButton>
         );
         return opensNotice ? <NoticeDialog key={option} message={notice.message}>{button}</NoticeDialog> : button;
       })}
-    </div>
-  );
-}
-
-function BoostSwitch({ label, checked, disabled, onChange }: {
-  label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void;
-}) {
-  const t = useTranslations("bandori.songs.meta");
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-[var(--theme-color-text-muted)] has-disabled:cursor-not-allowed">
-      <span className="text-balance">{label}</span>
-      <Switch label={label} checked={checked} disabled={disabled} onCheckedChange={onChange}
-        showStateLabel={false} checkedLabel={t("enabled")} uncheckedLabel={t("disabled")} />
-    </label>
+    </BandoriChoiceGroup>
   );
 }
 
@@ -1165,8 +1043,8 @@ function ResultOptionControl({
   children: ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:flex-row sm:items-center">
-      <span className="whitespace-nowrap font-semibold text-[var(--theme-color-text-muted)]">{label}</span>
+    <div className="team-builder-result-option flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+      <DetailFieldLabel as="span" className="whitespace-nowrap">{label}</DetailFieldLabel>
       {children}
     </div>
   );
@@ -1175,26 +1053,14 @@ function ResultOptionControl({
 function SongDifficultyLevelBadge({
   difficulty,
   song,
-  selected = false,
-  className = "",
 }: {
   difficulty: BandoriTeamSearchDifficulty;
   song: SongMaster | null | undefined;
-  selected?: boolean;
-  className?: string;
 }) {
   const playLevel = getSongDifficulty(song, difficulty)?.playLevel ?? "-";
 
-  return (
-    <span
-      title={`${DIFFICULTY_LABELS[difficulty]} ${playLevel}`}
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold leading-none tabular-nums ${getSongDifficultyClassName("bandori", difficulty)} ${
-        selected ? "outline-2 outline-offset-2 outline-[var(--theme-color-selection-subtle-ring)]" : ""
-      } ${className}`}
-    >
-      <span>{playLevel}</span>
-    </span>
-  );
+  return <CompactSongDifficultyBadge game="bandori" difficulty={difficulty} level={playLevel}
+    label={`${DIFFICULTY_LABELS[difficulty]} ${playLevel}`} />;
 }
 
 function SongDifficultyPicker({
@@ -1211,39 +1077,37 @@ function SongDifficultyPicker({
   const t = useTranslations("bandori.teamBuilder.labels");
   const groupName = useId();
   return (
-    <div className="-mx-2 flex flex-wrap items-center gap-0.5" role="radiogroup" aria-label={t("songDifficulty")}>
-      {options.map((option) => {
+    <CompactSongDifficultySlots className="min-h-8 gap-1.5" role="radiogroup" aria-label={t("songDifficulty")}>
+      {option => {
+        if (!options.includes(option)) return null;
         const selected = option === value;
         const label = `${DIFFICULTY_LABELS[option]} ${getSongDifficulty(song, option)?.playLevel ?? "-"}`;
 
         return (
-          <label key={option} className="relative grid size-11 shrink-0 place-items-center rounded-full has-focus-visible:outline-2 has-focus-visible:outline-[var(--theme-color-focus-ring)]">
+          <label className="relative inline-grid shrink-0 cursor-pointer overflow-hidden rounded-lg"
+            onTouchEnd={event => {
+              // Touch targeting can dispatch to a nearby radio even when contact is in the gutter.
+              const touch = event.changedTouches[0];
+              if (touch && !event.currentTarget.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+                event.preventDefault();
+              }
+            }}>
             <input type="radio" name={groupName} value={option} checked={selected} onChange={() => onChange(option)}
-              title={label} aria-label={label} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-            <SongDifficultyLevelBadge difficulty={option} song={song} selected={selected} />
+              title={label} aria-label={label} className="absolute inset-0 z-10 m-0 size-full cursor-pointer rounded-[inherit] opacity-0" />
+            <SongDifficultyLevelBadge difficulty={option} song={song} />
           </label>
         );
-      })}
-    </div>
+      }}
+    </CompactSongDifficultySlots>
   );
 }
 
-function FieldRow({ label, children, group = false }: { label: string; children: React.ReactNode; group?: boolean }) {
-  const Row = group ? "div" : "label";
+function FieldRow({ label, children, group = false, className = "" }: { label: string; children: React.ReactNode; group?: boolean; className?: string }) {
   return (
-    <Row role={group ? "group" : undefined} aria-label={group ? label : undefined} className="grid gap-2 text-sm sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center">
-      <span className="font-semibold text-[var(--theme-color-text-muted)]">{label}</span>
+    <div role={group ? "group" : undefined} aria-label={group ? label : undefined} className={`team-builder-field items-center ${className}`}>
+      <DetailFieldLabel as="span">{label}</DetailFieldLabel>
       {children}
-    </Row>
-  );
-}
-
-function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...props}
-      className={`hhwx-control w-full rounded-xl border px-3 py-2 text-sm transition ${props.className ?? ""}`}
-    />
+    </div>
   );
 }
 
@@ -1264,18 +1128,6 @@ function IntegerInput({ value, onChange, invalid, errorId = INTEGER_ERROR_ID, ..
     className="aria-invalid:border-[var(--theme-color-semantic-danger-border)]" />;
 }
 
-function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <div className="relative">
-      <select
-        {...props}
-        className={`hhwx-control w-full appearance-none rounded-xl border px-3 py-2 pr-9 text-sm transition ${props.className ?? ""}`}
-      />
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--theme-color-text-muted)]" />
-    </div>
-  );
-}
-
 function SongOptionList({
   options,
   selectedSongId,
@@ -1287,11 +1139,10 @@ function SongOptionList({
 }) {
   const t = useTranslations("bandori.teamBuilder.labels");
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const selectedOptionRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
-    const selectedOption = selectedOptionRef.current;
+    const selectedOption = container?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     if (!container || !selectedOption) {
       return;
     }
@@ -1312,22 +1163,20 @@ function SongOptionList({
   }
 
   return (
-    <div ref={containerRef} className="max-h-72 overflow-y-auto rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-1 shadow-xs">
+    <div ref={containerRef} className="max-h-72 overflow-y-auto rounded-2xl border border-[var(--theme-color-border-subtle)] p-1">
       {options.map((option) => {
         const selected = option.id === selectedSongId;
         return (
-          <button
-            type="button"
+          <SelectionButton
             key={option.id}
-            ref={selected ? selectedOptionRef : null}
+            title={option.title === `#${option.id}` ? option.title : `${option.title} #${option.id}`}
+            isSelected={selected}
             onClick={() => onSelect(option.id)}
-            className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
-              selected ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]" : "text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
-            }`}
+            className="flex h-auto w-full justify-between gap-3 rounded-xl px-3 py-1.5 text-left aria-[pressed=false]:not-hover:border-transparent aria-[pressed=false]:not-hover:bg-transparent sm:h-auto sm:px-3"
           >
             <span className="min-w-0 truncate font-semibold">{option.title}</span>
-            <span className="shrink-0 text-xs font-semibold text-[var(--theme-color-text-muted)]">#{option.id}</span>
-          </button>
+            {option.title !== `#${option.id}` && <span className="shrink-0 text-xs font-semibold text-[var(--theme-color-text-muted)]">#{option.id}</span>}
+          </SelectionButton>
         );
       })}
     </div>
@@ -1348,26 +1197,21 @@ function QuickPickerPanel({
   }
 
   return (
-    <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] p-3">
+    <div className="min-w-0">
       <div className="flex flex-wrap gap-2">
         {options.map((option) => {
           const selected = option.id === selectedId;
           return (
-            <button
-              type="button"
+            <SelectionButton
               key={option.id}
+              title={[option.title, ...(option.badges ?? [])].join(" ")}
+              isSelected={selected}
               onClick={() => onSelect(option.id)}
-              className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
-                selected
-                  ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] shadow-xs"
-                  : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)] hover:border-[var(--theme-color-focus-ring)] hover:bg-[var(--theme-color-control-background-hover)]"
-              }`}
+              className="h-auto min-h-8 max-w-full items-baseline gap-2 px-3 py-1.5 text-start sm:h-auto sm:px-3"
             >
-              <span className="max-w-56 truncate">{option.title}</span>
-              {(option.badges ?? []).map((badge) => (
-                <span key={badge} className="shrink-0 rounded-full bg-[var(--theme-color-panel-background)] px-1.5 py-0.5 text-[10px] text-[var(--theme-color-text-muted)]">{badge}</span>
-              ))}
-            </button>
+              <span className="min-w-0 wrap-anywhere">{option.title}</span>
+              {!!option.badges?.length && <span className="shrink-0 text-xs font-normal text-[var(--theme-color-text-muted)]">{option.badges.join(" / ")}</span>}
+            </SelectionButton>
           );
         })}
       </div>
@@ -1398,13 +1242,13 @@ function MedleyEventSongQuickPicker({
   selectedSource,
   onSelect,
 }: {
-  options: Array<{ id: MedleySongSource; title: string; sourceLabel: "JP" | "CN" }>;
+  options: Array<{ id: MedleySongSource; title: string }>;
   selectedSource: MedleySongSource;
   onSelect: (source: MedleySongSource) => void;
 }) {
   return (
     <QuickPickerPanel
-      options={options.map((option) => ({ id: option.id, title: option.title, badges: [option.sourceLabel] }))}
+      options={options}
       selectedId={selectedSource === "custom" ? null : selectedSource}
       onSelect={(id) => onSelect(id as MedleySongSource)}
     />
@@ -1418,6 +1262,7 @@ function TeamBuilderCardTile({
   skills,
   skillEffectLevel,
   displayServer,
+  size,
   badge,
   leader,
   showPower = true,
@@ -1428,6 +1273,7 @@ function TeamBuilderCardTile({
   skills?: Record<string, SkillMaster | undefined>;
   skillEffectLevel?: unknown;
   displayServer?: BandoriServer;
+  size?: "compact" | "default";
   badge?: string;
   leader?: boolean;
   showPower?: boolean;
@@ -1460,6 +1306,7 @@ function TeamBuilderCardTile({
   return (
     <BandoriCardTile
       interaction={{ kind: "information" }}
+      size={size}
       card={card}
       metadata={{ ...metadata, rarity, attribute }}
       cardName={cardName}
@@ -1481,44 +1328,8 @@ function TeamBuilderCardTile({
   );
 }
 
-function EventBonusPanel({
-  eventType,
-  eventBonus,
-  eventBonusLoading,
-  eventBonusError,
-  characters,
-  skills,
-  cardMetadata,
-  formulaLabel,
-}: {
-  eventType: BandoriTeamSearchEventType;
-  eventBonus: BandoriEventBonus | null;
-  eventBonusLoading: boolean;
-  eventBonusError: string;
-  characters: Record<string, CharacterMaster | undefined>;
-  skills: Record<string, SkillMaster | undefined>;
-  cardMetadata: Record<string, CardMetadata | undefined>;
-  formulaLabel: string;
-}) {
-  const preferredServer = useBandoriPreferredServer();
-  const eventTypesT = useTranslations("bandori.teamBuilder.eventTypes");
-  return (
-    <BandoriEventBonusPanel
-      eventTypeLabel={eventTypesT(eventType)}
-      eventBonus={eventBonus}
-      loading={eventBonusLoading}
-      error={eventBonusError}
-      characters={characters}
-      skills={skills}
-      cardMetadata={cardMetadata}
-      preferredServer={preferredServer}
-      showParameter={shouldShowParameterBonus(eventType)}
-      scoreFormulaLabel={formulaLabel}
-    />
-  );
-}
-
 function MultiLiveSettingsPanel({
+  server,
   averagePower,
   onAveragePowerChange,
   encoreSkillSource,
@@ -1527,6 +1338,7 @@ function MultiLiveSettingsPanel({
   onOtherPlayersChange,
   skills,
 }: {
+  server: BandoriServer;
   averagePower: string;
   onAveragePowerChange: (value: string) => void;
   encoreSkillSource: EncoreSkillSource;
@@ -1546,9 +1358,10 @@ function MultiLiveSettingsPanel({
   };
 
   return (
-    <div className="space-y-4 rounded-3xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4 shadow-xs">
+    <div className="team-builder-live-settings team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
       <FieldRow label={labelsT("averagePower")}>
         <TextInput
+          aria-label={labelsT("averagePower")}
           value={averagePower}
           onChange={(event) => onAveragePowerChange(event.target.value)}
           inputMode="numeric"
@@ -1556,42 +1369,48 @@ function MultiLiveSettingsPanel({
       </FieldRow>
 
       <FieldRow label={labelsT("skill6")}>
-        <SelectInput value={encoreSkillSource} onChange={(event) => onEncoreSkillSourceChange(event.target.value as EncoreSkillSource)}>
+        <SelectInput className="w-full" aria-label={labelsT("skill6")} value={encoreSkillSource} onChange={(event) => onEncoreSkillSourceChange(event.target.value as EncoreSkillSource)}>
           {ENCORE_SKILL_SOURCE_OPTIONS.map((option) => (
             <option key={option} value={option}>{encoreT(option)}</option>
           ))}
         </SelectInput>
       </FieldRow>
 
-      <div className="space-y-3">
-        {otherPlayers.map((player, index) => (
-          <div key={index} className="grid gap-2 rounded-2xl bg-[var(--theme-color-panel-background)] p-3 lg:grid-cols-[5rem_1fr_auto] lg:items-center">
-            <div className="text-sm font-semibold text-[var(--theme-color-text-muted)]">{labelsT("leaderWithIndex", { index: index + 2 })}</div>
-            <SelectInput
-              value={player.skillId}
-              onChange={(event) => updatePlayer(index, { skillId: event.target.value })}
-            >
-              {buildSkillOptions(
-                skills,
-                player.skillLevel,
-                preferredServer,
-                termsT("unknownSkill"),
-              ).map((skill) => (
-                <option key={skill.value} value={skill.value}>{skill.label}</option>
-              ))}
-            </SelectInput>
+      {otherPlayers.map((player, index) => (
+        <div key={index} className="team-builder-player sm:px-3">
+          <DetailFieldLabel as="span">{labelsT("leaderWithIndex", { index: index + 2 })}</DetailFieldLabel>
+          <SelectInput className="w-full"
+            aria-label={labelsT("leaderWithIndex", { index: index + 2 })}
+            value={player.skillId}
+            onChange={(event) => updatePlayer(index, { skillId: event.target.value })}
+          >
+            {buildSkillOptions(
+              skills,
+              player.skillLevel,
+              preferredServer,
+              termsT("unknownSkill"),
+            ).map((skill) => (
+              <option key={skill.value} value={skill.value}>{skill.label}</option>
+            ))}
+          </SelectInput>
+          <div className="col-span-full max-sm:justify-self-end sm:col-span-1">
             <Segment
               value={player.skillLevel}
               options={OTHER_PLAYER_SKILL_LEVEL_OPTIONS}
               onChange={(value) => updatePlayer(index, { skillLevel: value })}
             />
-            <label className="flex items-center gap-2 text-xs lg:col-span-3">
-              <input type="checkbox" checked={player.conditionSatisfied === true} onChange={(event) => updatePlayer(index, { conditionSatisfied: event.target.checked })} />
-              {labelsT("externalSkillCondition")}
-            </label>
           </div>
-        ))}
-      </div>
+          {hasExternalSkillScoreCondition(Number(player.skillId), Number(player.skillLevel), skills[player.skillId], server) && (
+            <SwitchSetting
+              compact
+              className="col-span-full w-fit max-sm:justify-self-end sm:col-start-2"
+              label={labelsT("externalSkillCondition")}
+              checked={player.conditionSatisfied === true}
+              onCheckedChange={conditionSatisfied => updatePlayer(index, { conditionSatisfied })}
+            />
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -1651,7 +1470,7 @@ function ResultCard({
   const changedFormation = result.peakFormationCardInstanceKeys?.some((key, i) => key !== getDisplayCardKey(displayedCards[i]));
   const formatOrderProbability = (count: number) => <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
     {result.orderModel ? new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(count / result.maxScoreOrderTotal) : null}
-    <span className="text-xs">{labelsT("orderProbabilityFraction", { count, total: result.maxScoreOrderTotal })}</span>
+    <span className={result.orderModel ? "text-[13px] text-[var(--theme-color-text-muted)]" : undefined}>{labelsT("orderProbabilityFraction", { count, total: result.maxScoreOrderTotal })}</span>
   </span>;
   const peakExpectation = <span className="whitespace-nowrap text-xs">{labelsT("peakExpectation", { score: formatNumber(result.peakAverageScore ?? 0, locale) })}</span>;
   const skillOrderDisplay = buildSkillOrderDisplay(result.skillOrderCardIds, displayedCards, actorT, result.skillOrderActors, result.skillOrderCardInstanceKeys);
@@ -1660,7 +1479,7 @@ function ResultCard({
     : targetsT(result.target);
 
   return (
-    <TeamResultCard indexLabel={`#${result.rank}`} title={formatNumber(displayedTargetValue, locale)}
+    <TeamResultCard kind="score" indexLabel={`#${result.rank}`} title={formatNumber(displayedTargetValue, locale)}
       caption={{ mode: targetLabel, eventType: eventTypesT(result.eventType), liveType: getLiveLabel(result.liveType, result.eventType, liveLabels) }}
       metrics={[
         { label: labelsT(result.orderModel ? "expectedScore" : "averageScore"), value: formatNumber(result.averageScore, locale) },
@@ -1669,9 +1488,13 @@ function ResultCard({
         { label: labelsT("roomScore"), value: formatNumber(result.roomScore, locale) },
         { label: labelsT("bonus"), value: formatPointBonus(result.pointBonusRate) },
       ]}
-      lineup={<>
+      formation={<ResultFormation areaItems={<>
+        {result.areaItemConfiguration.bandKey ?? "-"} / {formatAreaItemAttribute(result.areaItemConfiguration.attribute)} /{" "}
+        {formatAreaItemParameter(result.areaItemConfiguration.parameter, areaItemParameterLabels)}
+      </>} cards={<>
         {displayedCards.map((card, index) => (
           <TeamBuilderCardTile
+            size="compact"
             key={getDisplayCardKey(card)}
             badge={result.orderModel ? String(index + 1) : undefined}
             card={card}
@@ -1686,68 +1509,63 @@ function ResultCard({
           {labelsT("formationHelp")}
         </BandoriHelpPopover> : null}
       </>}>
+        {result.supportBandPower !== null && result.supportCards.length > 0 && (
+          <SupportBandDetails power={result.supportBandPower}>
+            {result.supportCards.map(card => (
+              <TeamBuilderCardTile key={getDisplayCardKey(card)} card={card} metadata={cardMetadata[String(card.cardId)]}
+                characters={characters} skills={skills} displayServer={displayServer} showPower={false} />
+            ))}
+          </SupportBandDetails>
+        )}
+      </ResultFormation>}>
 
-      <div className="mt-4 grid gap-3 text-sm text-[var(--theme-color-text-muted)] lg:grid-cols-2">
-        {result.playerFormation ? <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-          <div className="flex items-center gap-1 font-semibold text-[var(--theme-color-text-default)]">
+      <dl className="team-builder-facts">
+        {result.playerFormation ? <ResultFact label={
+          <span className="inline-flex items-center gap-1">
             {labelsT("playerFormation")}
             <BandoriHelpPopover label={labelsT("formationHelpLabel")} preferredPlacement="above">
               {labelsT("formationHelp")}
             </BandoriHelpPopover>
-          </div>
-          <div className="mt-1">{result.playerFormation.map(player => player === 1 ? labelsT("selfPlayer") : labelsT("otherPlayer", { index: player })).join(" / ")}</div>
-        </div> : null}
-        <ResultFact label={labelsT("areaItemConfiguration")}>
-          {result.areaItemConfiguration.bandKey ?? "-"} / {formatAreaItemAttribute(result.areaItemConfiguration.attribute)} /{" "}
-          {formatAreaItemParameter(result.areaItemConfiguration.parameter, areaItemParameterLabels)}
-        </ResultFact>
-        <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-          <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT("scoreRange")}</div>
-          <div className="mt-1">
+          </span>
+        }>
+          {result.playerFormation.map(player => player === 1 ? labelsT("selfPlayer") : labelsT("otherPlayer", { index: player })).join(" / ")}
+        </ResultFact> : null}
+        <ResultFact label={labelsT("scoreRange")}>
+          <span>
             {labelsT.rich("scoreRangeValues", {
               minimum: formatNumber(result.minScore, locale),
               maximum: formatNumber(result.maxScore, locale),
               value: (chunks) => <span className="inline-block whitespace-nowrap">{chunks}</span>,
             })}
-          </div>
-        </div>
+          </span>
+        </ResultFact>
         {result.liveType !== "multi" ? <>
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-            <div className="flex items-center gap-1 font-semibold text-[var(--theme-color-text-default)]">
+          <ResultFact label={
+            <span className="inline-flex items-center gap-1">
               {labelsT(result.orderModel ? "maximumScorePlan" : "bestSkillOrder")}
               {result.orderModel === "weighted_self" && changedFormation ? <BandoriHelpPopover label={labelsT("peakFormationHelpLabel")} preferredPlacement="above">
                 {labelsT("peakFormationHelp")}
               </BandoriHelpPopover> : null}
-            </div>
-            {changedFormation ? <div className="mt-1 flex flex-wrap items-baseline gap-x-1">
+            </span>
+          }>
+            {changedFormation ? <div className="flex flex-wrap items-baseline gap-x-1">
               <span className="whitespace-nowrap">{labelsT("peakFormation")}</span>
               <span className="whitespace-nowrap">{peakFormation}</span>
               {peakExpectation}
             </div> : null}
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-1">
+            <div className="flex flex-wrap items-baseline gap-x-1">
               {result.orderModel ? <span className="whitespace-nowrap">{labelsT("activationOrder")}</span> : null}
               <span className="whitespace-nowrap">{skillOrderDisplay}</span>
             </div>
-          </div>
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-            <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT(result.orderModel ? "maximumScoreProbability" : "bestOrderProbability")}</div>
-            <div className="mt-1">
+          </ResultFact>
+          <ResultFact label={labelsT(result.orderModel ? "maximumScoreProbability" : "bestOrderProbability")}>
               {changedFormation && result.currentMaxScoreOrderCount !== undefined ? <>
                 <div><span className="whitespace-nowrap">{labelsT("currentFormation")}</span> {formatOrderProbability(result.currentMaxScoreOrderCount)}</div>
-                <div className="mt-1"><span className="whitespace-nowrap">{labelsT("peakFormation")}</span> {formatOrderProbability(result.maxScoreOrderCount)}</div>
+                <div><span className="whitespace-nowrap">{labelsT("peakFormation")}</span> {formatOrderProbability(result.maxScoreOrderCount)}</div>
               </> : formatOrderProbability(result.maxScoreOrderCount)}
-            </div>
-          </div>
+          </ResultFact>
         </> : null}
-      </div>
-      {result.supportBandPower !== null && result.supportCards.length > 0 && (
-        <SupportBandDetails power={result.supportBandPower}>
-          {result.supportCards.map(card => (
-            <TeamBuilderCardTile key={getDisplayCardKey(card)} card={card} metadata={cardMetadata[String(card.cardId)]}
-              characters={characters} skills={skills} displayServer={displayServer} showPower={false} />
-          ))}
-        </SupportBandDetails>
-      )}
+      </dl>
     </TeamResultCard>
   );
 }
@@ -1771,33 +1589,27 @@ function MedleyProgressCard({
   const preferredServer = useBandoriPreferredServer();
   const labelsT = useTranslations("bandori.teamBuilder.labels");
   return (
-    <article className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] p-4 shadow-xs">
-      <div className="text-xl font-bold text-[var(--theme-color-text-default)]">
+    <article className="@container team-builder-inset rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)]">
+      <Heading as="h3" visualRole="subsection">
         {formatNumber(progress.bestSoFar.totalAverageScore, locale)}
-      </div>
-      <div className="mt-4 space-y-4">
+      </Heading>
+      <div className={progress.kind === "medley" ? "team-builder-medley-songs" : "mt-3"}>
         {progress.bestSoFar.teams.map((team) => {
           const displayedCards = orderResultCardsWithLeaderCenter(
             team.cards,
             team.leaderCardId,
             team.leaderCardInstanceKey,
           );
-          const songTitle = pickLocalizedName(
-            songs[team.slot]?.musicTitle,
-            preferredServer,
-            labelsT("firstSong", { index: team.slot + 1 }),
-          );
+          const songTitle = pickLocalizedName(songs[team.slot]?.musicTitle, preferredServer);
           return (
-            <section key={team.slot} className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] p-3">
-              <div className="text-sm font-bold text-[var(--theme-color-text-default)]">
-                {progress.kind === "medley" ? <>{labelsT("firstSong", { index: team.slot + 1 })} / {songTitle}</> : labelsT("expectedScore")}
-              </div>
-              <div className="mt-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
-                {labelsT(progress.kind === "single" ? "expectedScore" : "averageScore")} {formatNumber(team.averageScore, locale)}
-              </div>
-              <div className="mt-3 flex flex-wrap items-start gap-2 overflow-visible">
+            <section key={team.slot} className={progress.kind === "medley" ? "team-builder-medley-song" : "grid gap-3"}>
+              {progress.kind === "medley" && <h4 className="text-sm font-semibold">
+                {labelsT("firstSong", { index: team.slot + 1 })}{songTitle && ` / ${songTitle}`}
+              </h4>}
+              <div className="team-builder-lineup">
                 {displayedCards.map((card) => (
                   <TeamBuilderCardTile
+                    size="compact"
                     key={getDisplayCardKey(card)}
                     card={card}
                     metadata={cardMetadata[String(card.cardId)]}
@@ -1808,6 +1620,10 @@ function MedleyProgressCard({
                   />
                 ))}
               </div>
+              <ResultMetrics metrics={[{
+                label: labelsT(progress.kind === "single" ? "expectedScore" : "averageScore"),
+                value: formatNumber(team.averageScore, locale),
+              }]} />
             </section>
           );
         })}
@@ -1852,11 +1668,6 @@ function MedleyResultCard({
     technique: labelsT("technique"),
     visual: labelsT("visual"),
   }), [labelsT]);
-  const articleClassName = variant === "max-score-candidate"
-    ? "rounded-2xl border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-semantic-success-background)] p-4 shadow-xs"
-    : variant === "candidate"
-    ? "rounded-2xl border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-4 shadow-xs"
-    : "rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4 shadow-xs";
   const badgeClassName = variant === "max-score-candidate"
     ? "rounded-full border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-panel-background)] px-2 py-0.5 font-bold text-[var(--theme-color-semantic-success-foreground)]"
     : "rounded-full border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-panel-background)] px-2 py-0.5 font-bold text-[var(--theme-color-semantic-warning-foreground)]";
@@ -1864,96 +1675,39 @@ function MedleyResultCard({
   const totalPower = getBandoriTotalPowerDisplayValue(result.songResults.map((songResult) => songResult.totalPower));
   const eventPoint = calculateMedleyEventPoint(result.averageScore, liveBoostCount);
   return (
-    <article className={articleClassName}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="min-w-12 shrink-0 text-right text-lg font-bold text-[var(--theme-color-text-default)]">{rankLabel ?? `#${result.rank}`}</div>
-          <div>
-            <div className="text-xl font-bold text-[var(--theme-color-text-default)]">{formatNumber(result.score, locale)}</div>
-            {badgeLabel || description ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                {badgeLabel ? (
-                  <span className={badgeClassName}>
-                    {badgeLabel}
-                  </span>
-                ) : null}
-                {description ? (
-                  <span className="font-semibold text-[var(--theme-color-text-muted)]">{description}</span>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="mt-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
-              {labelsT("scoreAndEventPoint")} / {eventTypesT("medley")} / {liveLabelsT("medley")}
-            </div>
-          </div>
+    <article className="@container team-builder-result team-builder-inset">
+      <ResultHeading kind="score" indexLabel={rankLabel ?? `#${result.rank}`} title={formatNumber(result.score, locale)}
+        caption={{ mode: labelsT("scoreAndEventPoint"), eventType: eventTypesT("medley"), liveType: liveLabelsT("medley") }} />
+      {(badgeLabel || description) && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+          {badgeLabel && <span className={badgeClassName}>{badgeLabel}</span>}
+          {description && <span className="font-semibold text-[var(--theme-color-text-muted)]">{description}</span>}
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center text-xs">
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] px-3 py-2">
-            <div className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("averageScore")}</div>
-            <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{formatNumber(result.averageScore, locale)}</div>
-          </div>
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] px-3 py-2">
-            <div className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("eventPoint")}</div>
-            <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{formatNumber(eventPoint, locale)}</div>
-          </div>
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] px-3 py-2">
-            <div className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("totalPower")}</div>
-            <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{formatNumber(totalPower, locale)}</div>
-          </div>
+      )}
+      {sharedAreaItemConfiguration && (
+        <div className="mt-2">
+          <ResultAreaItems>
+            {sharedAreaItemConfiguration.bandKey ?? "-"} / {formatAreaItemAttribute(sharedAreaItemConfiguration.attribute)} /{" "}
+            {formatAreaItemParameter(sharedAreaItemConfiguration.parameter, areaItemParameterLabels)}
+          </ResultAreaItems>
         </div>
-      </div>
+      )}
 
-      <div className="mt-4 grid gap-3 text-sm text-[var(--theme-color-text-muted)] lg:grid-cols-2">
-        <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-          <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT("scoreRange")}</div>
-          <div className="mt-1">
-            {formatNumber(result.minScore, locale)} / {formatNumber(result.averageScore, locale)} / {formatNumber(result.maxScore, locale)}
-          </div>
-        </div>
-        {sharedAreaItemConfiguration ? (
-          <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-            <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT("areaItemConfiguration")}</div>
-            <div className="mt-1">
-              {sharedAreaItemConfiguration.bandKey ?? "-"} / {formatAreaItemAttribute(sharedAreaItemConfiguration.attribute)} /{" "}
-              {formatAreaItemParameter(sharedAreaItemConfiguration.parameter, areaItemParameterLabels)}
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-4 space-y-4">
+      <div className="team-builder-medley-songs">
         {result.songResults.map((songResult) => {
           const displayedCards = orderResultCardsWithLeaderCenter(songResult.cards, songResult.leaderCardId, songResult.leaderCardInstanceKey);
-          const songTitle = pickLocalizedName(
-            songs[songResult.songIndex]?.musicTitle,
-            preferredServer,
-            labelsT("firstSong", { index: songResult.songIndex + 1 }),
-          );
+          const songNumber = labelsT("firstSong", { index: songResult.songIndex + 1 });
+          const songTitle = pickLocalizedName(songs[songResult.songIndex]?.musicTitle, preferredServer);
           const skillOrderDisplay = buildSkillOrderDisplay(songResult.skillOrderCardIds, displayedCards, actorT, songResult.skillOrderActors, songResult.skillOrderCardInstanceKeys);
           return (
-            <section key={songResult.songIndex} className="rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="text-sm font-bold text-[var(--theme-color-text-default)]">{labelsT("firstSong", { index: songResult.songIndex + 1 })} / {songTitle}</div>
-                  <div className="mt-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
-                    {labelsT("startCombo", { combo: songResult.startCombo })} / {labelsT("scoreRange")}{" "}
-                    {formatNumber(songResult.minScore, locale)} / {formatNumber(songResult.averageScore, locale)} / {formatNumber(songResult.maxScore, locale)}
-                  </div>
-                </div>
-                <div className="grid w-full grid-cols-2 gap-2 text-center text-xs sm:w-auto sm:min-w-56">
-                  <div className="rounded-xl bg-[var(--theme-color-panel-background)] px-3 py-2">
-                    <div className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("averageScore")}</div>
-                    <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{formatNumber(songResult.averageScore, locale)}</div>
-                  </div>
-                  <div className="rounded-xl bg-[var(--theme-color-panel-background)] px-3 py-2">
-                    <div className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("totalPower")}</div>
-                    <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{formatNumber(getBandoriPowerDisplayValue(songResult.totalPower), locale)}</div>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap items-start gap-2 overflow-visible">
+            <section key={songResult.songIndex} className="team-builder-medley-song">
+              <h4 className="text-sm font-semibold">
+                {songNumber}{songTitle && ` / ${songTitle}`}
+              </h4>
+              <div className="team-builder-lineup">
                 {displayedCards.map((card) => (
                   <TeamBuilderCardTile
+                    size="compact"
                     key={getDisplayCardKey(card)}
                     card={card}
                     metadata={cardMetadata[String(card.cardId)]}
@@ -1964,21 +1718,31 @@ function MedleyResultCard({
                   />
                 ))}
               </div>
-              <div className="mt-3 grid gap-3 text-sm text-[var(--theme-color-text-muted)] lg:grid-cols-2">
-                <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-                  <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT("bestSkillOrder")}</div>
-                  <div className="mt-1 break-all">{skillOrderDisplay}</div>
-                </div>
-                <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3">
-                  <div className="font-semibold text-[var(--theme-color-text-default)]">{labelsT("bestOrderProbability")}</div>
-                  <div className="mt-1">
-                    {songResult.maxScoreOrderCount}/{songResult.maxScoreOrderTotal}
-                  </div>
-                </div>
+              <div className="min-w-0">
+                <ResultMetrics metrics={[
+                  { label: labelsT("averageScore"), value: formatNumber(songResult.averageScore, locale) },
+                  { label: labelsT("totalPower"), value: formatNumber(getBandoriPowerDisplayValue(songResult.totalPower), locale) },
+                ]} />
+                <dl className="team-builder-facts">
+                  <ResultFact label={labelsT("scoreRange")}>
+                    {formatNumber(songResult.minScore, locale)} / {formatNumber(songResult.averageScore, locale)} / {formatNumber(songResult.maxScore, locale)}
+                  </ResultFact>
+                  <ResultFact label={labelsT("bestSkillOrder")}>{skillOrderDisplay}</ResultFact>
+                  <ResultFact label={labelsT("bestOrderProbability")}>{songResult.maxScoreOrderCount}/{songResult.maxScoreOrderTotal}</ResultFact>
+                </dl>
+                <p className="mt-2 text-sm leading-6 text-[var(--theme-color-text-muted)]">{labelsT("startCombo", { combo: songResult.startCombo })}</p>
               </div>
             </section>
           );
         })}
+      </div>
+      <div className="team-builder-medley-total">
+        <ResultMetrics metrics={[
+          { label: labelsT("averageScore"), value: formatNumber(result.averageScore, locale) },
+          { label: labelsT("eventPoint"), value: formatNumber(eventPoint, locale) },
+          { label: labelsT("totalPower"), value: formatNumber(totalPower, locale) },
+          { label: labelsT("scoreRange"), value: `${formatNumber(result.minScore, locale)} / ${formatNumber(result.averageScore, locale)} / ${formatNumber(result.maxScore, locale)}` },
+        ]} />
       </div>
     </article>
   );
@@ -1998,7 +1762,15 @@ function getCardCharacterLabel(
   return pickBandoriCharacterDisplayName(character, preferredServer, contextServer);
 }
 
-function TeamBuilderPanel({ userId }: { userId: string }) {
+type TeamBuilderPanelProps = {
+  userId: string;
+  activeStep: StepId;
+  setActiveStep: (step: StepId) => void;
+  selectStep: (step: StepId) => void;
+};
+
+function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
+  useEventKeyboardViewport();
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
   const messages = useMessages();
@@ -2014,9 +1786,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     error: masterMusicError,
     refresh: refreshMasterMusic,
   } = useBandoriMusicMaster();
-  const { value: eventAssetIndex, loading: eventAssetIndexLoading, error: eventAssetIndexError } = useBandoriEventsAssetIndex();
   const teamT = useTranslations("bandori.teamBuilder");
   const stepsT = useTranslations("bandori.teamBuilder.steps");
+  const gameProfilesT = useTranslations("bandori.gameProfiles.panel");
   const labelsT = useTranslations("bandori.teamBuilder.labels");
   const statesT = useTranslations("bandori.teamBuilder.states");
   const actionsT = useTranslations("bandori.teamBuilder.actions");
@@ -2024,7 +1796,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const messagesT = useTranslations("bandori.teamBuilder.messages");
   const temporaryCardsT = useTranslations("bandori.teamBuilder.temporaryCards");
   const eventTypesT = useTranslations("bandori.teamBuilder.eventTypes");
-  const eventStatusT = useTranslations("bandori.teamBuilder.eventStatus");
   const targetLabelsT = useTranslations("bandori.teamBuilder.targetLabels");
   const calculationModesT = useTranslations("bandori.teamBuilder.calculationModes");
   const controlT = useTranslations("bandori.teamBuilder.scoreControl");
@@ -2038,12 +1809,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     invalidResponse: errorsT("invalidResponse"),
   }), [errorsT]);
   const workerMessages = useMemo<TeamSearchWorkerMessages>(() => getTeamSearchWorkerMessages(messages), [messages]);
-  const eventStatusLabels = useMemo<Record<ReturnType<typeof getEventStatus>, string>>(() => ({
-    ongoing: eventStatusT("ongoing"),
-    upcoming: eventStatusT("upcoming"),
-    ended: eventStatusT("ended"),
-    unknown: eventStatusT("unknown"),
-  }), [eventStatusT]);
   const liveLabelMap = useMemo<Record<LiveDisplayKind, string>>(() => ({
     free: liveLabelsT("free"),
     multi: liveLabelsT("multi"),
@@ -2070,7 +1835,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const initialLivePreferences = useMemo(() => readLivePreferences(), []);
-  const [activeStep, setActiveStep] = useState<StepId>("event");
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [songSearch, setSongSearch] = useState("");
   const [songId, setSongId] = useState(() => initialLivePreferences.songId ?? DEFAULT_SONG_ID);
@@ -2103,7 +1867,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const [controlPlacement, setControlPlacement] = useState(() => initialLivePreferences.controlPlacement ?? "4");
   const [allowApproachBoost, setAllowApproachBoost] = useState(() => initialLivePreferences.allowApproachBoost ?? true);
   const [allowAutoFinishBoost, setAllowAutoFinishBoost] = useState(() => initialLivePreferences.allowAutoFinishBoost ?? false);
-  const [controlRun, setControlRun] = useState<{
+  const [lastControlRun, setControlRun] = useState<{
     result: ScoreControlResult;
     eventType: BandoriTeamSearchEventType;
     liveType: LiveType;
@@ -2126,8 +1890,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const submitting = pendingCalculation !== null;
   const [calculationStartedAt, setCalculationStartedAt] = useState<number | null>(null);
   const [calculationNow, setCalculationNow] = useState<number | null>(null);
-  const [result, setResult] = useState<TeamBuilderSearchResponse | null>(null);
-  const [medleyProgress, setMedleyProgress] = useState<BandoriMedleyFrontendProgressDto | null>(null);
+  const [lastChartKey, setLastChartKey] = useState<string | null>(null);
+  const [lastResult, setResult] = useState<TeamBuilderSearchResponse | null>(null);
+  const [lastProgress, setMedleyProgress] = useState<BandoriMedleyFrontendProgressDto | null>(null);
   const [medleyResultInputSnapshot, setMedleyResultInputSnapshot] = useState<MedleyResultInputSnapshot | null>(null);
   const [resultError, setResultError] = useState("");
   const [resultLiveBoostCount, setResultLiveBoostCount] = useState<LiveBoostCountOption>("3");
@@ -2143,8 +1908,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     chart: "idle",
     eventBonus: "idle",
     profile: "idle",
-    message: "",
   });
+  const [chartRetry, setChartRetry] = useState(0);
+  const [profileRetry, setProfileRetry] = useState(0);
   const workerRef = useRef<Worker | null>(null);
   const controlRequestRef = useRef<string | null>(null);
   const workerCallbacksRef = useRef(new Map<string, {
@@ -2157,17 +1923,12 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const loadDataRequestRef = useRef(0);
   const selectedProfileCacheKey = profileChoice ? `${profileChoice.source}:${profileChoice.id}` : "";
 
-  const [referenceNow] = useState(() => Date.now());
-  const recommendedEvent = useMemo(() => findRecommendedEvent(data.events, referenceNow), [data.events, referenceNow]);
-  const selectedEvent = useMemo(() => {
-    if (selectedEventId === "none") {
-      return null;
-    }
-    if (selectedEventId !== null) {
-      return data.events.find((event) => String(event.eventId) === selectedEventId) ?? null;
-    }
-    return recommendedEvent;
-  }, [data.events, recommendedEvent, selectedEventId]);
+  const { allEvents, recommendedEventId } = useBandoriEventChoices(data.events, 3);
+  const selectedEventSwitcherId = selectedEventId ?? String(recommendedEventId ?? "none");
+  const selectedEvent = useMemo(
+    () => data.events.find((event) => String(event.eventId) === selectedEventSwitcherId) ?? null,
+    [data.events, selectedEventSwitcherId],
+  );
   const eventBonus = selectedEvent?.bonus ?? null;
   const eventBonusLoading = false;
   const eventBonusError = "";
@@ -2185,15 +1946,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const calculationMedleySongIds = useMemo(() => medleyFirstSong ? medleySongIds.slice(0, 1) : medleySongIds, [medleyFirstSong, medleySongIds]);
   const rankedControlRoom = scoreControlLiveType(selectedEventType) === "versus";
   const canAutoLive = isControl && !rankedControlRoom;
-  const selectedEventAssetRegion = useMemo<BandoriAssetRegion>(() => (
-    selectedEvent ? resolveBandoriEventAssetRegion(selectedEvent) : "cn"
-  ), [selectedEvent]);
   const currentEventBonusCardIds = useMemo(
     () => Array.from(new Set(getEventBonusMemberCardIds(eventBonus))),
     [eventBonus],
   );
-  const recommendedEventStatus = recommendedEvent ? getEventStatus(recommendedEvent, referenceNow) : "unknown";
-  const selectedEventSwitcherId = selectedEventId ?? (recommendedEvent ? String(recommendedEvent.eventId) : "none");
   const availableLiveTypes = useMemo(() => allowedLiveTypes(selectedEventType), [selectedEventType]);
   const liveTypeLabels = useMemo<Record<LiveType, string>>(() => ({
     free: getLiveLabel("free", selectedEventType, liveLabelMap),
@@ -2357,34 +2113,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     score: targetLabelsT("score"),
     eventPoint: scoreLinkedEventPointTarget ? targetLabelsT("scoreAndEventPoint") : targetLabelsT("eventPoint"),
   };
-  const eventSwitcherEvents = useMemo<BandoriEventSwitcherEvent[]>(() => (
-    data.events.map((event) => {
-      const status = getEventStatus(event, referenceNow);
-      return {
-        id: event.eventId,
-        name: pickEventDisplayName(event, locale),
-        startAt: getEventStartAt(event),
-        endAt: getEventEndAt(event),
-        hasCn: hasBandoriOfficialCnEventContent(event),
-        hasJp: Boolean(event.name.jp),
-        typeLabel: eventTypesT(event.eventType),
-        statusLabel: getEventStatusLabel(status, eventStatusLabels),
-        statusTone: status === "ongoing" ? "emerald" : status === "upcoming" ? "blue" : "muted",
-      };
-    })
-  ), [data.events, eventStatusLabels, eventTypesT, locale, referenceNow]);
-  const selectedEventBannerUrl = useMemo(() => {
-    if (!selectedEvent) {
-      return NO_EVENT_BANNER_URL;
-    }
-    return buildBandoriPublicAssetUrl(
-      lookupBandoriEventBanner(
-        eventAssetIndex,
-        selectedEvent.eventId,
-        selectedEventAssetRegion,
-      ),
-    ) ?? "";
-  }, [eventAssetIndex, selectedEvent, selectedEventAssetRegion]);
+  const eventTitle = allEvents.find((event) => String(event.id) === selectedEventSwitcherId)?.name ?? statesT("noEvent");
   const shouldLimitSongsToEventSongs = selectedEventType === "challenge" && liveType === "challenge";
   const medleyEventSongOptions = useMemo(() => {
     const sources: Array<{ source: "CN" | "JP"; id: MedleySongSource }> = [
@@ -2399,7 +2128,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       return [{
         id,
         title: labelsT("eventSongSource", { source }),
-        sourceLabel: source,
         songIds: songIds.map(String) as MedleySongIdTuple,
       }];
     });
@@ -2413,9 +2141,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     setMedleySongSource(option.id);
     writeLivePreferences({ medleySongIds: option.songIds });
   }, [medleyEventSongOptions]);
-  const showEventSongPicker = !isMedleyEvent && canShowEventSongPicker(selectedEventType, liveType);
   const eventSongOptions = useMemo(() => {
-    if (!showEventSongPicker) {
+    if (!canShowEventSongPicker(selectedEventType, liveType)) {
       return [];
     }
 
@@ -2441,7 +2168,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     });
   }, [
     data.songs,
-    showEventSongPicker,
+    selectedEventType,
+    liveType,
     preferredServer,
     selectedEvent,
   ]);
@@ -2492,6 +2220,17 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     DIFFICULTIES.filter((item) => getSongDifficulty(selectedSong, item))
   ), [selectedSong]);
   const difficulty = resolveDifficulty(preferredDifficulty, selectedSongDifficulties);
+  const chartSelection = isMedleyEvent
+    ? calculationMedleySongIds.map((id, index) => [id, medleyDifficulties[index]])
+    : [[songId, difficulty]];
+  const chartKey = JSON.stringify(chartSelection);
+  const chartLoadFailed = preloadState.master === "error" || preloadState.chart === "error";
+  const profileLoadFailed = preloadState.profile === "error";
+  const preloadFailed = chartLoadFailed || profileLoadFailed;
+  const showRun = lastChartKey === chartKey && !preloadFailed;
+  const result = showRun ? lastResult : null;
+  const controlRun = showRun ? lastControlRun : null;
+  const medleyProgress = showRun ? lastProgress : null;
   const inspectedSlot = activeStep === "song" ? activeMedleySongSlot : 0;
   const showChartCheck = activeStep === "song" || (activeStep === "calculate" && isControl);
   const inspectedSongId = showChartCheck ? (isMedleyEvent ? medleySongIds[inspectedSlot] : songId) : "";
@@ -2499,13 +2238,36 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const chartWarning = checkedChart?.songId === inspectedSongId && checkedChart.difficulty === inspectedDifficulty
     ? checkedChart.warning : undefined;
   const autoOnlyChart = chartWarning === "manual" && !rankedControlRoom;
-  const chartWarningText = chartWarning && controlT(autoOnlyChart ? "skillChordAutoOnly" : "skillChordUnsuitable");
+  const renderChartWarning = (key: "skillChordAutoOnly" | "skillChordUnsuitable") =>
+    controlT.rich(key, { phrase: content => <span className="inline-block max-w-full align-top">{content}</span> });
+  const chartWarningText = chartWarning && renderChartWarning(autoOnlyChart ? "skillChordAutoOnly" : "skillChordUnsuitable");
   const chartWarningColor = autoOnlyChart ? "text-[var(--theme-color-semantic-warning-foreground)]"
     : "text-[var(--theme-color-semantic-danger-foreground)]";
+  const songChartControls = (
+    <div className="team-builder-chart-controls">
+      <div className="space-y-2">
+        <DetailFieldLabel as="div">{labelsT("difficulty")}</DetailFieldLabel>
+        <SongDifficultyPicker
+          value={isMedleyEvent ? activeMedleyDifficulty : difficulty}
+          options={isMedleyEvent ? activeMedleySongDifficulties : selectedSongDifficulties}
+          song={isMedleyEvent ? activeMedleySong : selectedSong}
+          onChange={isMedleyEvent ? value => updateMedleyDifficulty(activeMedleySongSlot, value) : updateDifficulty}
+        />
+      </div>
+      <div className="space-y-2">
+        <DetailFieldLabel as="div">{labelsT("perfectRate")}</DetailFieldLabel>
+        <div className="flex items-center gap-2">
+          <TextInput className="max-w-24" aria-label={labelsT("perfectRate")} value={perfectRate}
+            onChange={event => updatePerfectRate(event.target.value)} inputMode="decimal" />
+          <span className="shrink-0 text-sm font-semibold text-[var(--theme-color-text-muted)]">%</span>
+        </div>
+      </div>
+    </div>
+  );
   const songChartNotice = (
     <div className="mt-3 grid text-balance text-sm font-semibold">
       {/* Reserve the longest localized notice at the available width, including wrapped lines. */}
-      <span aria-hidden="true" className="invisible col-start-1 row-start-1 select-none">{controlT("skillChordAutoOnly")}</span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 select-none">{renderChartWarning("skillChordAutoOnly")}</span>
       <div role="status" className="col-start-1 row-start-1">
         {chartWarning === null ? (
           <span className="flex items-center gap-1 text-[var(--theme-color-semantic-success-foreground)]">
@@ -2567,6 +2329,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const {
     data: selectedServerCards,
     canonicalData: canonicalCards,
+    loading: cardsMasterLoading,
   } = useBandoriCardsMaster(selectedProfileCardServer, true, "jp");
   const profileCardMetadata = (selectedServerCards
     ?? EMPTY_CARD_METADATA) as Record<string, CardMetadata | undefined>;
@@ -2601,6 +2364,19 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       : {},
     [selectedProfilePayload],
   );
+  const profileCardCollection = useBandoriProfileCardEntries({
+    cacheScopeKey: selectedProfileCacheKey,
+    isEnabled: Boolean(selectedProfilePayload) && !cardsMasterLoading,
+    locale,
+    profileCards: selectedProfileCards,
+    cardMetadata: profileCardMetadata,
+    canonicalCardMetadata,
+    characters: data.characters,
+    skills: data.skills,
+    characterBonusesById: selectedProfileCharacterBonusesById,
+    displayServer: selectedProfileCardServer,
+    unknownSkillLabel: termsT("unknownSkill"),
+  });
   const addCurrentEventBonusTemporaryCards = useCallback(() => {
     if (currentEventBonusCardIds.length === 0) {
       return;
@@ -2827,7 +2603,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       master: current.master === "ready" ? "ready" : "loading",
       chart: canPreloadCharts ? "loading" : "idle",
       eventBonus: "ready",
-      message: "",
     }));
 
     const preload: TeamSearchWorkerMessage = {
@@ -2848,7 +2623,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
             master: "ready",
             chart: canPreloadCharts ? "ready" : "idle",
             eventBonus: "ready",
-            message: "",
           }));
         } else {
           setPreloadState((current) => ({
@@ -2856,11 +2630,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
             master: current.master === "ready" ? "ready" : "error",
             chart: canPreloadCharts ? "error" : "idle",
             eventBonus: "ready",
-            message: response.error,
           }));
         }
       })
-      .catch((preloadError) => {
+      .catch(() => {
         if (!active) {
           return;
         }
@@ -2869,14 +2642,13 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           master: current.master === "ready" ? "ready" : "error",
           chart: canPreloadCharts ? "error" : "idle",
           eventBonus: "ready",
-          message: preloadError instanceof Error ? preloadError.message : errorsT("preloadFailed"),
         }));
       });
 
     return () => {
       active = false;
     };
-  }, [difficulty, errorsT, isMedleyEvent, medleyDifficulties, calculationMedleySongIds, postPreparationMessage, songId, workerMessages]);
+  }, [chartRetry, difficulty, isMedleyEvent, medleyDifficulties, calculationMedleySongIds, postPreparationMessage, songId, workerMessages]);
 
   useEffect(() => {
     if (!inspectedSongId) return;
@@ -2889,7 +2661,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       })
       .catch(() => { if (active) setCheckedChart(null); });
     return () => { active = false; };
-  }, [inspectedSongId, inspectedDifficulty, postPreparationMessage, workerMessages]);
+  }, [chartRetry, inspectedSongId, inspectedDifficulty, postPreparationMessage, workerMessages]);
 
   useEffect(() => {
     if (!profileChoice) {
@@ -2901,12 +2673,12 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
 
     const cacheKey = `${profileChoice.source}:${profileChoice.id}`;
     if (profilePayloadCache.has(cacheKey)) {
-      setPreloadState((current) => ({ ...current, profile: "ready", message: "" }));
+      setPreloadState((current) => ({ ...current, profile: "ready" }));
       return;
     }
 
     let active = true;
-    setPreloadState((current) => ({ ...current, profile: "loading", message: "" }));
+    setPreloadState((current) => ({ ...current, profile: "loading" }));
     const profilePayloadPromise = profileChoice.source === "cloud"
       ? requestJson<GameProfilePayloadResponse>(
         `/api/account/game-profiles/${profileChoice.id}/payload`,
@@ -2920,23 +2692,19 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       .then((profilePayload) => {
         if (active) {
           setProfilePayloadCache((current) => new Map(current).set(cacheKey, profilePayload));
-          setPreloadState((current) => ({ ...current, profile: "ready", message: "" }));
+          setPreloadState((current) => ({ ...current, profile: "ready" }));
         }
       })
-      .catch((profileError) => {
+      .catch(() => {
         if (active) {
-          setPreloadState((current) => ({
-            ...current,
-            profile: "error",
-            message: profileError instanceof Error ? profileError.message : errorsT("profileLoadFailed"),
-          }));
+          setPreloadState((current) => ({ ...current, profile: "error" }));
         }
       });
 
     return () => {
       active = false;
     };
-  }, [errorsT, profileChoice, profilePayloadCache, requestMessages]);
+  }, [profileRetry, profileChoice, profilePayloadCache, requestMessages]);
 
   useEffect(() => {
     // Card preferences live in browser storage and are scoped to the selected profile.
@@ -2995,9 +2763,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     || preloadState.chart === "loading"
     || preloadState.eventBonus === "loading"
     || preloadState.profile === "loading";
-  const preloadStatusMessage = preloadState.message || (
-    isPreloadLoading ? statesT("preparingData") : ""
-  );
+  function retryPreparation() {
+    if (chartLoadFailed) setChartRetry(attempt => attempt + 1);
+    if (profileLoadFailed) setProfileRetry(attempt => attempt + 1);
+  }
   const calculationElapsedSeconds = submitting && calculationStartedAt !== null && calculationNow !== null
     ? Math.max(0, Math.floor((calculationNow - calculationStartedAt) / 1000))
     : 0;
@@ -3028,6 +2797,12 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     ));
   }, [result]);
   async function handleCalculate() {
+    setLastChartKey(chartKey);
+    setResult(null);
+    setControlRun(null);
+    setControlStopNotice(null);
+    setMedleyProgress(null);
+    setResultError("");
     if (!profileChoice) {
       setResultError(errorsT("selectProfile"));
       setActiveStep("profile");
@@ -3055,7 +2830,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     }
 
     if (!isPreloadReady) {
-      setResultError(preloadStatusMessage || errorsT("dataNotReady"));
       return;
     }
     const profilePayload = profilePayloadCache.get(selectedProfileCacheKey);
@@ -3097,12 +2871,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     const startedAt = Date.now();
     setCalculationStartedAt(startedAt);
     setCalculationNow(startedAt);
-    setResultError("");
-    setResult(null);
-    setControlRun(null);
     setResultCardServer(selectedProfileCardServer);
-    setControlStopNotice(null);
-    setMedleyProgress(null);
     setMedleyResultInputSnapshot(medleyInputSnapshot);
     const shouldShowMedleyProgress = !isMedleyEvent || medleyCalculationMode === "maximize";
     try {
@@ -3201,16 +2970,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     }
   }
 
-  if (loading) {
-    return <AccountLoadingState message={teamT("loadingPage")} />;
-  }
-  if (error) {
-    return (
-      <div className="space-y-4">
-        <AccountErrorState message={error} />
-        <RetryButton onClick={retryLoadData} />
-      </div>
-    );
+  if (loading || error) {
+    return <Tabs.Content value={activeStep} className="hhwx-panel border">
+      {loading ? <AccountLoadingState message={teamT("loadingPage")} /> : <LoadingError onRetry={retryLoadData} className="py-12" />}
+    </Tabs.Content>;
   }
 
   const isEditingTemporaryCardPersisted = editingTemporaryCard
@@ -3218,56 +2981,42 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     : false;
 
   return (
-    <div className="space-y-6">
-      <div className="overflow-x-auto border-b border-[var(--theme-color-border-subtle)]">
-        <div className="flex min-w-max justify-end gap-1">
-          {STEPS.map((step) => (
-            <StepButton key={step.id} step={step} active={activeStep === step.id} onClick={() => setActiveStep(step.id)} />
-          ))}
-        </div>
-      </div>
-
-      {activeStep === "event" ? (
-        <section className="space-y-5">
+    <>
+      <Tabs.Content value="event" className="space-y-3 focus-visible:-outline-offset-2">
           <BandoriEventSwitcher
-            title={selectedEvent ? pickEventDisplayName(selectedEvent, locale) : statesT("noEvent")}
-            events={eventSwitcherEvents}
+            headingAs="h2"
+            server={3}
+            events={allEvents}
             selectedEventId={selectedEventSwitcherId}
             onSelectedEventIdChange={setSelectedEventId}
-            bannerUrl={selectedEventBannerUrl}
-            bannerLoading={eventAssetIndexLoading}
-            bannerError={eventAssetIndexError}
-            startText={selectedEvent ? `${formatDate(getEventStartAt(selectedEvent), locale, termsT("notSet"))} (CN)` : null}
-            endText={selectedEvent ? `${formatDate(getEventEndAt(selectedEvent), locale, termsT("notSet"))} (CN)` : null}
-            recommendedEventId={recommendedEvent ? String(recommendedEvent.eventId) : null}
-            recommendedLabel={recommendedEvent ? getEventStatusLabel(recommendedEventStatus, eventStatusLabels) : eventStatusT("recommended")}
+            recommendedEventId={recommendedEventId !== null ? String(recommendedEventId) : null}
             allowNoEvent
-            noEventLabel={statesT("noEvent")}
           />
-          <EventBonusPanel
-            eventType={selectedEventType}
+          <BandoriEventBonusPanel
+            eventTypeLabel={eventTypesT(selectedEventType)}
             eventBonus={eventBonus}
-            eventBonusLoading={eventBonusLoading}
-            eventBonusError={eventBonusError}
+            loading={eventBonusLoading}
+            error={eventBonusError}
             characters={data.characters}
             skills={data.skills}
             cardMetadata={canonicalCardMetadata}
-            formulaLabel={`V${eventFormula + 1}`}
+            preferredServer={preferredServer}
+            showParameter={shouldShowParameterBonus(selectedEventType)}
+            scoreFormulaLabel={`V${eventFormula + 1}`}
           />
-        </section>
-      ) : null}
+      </Tabs.Content>
 
-      {activeStep === "live" ? (
-        <section className="space-y-5">
-          <FieldRow label={labelsT("type")}>
+      <Tabs.Content value="live" className="team-builder-step hhwx-panel border">
+          <FieldRow label={labelsT("type")} group className="team-builder-content-inset">
             {isMedleyEvent ? (
-              <Segment value="medley" options={["medley"]} onChange={() => undefined} labels={{ medley: liveLabelsT("medley") }} />
+              <span className="font-semibold">{liveLabelsT("medley")}</span>
             ) : (
               <Segment value={liveType} options={availableLiveTypes} onChange={updateLiveType} labels={liveTypeLabels} />
             )}
           </FieldRow>
           {showCoopLiveSettings ? (
             <MultiLiveSettingsPanel
+              server={formulaServer}
               averagePower={otherPlayersAveragePower}
               onAveragePowerChange={updateOtherPlayersAveragePower}
               encoreSkillSource={encoreSkillSource}
@@ -3277,131 +3026,95 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               skills={data.skills}
             />
           ) : null}
-        </section>
-      ) : null}
+      </Tabs.Content>
 
-      {activeStep === "song" ? (
-        <section className="space-y-5">
+      <Tabs.Content value="song" className="team-builder-step team-builder-song-step hhwx-panel border">
           {isMedleyEvent ? (
             <>
-              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] p-4 shadow-xs">
-                <div className="grid gap-3 lg:grid-cols-3">
+              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] team-builder-inset">
+                <div className="grid gap-1">
                   {medleySongIds.map((slotSongId, index) => {
                     const slotSong = data.songs[slotSongId] ?? null;
+                    const slotTitle = slotSong ? pickLocalizedName(slotSong.musicTitle, preferredServer) : "";
                     const active = activeMedleySongSlot === index;
                     return (
                       <button
                         type="button"
                         key={index}
                         onClick={() => setActiveMedleySongSlot(index)}
-                        className={`min-h-28 rounded-2xl border p-4 text-left transition ${
-                          active
-                            ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-selection-subtle-background)] ring-2 ring-[var(--theme-color-selection-subtle-ring)]"
-                            : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] hover:border-[var(--theme-color-action-secondary-border)]"
-                        }`}
+                        aria-pressed={active}
+                        className="hhwx-control team-builder-track"
                       >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="text-xs font-bold text-[var(--theme-color-text-muted)]">{labelsT("firstSong", { index: index + 1 })}</div>
-                          <SongDifficultyLevelBadge difficulty={medleyDifficulties[index]} song={slotSong} className="h-6 w-6 text-xs" />
-                        </div>
-                        <div className="mt-2 flex min-w-0 items-start gap-2">
-                          <div className="line-clamp-2 min-w-0 text-base font-bold text-[var(--theme-color-text-default)]">
-                            {slotSong
-                              ? pickLocalizedName(
-                                  slotSong.musicTitle,
-                                  preferredServer,
-                                  `#${slotSongId}`,
-                                )
-                              : labelsT("unselectedSong")}
-                          </div>
-                        </div>
-                        <div className="mt-2 text-xs font-semibold text-[var(--theme-color-text-muted)]">#{slotSongId}</div>
+                        <span className="text-xs text-[var(--theme-color-text-muted)]">{labelsT("firstSong", { index: index + 1 })}</span>
+                        <SongDifficultyLevelBadge difficulty={medleyDifficulties[index]} song={slotSong} />
+                        <span className="min-w-0 break-words font-semibold">{slotTitle || (slotSongId ? `#${slotSongId}` : labelsT("unselectedSong"))}</span>
+                        {slotTitle && <span className="text-xs tabular-nums text-[var(--theme-color-text-muted)]">#{slotSongId}</span>}
                       </button>
                     );
                   })}
                 </div>
-                <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_16rem] lg:items-end">
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("difficulty")}</div>
-                    <SongDifficultyPicker
-                      value={activeMedleyDifficulty}
-                      options={activeMedleySongDifficulties.length ? activeMedleySongDifficulties : DIFFICULTIES}
-                      song={activeMedleySong}
-                      onChange={(nextDifficulty) => updateMedleyDifficulty(activeMedleySongSlot, nextDifficulty)}
-                    />
-                  </div>
-                  <label className="space-y-2">
-                    <span className="block text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("perfectRate")}</span>
-                    <TextInput value={perfectRate} onChange={(event) => updatePerfectRate(event.target.value)} inputMode="decimal" />
-                  </label>
-                </div>
+                {songChartControls}
                 {songChartNotice}
               </div>
-              <FieldRow label={labelsT("songSearchFor", { index: activeMedleySongSlot + 1 })}>
-                <TextInput value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
-              </FieldRow>
-              {medleyEventSongOptions.length > 0 ? (
-                <FieldRow label={labelsT("eventSongs")}>
-                  <MedleyEventSongQuickPicker
-                    options={medleyEventSongOptions}
-                    selectedSource={medleySongSource}
-                    onSelect={useEventMedleySongs}
-                  />
+              <div className="team-builder-song-picker team-builder-content-inset">
+                <FieldRow label={labelsT("songSearchFor", { index: activeMedleySongSlot + 1 })}>
+                  <TextInput aria-label={labelsT("songSearchFor", { index: activeMedleySongSlot + 1 })} value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
                 </FieldRow>
-              ) : null}
-              <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
-                <span className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("song")}</span>
-                <SongOptionList
-                  options={songOptions}
-                  selectedSongId={medleySongIds[activeMedleySongSlot]}
-                  onSelect={(nextSongId) => updateMedleySongId(activeMedleySongSlot, nextSongId)}
-                />
+                {medleyEventSongOptions.length > 0 ? (
+                  <FieldRow label={labelsT("eventSongs")} group className="team-builder-event-songs">
+                    <MedleyEventSongQuickPicker
+                      options={medleyEventSongOptions}
+                      selectedSource={medleySongSource}
+                      onSelect={useEventMedleySongs}
+                    />
+                  </FieldRow>
+                ) : null}
+                <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
+                  <DetailFieldLabel as="span">{labelsT("song")}</DetailFieldLabel>
+                  <SongOptionList
+                    options={songOptions}
+                    selectedSongId={medleySongIds[activeMedleySongSlot]}
+                    onSelect={(nextSongId) => updateMedleySongId(activeMedleySongSlot, nextSongId)}
+                  />
+                </div>
               </div>
             </>
           ) : (
             <>
-              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] p-4 shadow-xs">
-                <div className="text-lg font-bold text-[var(--theme-color-text-default)]">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselectedSong")}</div>
+              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] team-builder-inset">
+                <Heading as="h2" visualRole="subsection">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselectedSong")}</Heading>
                 {selectedSong && pickLocalizedName(selectedSong.bandName, preferredServer) ? (
                   <div className="mt-1 text-sm text-[var(--theme-color-text-muted)]">{pickLocalizedName(selectedSong.bandName, preferredServer)}</div>
                 ) : null}
-                <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_16rem] lg:items-end">
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("difficulty")}</div>
-                    <SongDifficultyPicker
-                      value={difficulty}
-                      options={selectedSongDifficulties.length ? selectedSongDifficulties : DIFFICULTIES}
-                      song={selectedSong}
-                      onChange={updateDifficulty}
-                    />
-                  </div>
-                  <label className="space-y-2">
-                    <span className="block text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("perfectRate")}</span>
-                    <TextInput value={perfectRate} onChange={(event) => updatePerfectRate(event.target.value)} inputMode="decimal" />
-                  </label>
-                </div>
+                {songChartControls}
                 {songChartNotice}
               </div>
-              <FieldRow label={labelsT("songSearch")}>
-                <TextInput value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
-              </FieldRow>
-              {eventSongOptions.length > 0 ? (
-                <FieldRow label={labelsT("eventSongs")}>
-                  <EventSongQuickPicker songs={eventSongOptions} selectedSongId={songId} onSelect={updateSongId} />
+              <div className="team-builder-song-picker team-builder-content-inset">
+                <FieldRow label={labelsT("songSearch")}>
+                  <TextInput aria-label={labelsT("songSearch")} value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
                 </FieldRow>
-              ) : null}
-              <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
-                <span className="font-semibold text-[var(--theme-color-text-muted)]">{labelsT("song")}</span>
-                <SongOptionList options={songOptions} selectedSongId={songId} onSelect={updateSongId} />
+                {eventSongOptions.length > 0 ? (
+                  <FieldRow label={labelsT("eventSongs")} group className="team-builder-event-songs">
+                    <EventSongQuickPicker songs={eventSongOptions} selectedSongId={songId} onSelect={updateSongId} />
+                  </FieldRow>
+                ) : null}
+                <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
+                  <DetailFieldLabel as="span">{labelsT("song")}</DetailFieldLabel>
+                  <SongOptionList options={songOptions} selectedSongId={songId} onSelect={updateSongId} />
+                </div>
               </div>
             </>
           )}
-        </section>
-      ) : null}
+      </Tabs.Content>
 
-      {activeStep === "profile" ? (
-        <section className="space-y-5">
-          <div className="grid gap-3 md:grid-cols-2">
+      <Tabs.Content value="profile" className="team-builder-step hhwx-panel border">
+          {allProfiles.length === 0 && (
+            <div className="team-builder-content-inset flex flex-wrap items-center gap-3 py-3 text-sm">
+              <span>{gameProfilesT("list.empty")}</span>
+              <Link href="/bandori/game-profiles" className="hhwx-control inline-flex min-h-11 items-center rounded-lg border px-3 font-semibold">{gameProfilesT("title")}</Link>
+            </div>
+          )}
+          <div className="team-builder-profiles">
             {allProfiles.map((profile) => {
               const selected = profileChoice?.source === profile.type && profileChoice.id === profile.id;
               return (
@@ -3409,37 +3122,28 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                   type="button"
                   key={`${profile.type}:${profile.id}`}
                   onClick={() => updateProfileChoice({ source: profile.type, id: profile.id })}
-                  className={`rounded-2xl border bg-[var(--theme-color-control-background)] p-4 text-left shadow-xs transition ${
-                    selected ? "border-[var(--theme-color-selection-subtle-ring)] ring-2 ring-[var(--theme-color-selection-subtle-ring)]" : "border-[var(--theme-color-border-subtle)] hover:border-[var(--theme-color-action-secondary-border)]"
-                  }`}
+                  aria-pressed={selected}
+                  className="hhwx-control team-builder-inset grid min-h-11 min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-2xl border text-left"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--theme-color-text-default)]">
-                      <BandoriServerIcon
-                        server={profile.server}
-                        className="h-5 w-5 shadow-[0_1px_3px_rgba(15,23,42,0.18)]"
-                      />
-                      <span className="min-w-0 wrap-break-word">{profile.name}</span>
-                    </div>
-                    <span className="rounded-full bg-[var(--theme-color-panel-background)] px-3 py-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
-                      {profile.type === "cloud" ? labelsT("cloud") : labelsT("local")}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[var(--theme-color-text-muted)]">
+                  <BandoriServerIcon server={profile.server} className="size-5" />
+                  <span className="min-w-0 wrap-break-word font-bold text-[var(--theme-color-text-default)]">{profile.name}</span>
+                  <span className="col-start-2 grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 text-xs text-[var(--theme-color-text-muted)]">
                     <span>{labelsT("cardCount", { count: profile.cardCount })}</span>
-                    <span>{labelsT("lastSynced", { date: formatProfileSyncDate(profile.syncedAt ?? profile.updatedAt, locale, statesT("none")) })}</span>
-                  </div>
+                    <span className="flex flex-wrap gap-x-3 gap-y-1">
+                      <span>{labelsT("lastSynced", { date: formatProfileSyncDate(profile.syncedAt ?? profile.updatedAt, locale, statesT("none")) })}</span>
+                      {profile.type === "local" && <span>{labelsT("local")}</span>}
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
           {profileChoice ? (
             <TeamBuilderCardPreferencesPanel
-              cacheScopeKey={selectedProfileCacheKey}
+              collection={profileCardCollection}
               profileCards={selectedProfileCards}
               preferences={cardPreferences}
               cardMetadata={profileCardMetadata}
-              canonicalCardMetadata={canonicalCardMetadata}
               characters={data.characters}
               skills={data.skills}
               characterBonusesById={selectedProfileCharacterBonusesById}
@@ -3459,62 +3163,59 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               onBulkSetExcludedCards={bulkSetExcludedCards}
             />
           ) : null}
-        </section>
-      ) : null}
+      </Tabs.Content>
 
-      {activeStep === "calculate" ? (
-        <section className="space-y-5">
-          <div className="grid gap-3 lg:grid-cols-3">
-            <div className="rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4">
-              <div className="text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("event")}</div>
-              <div className="mt-1 font-bold text-[var(--theme-color-text-default)]">{selectedEvent ? pickEventDisplayName(selectedEvent, locale) : statesT("noEvent")}</div>
-            </div>
-            <div className="rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4">
-              <div className="text-xs font-semibold text-[var(--theme-color-text-muted)]">{isMedleyEvent ? liveLabelsT("medley") : labelsT("song")}</div>
-              {isMedleyEvent ? (
-                <div className="mt-2 space-y-1">
-                  {calculationMedleySongIds.map((slotSongId, index) => (
-                    <div key={index} className="flex min-w-0 items-center gap-2 text-sm">
-                      <span className="shrink-0 font-bold text-[var(--theme-color-text-muted)]">{index + 1}</span>
-                      <span className="min-w-0 truncate font-bold text-[var(--theme-color-text-default)]">
-                        {pickLocalizedName(
-                          data.songs[slotSongId]?.musicTitle,
-                          preferredServer,
-                          `#${slotSongId}`,
-                        )}
-                      </span>
-                      <SongDifficultyLevelBadge
-                        difficulty={medleyDifficulties[index]}
-                        song={data.songs[slotSongId] ?? null}
-                        className="h-6 w-6 text-xs"
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-1 flex min-w-0 items-center gap-2">
-                  <div className="min-w-0 truncate font-bold text-[var(--theme-color-text-default)]">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselected")}</div>
-                  {selectedSong ? (
-                    <SongDifficultyLevelBadge difficulty={difficulty} song={selectedSong} className="h-6 w-6" />
-                  ) : null}
-                </div>
-              )}
-            </div>
-            <div className="rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4">
-              <div className="text-xs font-semibold text-[var(--theme-color-text-muted)]">{labelsT("profile")}</div>
-              <div className="mt-1 flex min-w-0 items-center gap-2 font-bold text-[var(--theme-color-text-default)]">
-                {selectedProfile ? (
-                  <BandoriServerIcon
-                    server={selectedProfile.server}
-                    className="h-5 w-5 shadow-[0_1px_3px_rgba(15,23,42,0.18)]"
-                  />
-                ) : null}
-                <span className="min-w-0 wrap-break-word">{selectedProfileLabel}</span>
+      <Tabs.Content value="calculate" className="team-builder-step hhwx-panel border">
+          <div className="team-builder-setup">
+            <dl className="team-builder-summary grid gap-2 rounded-2xl border border-[var(--theme-color-border-subtle)] team-builder-inset sm:grid-cols-3 sm:gap-4">
+              <div className="team-builder-summary-row">
+                <DetailFieldLabel>{labelsT("event")}</DetailFieldLabel>
+                <dd className="font-bold text-[var(--theme-color-text-default)]">{eventTitle}</dd>
               </div>
-            </div>
-          </div>
-          <div className="grid gap-4 rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4">
-            <fieldset disabled={submitting} className="grid min-w-0 gap-4">
+              <div className="team-builder-summary-row">
+                <DetailFieldLabel>{labelsT("song")}</DetailFieldLabel>
+                {isMedleyEvent ? (
+                  <dd className="space-y-1">
+                    {calculationMedleySongIds.map((slotSongId, index) => (
+                      <div key={index} className="flex min-w-0 items-center gap-2 text-sm leading-6">
+                        <span className="shrink-0 font-bold text-[var(--theme-color-text-muted)]">{index + 1}</span>
+                        <span className="min-w-0 truncate font-bold text-[var(--theme-color-text-default)]">
+                          {pickLocalizedName(
+                            data.songs[slotSongId]?.musicTitle,
+                            preferredServer,
+                            `#${slotSongId}`,
+                          )}
+                        </span>
+                        <SongDifficultyLevelBadge
+                          difficulty={medleyDifficulties[index]}
+                          song={data.songs[slotSongId] ?? null}
+                        />
+                      </div>
+                    ))}
+                  </dd>
+                ) : (
+                  <dd className="flex min-w-0 items-center gap-2">
+                    <div className="min-w-0 truncate font-bold text-[var(--theme-color-text-default)]">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselected")}</div>
+                    {selectedSong ? (
+                      <SongDifficultyLevelBadge difficulty={difficulty} song={selectedSong} />
+                    ) : null}
+                  </dd>
+                )}
+              </div>
+              <div className="team-builder-summary-row">
+                <DetailFieldLabel>{labelsT("profile")}</DetailFieldLabel>
+                <dd className="flex min-w-0 items-center gap-2 font-bold text-[var(--theme-color-text-default)]">
+                  {selectedProfile ? (
+                    <BandoriServerIcon
+                      server={selectedProfile.server}
+                      className="size-5 shrink-0"
+                    />
+                  ) : null}
+                  <span className="min-w-0 wrap-break-word">{selectedProfileLabel}</span>
+                </dd>
+              </div>
+            </dl>
+            <fieldset disabled={submitting} data-single-column={fullMedley || undefined} className="team-builder-parameters team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
               <FieldRow label={labelsT("mode")} group>
                 {controlEvent ? (
                   <div className="flex">
@@ -3532,13 +3233,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               </FieldRow>
               {isControl ? (
                 <>
-                  {medleyFirstSong || selectedEventType === "festival" || selectedEventType === "live_try" ? (
-                    <FieldRow label={controlT("settlement")} group>
-                      <span className="font-semibold">
-                        {controlT(medleyFirstSong ? "firstSongSettlement" : selectedEventType === "festival" ? "festivalSettlement" : "liveGoalReward")}
-                      </span>
-                    </FieldRow>
-                  ) : null}
                   {selectedEventType === "versus" ? (
                     <FieldRow label={controlT("versusPlacement")} group>
                       <div className="flex items-center gap-1">
@@ -3550,32 +3244,41 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                       </div>
                     </FieldRow>
                   ) : null}
-                  <FieldRow label={controlT("currentPt")}>
-                    <IntegerInput value={currentPtText} onChange={setCurrentPtText} invalid={currentPt === null} required />
-                  </FieldRow>
-                  <FieldRow label={controlT("targetPt")}>
-                    <IntegerInput value={targetPtText ?? ""} onChange={setTargetPtText} invalid={invalidTargetPt} required />
-                  </FieldRow>
+                  <div className="team-builder-pt-pair">
+                    <FieldRow label={controlT("currentPt")}>
+                      <IntegerInput aria-label={controlT("currentPt")} value={currentPtText} onChange={setCurrentPtText} invalid={currentPt === null} required />
+                    </FieldRow>
+                    <FieldRow label={controlT("targetPt")}>
+                      <IntegerInput aria-label={controlT("targetPt")} value={targetPtText ?? ""} onChange={setTargetPtText} invalid={invalidTargetPt} required />
+                    </FieldRow>
+                  </div>
                   {canAutoLive ? (
                     <FieldRow label={controlT("autoAllowance")}>
-                      <IntegerInput value={autoRemainingText}
+                      <IntegerInput aria-label={controlT("autoAllowance")} value={autoRemainingText}
                         onChange={updateAutoAllowance}
                         invalid={autoRemaining === null} errorId={exceedsAutoLimit ? AUTO_LIMIT_ERROR_ID : INTEGER_ERROR_ID} required />
                     </FieldRow>
                   ) : null}
-                  <div className="grid w-fit max-w-full">
-                    <BoostSwitch label={controlT("allowApproachBoost")} checked={allowApproachBoost}
-                      onChange={value => { setAllowApproachBoost(value); writeLivePreferences({ allowApproachBoost: value }); }} />
-                    {canAutoLive && <BoostSwitch label={controlT("allowAutoFinishBoost")} checked={allowAutoFinishBoost} disabled={autoRemaining === 0}
-                      onChange={value => { setAllowAutoFinishBoost(value); writeLivePreferences({ allowAutoFinishBoost: value }); }} />}
+                  <div className="team-builder-boost-options grid w-fit max-w-full">
+                    <SwitchSetting compact label={controlT("allowApproachBoost")} checked={allowApproachBoost}
+                      onCheckedChange={value => { setAllowApproachBoost(value); writeLivePreferences({ allowApproachBoost: value }); }} />
+                    {canAutoLive && <SwitchSetting compact label={controlT("allowAutoFinishBoost")} checked={allowAutoFinishBoost} disabled={autoRemaining === 0}
+                      onCheckedChange={value => { setAllowAutoFinishBoost(value); writeLivePreferences({ allowAutoFinishBoost: value }); }} />}
                   </div>
+                  {medleyFirstSong || selectedEventType === "festival" || selectedEventType === "live_try" ? (
+                    <dl role="group" aria-label={controlT("settlement")} className="team-builder-settlement grid content-center">
+                      <DetailRow label={controlT("settlement")} divided={false} className="team-builder-field [&>dd]:items-start [&>dd]:text-start">
+                        {controlT(medleyFirstSong ? "firstSongSettlement" : selectedEventType === "festival" ? "festivalSettlement" : "liveGoalReward")}
+                      </DetailRow>
+                    </dl>
+                  ) : null}
                 </>
               ) : (
                 <>
-                  <FieldRow label={labelsT("target")}>
+                  <FieldRow label={labelsT("target")} group>
                     <Segment value={target} options={targetOptions} onChange={setTarget} labels={targetLabels} />
                   </FieldRow>
-                  <FieldRow label={labelsT("resultLimit")}>
+                  <FieldRow label={labelsT("resultLimit")} group>
                     {isMedleyEvent ? (
                       <Segment value="1" options={["1"]} onChange={() => undefined} />
                     ) : (
@@ -3586,6 +3289,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                     <div className="flex items-center gap-2">
                       <TextInput
                         type="number"
+                        aria-label={labelsT("timeLimit")}
                         value={maxSearchDurationSeconds}
                         onChange={(event) => setMaxSearchDurationSeconds(event.target.value)}
                         inputMode="numeric"
@@ -3621,8 +3325,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                 </>
               ) : null}
             </fieldset>
+          </div>
+          <div className="grid gap-3">
             {(invalidIntegerFields.length > 0 || exceedsAutoLimit) && (
-              <div role="alert" className="text-sm text-[var(--theme-color-semantic-danger-foreground)]">
+              <div role="alert" className="team-builder-content-inset text-sm text-[var(--theme-color-semantic-danger-foreground)]">
                 {invalidIntegerFields.length > 0 && <p id={INTEGER_ERROR_ID}>{errorsT("invalidIntegerFields", {
                   fields: new Intl.ListFormat(locale).format(invalidIntegerFields),
                 })}</p>}
@@ -3634,10 +3340,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                 type="button"
                 onClick={handleCalculate}
                 disabled={submitting || !isPreloadReady || (usesTeamThresholds && invalidThreshold) || (isControl && (currentPt === null || targetPt === null || autoRemaining === null))}
-                className="hhwx-action-accent inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-xs transition "
+                className="hhwx-action-accent inline-flex min-h-9 items-center gap-2 rounded-full px-5 text-sm font-bold"
               >
                 {submitting || isPreloadLoading ? <LoadingSpinner className="text-current" /> : <Calculator className="h-4 w-4" />}
-                {isPreloadReady ? (isControl ? controlT("calculate") : actionsT("calculate")) : actionsT("preparing")}
+                {isPreloadLoading ? actionsT("preparing") : isControl ? controlT("calculate") : actionsT("calculate")}
               </button>
               {pendingCalculation === "scoreControl" ? (
                 <button type="button" className="hhwx-control rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => stopControlSearch("cancelled")}>
@@ -3645,12 +3351,12 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                 </button>
               ) : null}
             </div>
-            {!isPreloadReady && preloadStatusMessage ? (
-              <div className={`rounded-xl p-3 text-center text-sm font-semibold ${
-                preloadState.message ? "bg-[var(--theme-color-semantic-warning-background)] text-[var(--theme-color-semantic-warning-foreground)]" : "bg-[var(--theme-color-panel-background)] text-[var(--theme-color-text-muted)]"
-              }`}>
-                {preloadStatusMessage}
-              </div>
+            {!profileChoice ? (
+              <button type="button" className="hhwx-title-link justify-self-center py-2 text-sm" onClick={() => selectStep("profile")}>{errorsT("selectProfile")}</button>
+            ) : preloadFailed ? (
+              <LoadingError onRetry={retryPreparation} className="py-3" />
+            ) : isPreloadLoading ? (
+              <LoadingIndicator compact label={statesT("preparingData")} className="justify-center py-3" />
             ) : isPreloadReady && isControl && chartWarningText ? (
               <p role="status" className={`p-3 text-center text-balance text-sm font-semibold ${chartWarningColor}`}>
                 {chartWarningText}
@@ -3662,8 +3368,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                 {pendingCalculation === "scoreControl" ? " / 0:30" : isMedleyEvent ? ` / ${medleySearchDurationLabel}` : ""}
               </div>
             ) : null}
-            {resultError ? <div className="whitespace-pre-line rounded-xl bg-[var(--theme-color-semantic-danger-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)]">{resultError}</div> : null}
-            {controlStopNotice ? <div role="status" className="rounded-xl bg-[var(--theme-color-panel-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-text-muted)]">{controlT(controlStopNotice)}</div> : null}
+            {showRun && resultError ? <div className="whitespace-pre-line rounded-xl bg-[var(--theme-color-semantic-danger-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)]">{resultError}</div> : null}
+            {showRun && controlStopNotice ? <div role="status" className="rounded-xl bg-[var(--theme-color-panel-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-text-muted)]">{controlT(controlStopNotice)}</div> : null}
             {medleyProgress ? (
               <div className="whitespace-pre-line rounded-xl bg-[var(--theme-color-semantic-info-background)] p-3 text-center text-sm font-semibold leading-6 text-[var(--theme-color-semantic-info-foreground)]">
                 <LoadingSpinner className="mr-1 align-middle" />
@@ -3682,6 +3388,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
             <ScoreControlRoute result={controlRun.result} perfectRate={controlRun.perfectRate}
               caption={{ mode: controlT("mode"), eventType: eventTypesT(controlRun.eventType), liveType: getLiveLabel(controlRun.liveType, controlRun.eventType, liveLabelMap) }}
               renderCard={(card, slot) => <TeamBuilderCardTile key={getDisplayCardKey(card)}
+                size={slot === undefined ? "default" : "compact"}
                 card={card} metadata={resultCardMetadata[String(card.cardId)]} characters={data.characters}
                 skills={data.skills} displayServer={resultCardServer} badge={slot !== undefined ? String(slot + 1) : undefined}
                 leader={slot === 2} showPower={false} />}
@@ -3689,7 +3396,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           ) : null}
           {medleyProgress ? (
             <div className="space-y-4">
-              <h2 className="text-xl font-bold text-[var(--theme-color-text-default)]">{labelsT("results")}</h2>
+              <Heading as="h2" visualRole="section" className="team-builder-content-inset">{labelsT("results")}</Heading>
               <MedleyProgressCard
                 progress={medleyProgress}
                 cardMetadata={resultCardMetadata}
@@ -3702,11 +3409,12 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           ) : null}
           {result && displayedSearchResults.length > 0 ? (
             <div className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-xl font-bold text-[var(--theme-color-text-default)]">{labelsT("results")}</h2>
+              <div className="team-builder-content-inset flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <Heading as="h2" visualRole="section">{labelsT("results")}</Heading>
+                {resultProofStatusLabel && <span className="text-sm font-semibold text-[var(--theme-color-text-muted)]">{resultProofStatusLabel}</span>}
               </div>
               {resultIsMedley || resultEventPointMode !== "none" ? (
-                <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4 text-sm sm:items-center">
+                <div className="team-builder-content-inset flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-[var(--theme-color-border-subtle)] py-2 text-sm">
                   {resultIsMedley ? (
                     <ResultOptionControl label="Live Boost">
                       <Segment value={resultLiveBoostCount} options={LIVE_BOOST_OPTIONS} onChange={setResultLiveBoostCount} labels={MEDLEY_LIVE_BOOST_LABELS} />
@@ -3734,11 +3442,38 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                 </div>
               ) : null}
               <div className="flex flex-col gap-3">
+                {displayedSearchResults.map((item) => (
+                  isMedleySearchResult(item) ? (
+                    <MedleyResultCard
+                      key={item.rank}
+                      result={item}
+                      cardMetadata={resultCardMetadata}
+                      characters={data.characters}
+                      skills={data.skills}
+                      displayServer={resultCardServer}
+                      songs={displayedMedleySongs}
+                      liveBoostCount={resultMedleyLiveBoostCount}
+                    />
+                  ) : (
+                    <ResultCard
+                      key={item.rank}
+                      result={item}
+                      cardMetadata={resultCardMetadata}
+                      characters={data.characters}
+                      skills={data.skills}
+                      displayServer={resultCardServer}
+                      displayLiveBoostCount={resultLiveBoostCount}
+                      displayChallengeCpCost={resultChallengeCpCost}
+                      displayPlacement={resultPlacement}
+                      displayFestivalResult={resultFestivalResult}
+                    />
+                  )
+                ))}
                 {isMedleySearchResponse(result) && (result.maximumScoreCandidate || additionalMedleyCandidates.length > 0) ? (
-                  <div className="order-2 space-y-3">
-                    <div>
-                      <div className="text-sm font-bold text-[var(--theme-color-text-default)]">{labelsT("evaluatedCandidates")}</div>
-                      <div className="mt-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">
+                  <div className="space-y-3">
+                    <div className="team-builder-content-inset">
+                      <Heading as="h3" visualRole="subsection">{labelsT("evaluatedCandidates")}</Heading>
+                      <div className="mt-1 text-sm leading-5 text-[var(--theme-color-text-muted)]">
                         {labelsT("evaluatedCandidatesDescription")}
                       </div>
                     </div>
@@ -3776,48 +3511,19 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                     ))}
                   </div>
                 ) : null}
-                {displayedSearchResults.map((item) => (
-                  isMedleySearchResult(item) ? (
-                    <MedleyResultCard
-                      key={item.rank}
-                      result={item}
-                      cardMetadata={resultCardMetadata}
-                      characters={data.characters}
-                      skills={data.skills}
-                      displayServer={resultCardServer}
-                      songs={displayedMedleySongs}
-                      liveBoostCount={resultMedleyLiveBoostCount}
-                    />
-                  ) : (
-                    <ResultCard
-                      key={item.rank}
-                      result={item}
-                      cardMetadata={resultCardMetadata}
-                      characters={data.characters}
-                      skills={data.skills}
-                      displayServer={resultCardServer}
-                      displayLiveBoostCount={resultLiveBoostCount}
-                      displayChallengeCpCost={resultChallengeCpCost}
-                      displayPlacement={resultPlacement}
-                      displayFestivalResult={resultFestivalResult}
-                    />
-                  )
-                ))}
               </div>
-              <div className="rounded-2xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-4 text-sm text-[var(--theme-color-text-muted)]">
+              <div className="team-builder-content-inset border-t border-[var(--theme-color-border-subtle)] pt-2 text-xs text-[var(--theme-color-text-muted)]">
                 <ListFilter className="mr-2 inline h-4 w-4" />
                 {isMedleySearchResponse(result)
                   ? `${labelsT("evaluatedCandidates")}: ${formatNumber(result.candidates.length, locale)}`
                   : `${labelsT("candidateCards", { count: result.stats.candidateCardCount })} / ${labelsT("areaItemConfigurationCount", { count: result.stats.areaItemConfigurationCount })}`}
-                {resultProofStatusLabel ? ` / ${resultProofStatusLabel}` : ""}
                 {!isMedleySearchResponse(result) && result.stats.supportBandEnabled
                   ? ` / ${labelsT("supportStats", { candidateCount: result.stats.supportCandidateCount, evaluationCount: result.stats.supportEvaluationCount })}`
                   : ""}
               </div>
             </div>
           ) : null}
-        </section>
-      ) : null}
+      </Tabs.Content>
 
       {isCardPickerOpen ? (
         <DynamicBandoriCardPickerDialog
@@ -3862,57 +3568,75 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
         />
       ) : null}
 
-      <div className="flex flex-col gap-3 border-t border-[var(--theme-color-border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-end">
-        <div className="flex w-full justify-end gap-2">
-          {STEPS.map((step, index) => (
-            activeStep === step.id && STEPS[index + 1] ? (
-              <button
-                key={step.id}
-                type="button"
-                onClick={() => setActiveStep(STEPS[index + 1].id)}
-                className="hhwx-control rounded-full border px-4 py-2 text-sm font-semibold"
-              >
-                {labelsT("nextStep", { step: stepsT(STEPS[index + 1].id) })}
-              </button>
-            ) : null
-          ))}
+      {STEPS.map((step, index) => activeStep === step && STEPS[index + 1] && (
+        <div key={step} className="flex justify-end py-4 sm:py-2">
+          <button type="button" className="hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
+            onClick={() => selectStep(STEPS[index + 1])}>
+            {labelsT("nextStep", { step: stepsT(STEPS[index + 1]) })}
+          </button>
         </div>
-      </div>
-    </div>
+      ))}
+    </>
   );
 }
 
 export default function BandoriTeamBuilderPage() {
   const t = useTranslations("bandori.teamBuilder");
+  const stepsT = useTranslations("bandori.teamBuilder.steps");
   const statesT = useTranslations("bandori.teamBuilder.states");
-  const { userId, authReady, profile, loadingProfile, profileError } = useLocalizedAccountProfile();
+  const { userId, authReady, profile, loadingProfile, profileError, loadProfile } = useLocalizedAccountProfile();
+
+  const [activeStep, setActiveStep] = useState<StepId>("event");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  function selectStep(step: StepId) {
+    setActiveStep(step);
+    tabsRef.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus();
+  }
+  const canUseCalculator = authReady && !loadingProfile && !!userId && !profileError && !!profile?.emailVerified;
 
   return (
-    <BandoriAccountShell
-      title={t("title")}
-      description={null}
-      backHref={null}
-      hideEyebrow
-    >
-      {!authReady || loadingProfile ? (
-        <AccountLoadingState message={statesT("loadingAccount")} />
-      ) : !userId ? (
-        <AccountSignInState nextPath="/bandori/teambuilder" />
-      ) : profileError ? (
-        <AccountErrorState message={profileError} />
-      ) : profile?.emailVerified ? (
-        <TeamBuilderPanel key={userId} userId={userId} />
-      ) : (
-        <section className="rounded-2xl border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-6 shadow-xs">
-          <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
-          <div className="mt-5">
-            <Link href="/account/email" className="hhwx-accent-button">
-              {t("verifyAction")}
-            </Link>
-          </div>
-        </section>
-      )}
-    </BandoriAccountShell>
+    <BandoriPageShell spaced={false}>
+      <main className="team-builder">
+        <Tabs.Root value={activeStep} onValueChange={(value) => setActiveStep(value as StepId)}>
+          <header className="hhwx-panel border border-b-0">
+            <h1 className="sr-only" id="team-builder-title">{t("title")}</h1>
+            <Tabs.List asChild ref={tabsRef} aria-labelledby="team-builder-title">
+              <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
+                {STEPS.map((id, index) => (
+                  <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator} data-team-step={id}>
+                    <SectionTab label={stepsT(id)} icon={STEP_ICONS[id]}>
+                      {index === 0 && <SectionTabIndicator selection={activeStep} />}
+                    </SectionTab>
+                  </Tabs.Trigger>
+                ))}
+              </SectionTabs>
+            </Tabs.List>
+          </header>
+          {canUseCalculator ? (
+            <TeamBuilderPanel key={userId} userId={userId} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
+          ) : (
+            <Tabs.Content value={activeStep} className="hhwx-panel border">
+              {!authReady || loadingProfile ? (
+                <AccountLoadingState message={statesT("loadingAccount")} />
+              ) : !userId ? (
+                <AccountSignInState nextPath="/bandori/teambuilder" />
+              ) : profileError ? (
+                <LoadingError onRetry={() => void loadProfile()} className="py-12" />
+              ) : (
+                <section className="m-3 border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-3 sm:m-6 sm:p-4">
+                  <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
+                  <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
+                  <div className="mt-5">
+                    <Link href="/account/email" className="hhwx-accent-button">
+                      {t("verifyAction")}
+                    </Link>
+                  </div>
+                </section>
+              )}
+            </Tabs.Content>
+          )}
+        </Tabs.Root>
+      </main>
+    </BandoriPageShell>
   );
 }

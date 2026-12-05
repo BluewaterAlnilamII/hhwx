@@ -1,9 +1,10 @@
 "use client";
 
+import Heading from "@/components/Heading";
 import LoadingIndicator from "@/components/LoadingIndicator";
 import { useTranslations } from "next-intl";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
-import Heading from "@/components/Heading";
+import { BandoriDetailRow } from "@/components/bandori/BandoriDetailLayout";
 import {
   buildBandoriCardAttributeIconUrl,
   buildBandoriCharacterIconUrl,
@@ -167,20 +168,24 @@ function readMasterRankBonusGroups(eventBonus: BandoriEventBonus | null) {
     }));
 }
 
+export const eventInfoPanelClassName = "hhwx-panel border p-5 sm:p-6 [&_dd]:leading-[1.6]";
+
+export function EventTypeBadge({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex rounded-full border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] px-3 py-1 text-[var(--theme-color-semantic-info-foreground)]">{children}</span>;
+}
+
 function BonusChip({
   children,
   tone = "default",
   compact = false,
 }: {
   children: React.ReactNode;
-  tone?: "default" | "accent" | "muted";
+  tone?: "default" | "muted";
   compact?: boolean;
 }) {
-  const toneClassName = tone === "accent"
-    ? "border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] text-[var(--theme-color-semantic-info-foreground)]"
-    : tone === "muted"
-      ? "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)]"
-      : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)]";
+  const toneClassName = tone === "muted"
+    ? "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)]"
+    : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)]";
   return (
     <span className={cn(
       "inline-flex items-center rounded-full border text-sm font-semibold shadow-xs",
@@ -263,41 +268,23 @@ function EventBonusInfoRow({
   children,
   variant,
   mobileLayout = "inline",
+  alignToFirstChip = false,
 }: {
   label: string;
   children: React.ReactNode;
   variant: "card" | "embedded";
   mobileLayout?: "inline" | "stacked";
+  alignToFirstChip?: boolean;
 }) {
-  const LabelElement = variant === "embedded" ? "dt" : "div";
-  const ValueElement = variant === "embedded" ? "dd" : "div";
-
   return (
-    <div className={cn(
-      "grid gap-2",
-      variant === "card" && "md:grid-cols-[7rem_1fr] md:items-start",
-      variant === "embedded" && [
-        "border-b border-[var(--theme-color-border-subtle)] py-3 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5",
-        mobileLayout === "inline"
-          ? "grid-cols-[7rem_minmax(0,1fr)] items-center gap-3"
-          : "grid-cols-1 items-start gap-1",
-      ],
-    )}>
-      <LabelElement className={cn(
-        "text-sm font-semibold",
-        variant === "embedded"
-          ? "leading-5 text-[var(--theme-color-text-muted)]"
-          : "pt-1 text-[var(--theme-color-text-muted)]",
-      )}>
-        {label}
-      </LabelElement>
-      <ValueElement className={cn(
-        "flex min-w-0 flex-wrap items-center gap-2",
-        variant === "embedded" && "justify-end",
-      )}>
+    <BandoriDetailRow label={alignToFirstChip ? <span className="flex min-h-9 items-center">{label}</span> : label}
+      mobileLayout={mobileLayout} divided={variant === "embedded"}
+      alignment={alignToFirstChip || mobileLayout === "stacked" ? "start" : "center"}
+      className={variant === "card" ? "grid-cols-[4.25rem_minmax(0,1fr)] gap-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-2" : undefined}>
+      <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-2", variant === "card" ? "text-left" : "justify-end")}>
         {children}
-      </ValueElement>
-    </div>
+      </div>
+    </BandoriDetailRow>
   );
 }
 
@@ -397,11 +384,11 @@ export default function BandoriEventBonusPanel({
   const pointPercent = eventBonus?.pointPercent ?? null;
   const parameterPercent = eventBonus?.parameterPercent ?? null;
   const matchBonusPercent = parameterPercent !== null && parameterPercent !== 0 ? parameterPercent : pointPercent;
-  const RowsContainer = variant === "embedded" ? "dl" : "div";
-  const attributeLabel = variant === "embedded" ? "加成属性" : labelsT("attribute");
-  const characterLabel = variant === "embedded" ? "加成角色" : labelsT("character");
-  const parameterLabel = variant === "embedded" ? "加成参数" : labelsT("parameter");
-  const cardsLabel = variant === "embedded" ? "加成卡牌" : labelsT("cards");
+  const overviewT = useTranslations("bandori.events.info");
+  const attributeLabel = variant === "embedded" ? overviewT("bonusAttribute") : labelsT("attribute");
+  const characterLabel = variant === "embedded" ? overviewT("bonusCharacters") : labelsT("character");
+  const parameterLabel = variant === "embedded" ? overviewT("bonusParameters") : labelsT("parameter");
+  const cardsLabel = variant === "embedded" ? overviewT("bonusCards") : labelsT("cards");
   const memberCards = memberItems.map((item) => {
     const characterId = toInteger(item.metadata?.characterId);
     const bandId = characterId === null
@@ -424,16 +411,14 @@ export default function BandoriEventBonusPanel({
   return (
     <section className={cn(
       variant === "card"
-        ? "hhwx-panel border p-4 sm:p-5"
+        ? eventInfoPanelClassName
         : "min-w-0",
     )}>
       {variant === "card" ? (
-        <div className="flex flex-col gap-2 border-b border-[var(--theme-color-border-subtle)] pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <Heading as="h2" visualRole="subsection" className="text-base">{labelsT("eventBonus")}</Heading>
-          {loading ? (
-            <LoadingIndicator compact label={labelsT("loadBonus")} />
-          ) : null}
-        </div>
+        <>
+          <Heading as="h2" visualRole="subsection">{labelsT("eventBonus")}</Heading>
+          {loading && <LoadingIndicator compact label={labelsT("loadBonus")} />}
+        </>
       ) : null}
 
       {variant === "embedded" && loading ? (
@@ -448,10 +433,10 @@ export default function BandoriEventBonusPanel({
         </div>
       ) : null}
 
-      <RowsContainer className={cn(variant === "card" ? "mt-4 space-y-4" : "divide-y-0")}>
+      <dl className={variant === "card" ? "mt-3 grid gap-y-3" : undefined}>
         {variant === "card" ? (
           <EventBonusInfoRow label={labelsT("type")} variant={variant}>
-            <BonusChip tone="accent">{eventTypeLabel}</BonusChip>
+            <EventTypeBadge>{eventTypeLabel}</EventTypeBadge>
             {!eventBonus && !loading ? <BonusChip tone="muted">{statesT("noEventBonusData")}</BonusChip> : null}
             {error ? (
               <span className="inline-flex rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-semantic-danger-background)] px-3 py-2 text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)]">
@@ -489,7 +474,7 @@ export default function BandoriEventBonusPanel({
         ) : null}
 
         {showMasterRank ? (
-          <EventBonusInfoRow label={labelsT("masterRank")} variant={variant}>
+          <EventBonusInfoRow label={labelsT("masterRank")} variant={variant} alignToFirstChip>
             {masterRankGroups.length > 0 ? masterRankGroups.map((group) => (
               <BonusChip key={group.rarity}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -519,7 +504,7 @@ export default function BandoriEventBonusPanel({
             <BonusChip compact>{scoreFormulaLabel}</BonusChip>
           </EventBonusInfoRow>
         ) : null}
-      </RowsContainer>
+      </dl>
     </section>
   );
 }

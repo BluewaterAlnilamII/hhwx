@@ -68,8 +68,9 @@ test("song ranking availability remains event-type driven", () => {
   assert.equal(isSongRankingDisabledEventType(null), false);
 });
 
-test("mode tabs use Radix state styling without a measured indicator", () => {
-  assert.match(modeTierControlsSource, /data-\[state=active\]:bg-/u);
+test("mode tabs style the active Radix trigger and position the indicator by the selected mode", () => {
+  assert.match(modeTierControlsSource, /data-\[state=active\]:text-/u);
+  assert.match(modeTierControlsSource, /className="event-mode-indicator"[^>]*"--mode-index": TRACKING_MODE_OPTIONS\.indexOf\(trackingMode\)/u);
   assert.doesNotMatch(modeTierControlsSource, /modeIndicator|getBoundingClientRect|ResizeObserver|requestAnimationFrame/u);
   assert.doesNotMatch(trackerPageSource, /modeIndicator|modeTabsListRef|modeTriggerRefs|updateModeIndicator/u);
 });

@@ -41,7 +41,9 @@ test("regional history never creates tracker latest or Broadcast capabilities", 
 
 test("regional schedules, comparison requests, and caches use the selected server", () => {
   assert.doesNotMatch(trackerDataSource, /resolveBandoriEventScheduleWindow/u);
-  assert.match(trackerDataSource, /resolveBandoriEventServerScheduleWindow\(event, server\)/u);
+  assert.match(trackerDataSource, /useBandoriEventChoices\(eventCatalog, server\)/u);
+  const choicesSource = readSource("../src/app/[locale]/bandori/useBandoriEventChoices.ts");
+  assert.match(choicesSource, /resolveBandoriEventServerScheduleWindow\(event, server\)/u);
   assert.match(comparisonDataSource, /getBandoriServerCode\(server\).*config\.targetType/su);
   assert.match(comparisonDataSource, /tracker\/data\?server=\$\{server\}/u);
   assert.match(comparisonDataSource, /liveSnapshot\.server !== getBandoriServerCode\(server\)/u);

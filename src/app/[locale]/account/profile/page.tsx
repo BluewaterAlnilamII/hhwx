@@ -132,17 +132,18 @@ export default function AccountProfilePage() {
           </div>
 
           <form onSubmit={handleSubmit} className="rounded-3xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] p-6 shadow-xs">
-            <label htmlFor="profile-username" className="inline-block text-sm font-medium text-[var(--theme-color-text-default)]">
+            <span id="profile-username-label" className="inline-block text-sm font-medium text-[var(--theme-color-text-default)]">
               {t("usernameLabel")}
-            </label>
+            </span>
             <input
                 id="profile-username"
+                aria-labelledby="profile-username-label"
                 type="text"
                 value={usernameInput}
                 onChange={(event) => setUsernameInput(event.target.value)}
                 {...usernameValidationProps}
                 aria-describedby="profile-nickname-hint"
-                className="hhwx-control mt-2 w-full rounded-2xl border px-4 py-3 transition"
+                className="hhwx-field hhwx-control mt-2 w-full rounded-2xl border px-4 transition"
                 placeholder={t("usernamePlaceholder")}
               />
             <p id="profile-nickname-hint" className="mt-2 text-xs leading-5 text-[var(--theme-color-text-muted)]">{t("usernameDescription")}</p>
