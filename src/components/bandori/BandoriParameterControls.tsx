@@ -45,7 +45,7 @@ export function BandoriChoiceButton({ className, children, ...props }: Component
   }, [moveIndicator, selected]);
 
   return <button type="button" {...props} className={cn(
-    "relative inline-flex min-h-[calc(var(--spacing-control)-2px)] min-w-8 items-center justify-center rounded-full px-2.5 hhwx-compact-choice whitespace-nowrap sm:min-w-10 sm:px-3",
+    "hhwx-button relative inline-flex min-h-[calc(var(--spacing-control)-2px)] min-w-8 items-center justify-center rounded-full px-2.5 hhwx-compact-choice whitespace-nowrap sm:min-w-10 sm:px-3",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
     selected
       ? "text-[var(--theme-color-selection-subtle-foreground)]"

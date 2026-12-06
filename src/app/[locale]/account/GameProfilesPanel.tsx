@@ -696,7 +696,7 @@ export default function GameProfilesPanel() {
               <button
                 type="button"
                 onClick={copyChallenge}
-                className="hhwx-control rounded-xl border px-3 py-2 text-sm font-semibold"
+                className="hhwx-button hhwx-control rounded-xl border px-3 py-2 text-sm font-semibold"
               >
                 {copiedChallenge ? t("bind.copied") : t("bind.copy")}
               </button>
@@ -706,7 +706,7 @@ export default function GameProfilesPanel() {
               type="button"
               onClick={verifyChallenge}
               disabled={writeBusy}
-              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-5 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+              className="hhwx-button mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-5 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
             >
               {busyAction?.type === "verify" ? <LoadingSpinner className="text-current" /> : null}
               {busyAction?.type === "verify" ? t("bind.verifying") : t("bind.verify")}
@@ -795,14 +795,14 @@ export default function GameProfilesPanel() {
                       {rowTask ? (
                         <>
                           <button type="button" onClick={confirmLogin} disabled={!syncConsent || writeBusy}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-4 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
+                            className="hhwx-button inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-4 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
                             {isSyncing && <LoadingSpinner className="text-current" />}
                             {isSyncing ? t("uidManagement.syncing") : t("uidManagement.confirmLogin")}
                           </button>
                           <button type="button" onClick={() => {
                             if (!loginAction.current) finishLogin(binding.gameUid);
                           }} disabled={writeBusy}
-                            className="hhwx-control inline-flex h-10 items-center justify-center rounded-2xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">
+                            className="hhwx-button hhwx-control inline-flex h-10 items-center justify-center rounded-2xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">
                             {t("uidManagement.cancelLogin")}
                           </button>
                         </>
@@ -812,7 +812,7 @@ export default function GameProfilesPanel() {
                             type="button"
                             onClick={() => syncAutoProfile(binding.gameUid)}
                             disabled={!GAME_PROFILE_SYNC_ENABLED || !syncConsent || writeBusy || loginTask !== null || syncLimitReached}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-4 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                            className="hhwx-button inline-flex h-10 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-color-action-success-background)] px-4 text-sm font-semibold text-[var(--theme-color-action-success-foreground)] transition hover:bg-[var(--theme-color-action-success-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
                           >
                             {isSyncing ? <LoadingSpinner className="text-current" /> : <RefreshCw className="h-4 w-4" />}
                             {!GAME_PROFILE_SYNC_ENABLED ? t("uidManagement.syncPaused") : isSyncing ? t("uidManagement.generatingLoginLink") : profile ? t("uidManagement.resync") : t("uidManagement.sync")}
@@ -821,7 +821,7 @@ export default function GameProfilesPanel() {
                             type="button"
                             onClick={() => unbindGameUid(binding)}
                             disabled={writeBusy}
-                            data-tone="danger" className="hhwx-control inline-flex h-10 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold"
+                            data-tone="danger" className="hhwx-button hhwx-control inline-flex h-10 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold"
                           >
                             {isUnbinding ? <LoadingSpinner className="text-current" /> : <Trash2 className="h-4 w-4" />}
                             {isUnbinding ? t("uidManagement.unbinding") : t("uidManagement.unbind")}
@@ -881,7 +881,7 @@ export default function GameProfilesPanel() {
             type="button"
             onClick={importProfile}
             disabled={writeBusy || !importText.trim() || manualProfileCount >= USER_GAME_MANUAL_PROFILE_LIMIT}
-            className="hhwx-control mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] sm:w-auto"
+            className="hhwx-button hhwx-control mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] sm:w-auto"
           >
             {busyAction?.type === "import" ? <LoadingSpinner className="text-current" /> : <Upload className="h-4 w-4" />}
             {busyAction?.type === "import" ? t("manual.importing") : t("manual.import")}
@@ -946,7 +946,7 @@ export default function GameProfilesPanel() {
                         type="button"
                         onClick={() => exportProfile(profile)}
                         disabled={writeBusy}
-                        className={`inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] ${profileExported ? "border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-semantic-success-background)] text-[var(--theme-color-semantic-success-foreground)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)] hover:border-[var(--theme-color-action-secondary-border)] hover:text-[var(--theme-color-action-secondary-foreground)]"}`}
+                        className={`hhwx-button inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] ${profileExported ? "border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-semantic-success-background)] text-[var(--theme-color-semantic-success-foreground)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)] hover:border-[var(--theme-color-action-secondary-border)] hover:text-[var(--theme-color-action-secondary-foreground)]"}`}
                       >
                         {isExportingProfile ? <LoadingSpinner className="text-current" /> : profileExported ? <CheckCircle2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
                         {isExportingProfile ? t("list.exporting") : profileExported ? t("list.exported") : t("list.export")}
@@ -956,7 +956,7 @@ export default function GameProfilesPanel() {
                           type="button"
                           onClick={() => migrateLocalProfile(profile.localProfile as LocalGameProfileSummary)}
                           disabled={writeBusy || !localProfileCanMigrate}
-                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                          className="hhwx-button hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
                         >
                           {isUploading ? <LoadingSpinner className="text-current" /> : <Upload className="h-4 w-4" />}
                           {isUploading ? t("list.migrating") : profile.cloudProfile ? t("list.updateCloud") : t("list.migrate")}
@@ -967,7 +967,7 @@ export default function GameProfilesPanel() {
                           type="button"
                           onClick={() => copyProfile(profile)}
                           disabled={writeBusy || manualProfileCount >= USER_GAME_MANUAL_PROFILE_LIMIT}
-                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                          className="hhwx-button hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
                         >
                           {isCopying ? <LoadingSpinner className="text-current" /> : <Copy className="h-4 w-4" />}
                           {isCopying ? t("list.copying") : t("list.copy")}
@@ -977,7 +977,7 @@ export default function GameProfilesPanel() {
                         type="button"
                         onClick={() => deleteProfile(profile)}
                         disabled={writeBusy}
-                        data-tone="danger" className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold"
+                        data-tone="danger" className="hhwx-button hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold"
                       >
                         {isDeleting ? <LoadingSpinner className="text-current" /> : <Trash2 className="h-4 w-4" />}
                         {isDeleting ? t("list.deleting") : t("list.delete")}

@@ -53,8 +53,8 @@ export default function SongDetailPageClient({ songId, detail }: { songId: numbe
     {images.error ? <div role="alert" className="hhwx-catalog-error rounded-2xl border p-5 text-sm font-bold">
       {commonT(images.value ? "states.refreshFailed" : "states.loadFailed")}{" "}<RetryButton onClick={images.refresh} />
     </div> : null}
-    <SongDetailTabs value="info" simulatorDisabled labels={{ label: t("detail.view.label"), info: t("detail.view.info"), simulator: t("detail.view.simulator"), unavailable: t("detail.simulatorUnavailable") }} />
-    <div id="song-panel-info" role="tabpanel" aria-labelledby="song-tab-info">
+    <SongDetailTabs value="info" labels={{ label: t("detail.view.label"), info: t("detail.view.info"), simulator: t("detail.view.simulator"), unavailable: t("detail.simulatorUnavailable") }} />
+    <div id="song-panel-info" role="region" aria-labelledby="song-tab-info">
       <section className="hhwx-panel border p-4 sm:p-6">
         {region.charts.length ? <div className="mb-4 flex max-w-full items-center gap-2">
           <SongDifficultyControls label={t("difficultyLabel")} value={selected?.difficulty ?? null}
@@ -78,6 +78,5 @@ export default function SongDetailPageClient({ songId, detail }: { songId: numbe
         </dl>
       </section>
     </div>
-    <div id="song-panel-simulator" role="tabpanel" aria-labelledby="song-tab-simulator" hidden />
   </PageShell>;
 }

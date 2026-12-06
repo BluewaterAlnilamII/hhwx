@@ -98,7 +98,7 @@ function ArtToggle({
         type="button"
         aria-pressed={trainType === "normal"}
         onClick={() => onChange("normal")}
-        className="inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
+        className="hhwx-button inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
       >
         <RotateCcw className="h-4 w-4" aria-hidden="true" />
         {normalLabel}
@@ -107,7 +107,7 @@ function ArtToggle({
         type="button"
         aria-pressed={trainType === "after_training"}
         onClick={() => onChange("after_training")}
-        className="inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
+        className="hhwx-button inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
       >
         <RotateCcw className="h-4 w-4" aria-hidden="true" />
         {afterTrainingLabel}

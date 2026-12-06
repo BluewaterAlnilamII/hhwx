@@ -216,19 +216,19 @@ export default function ImageViewer({ src, alt, label, labels, loading = false, 
           <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 sm:px-5">
             <div className="truncate text-sm font-black text-white">{label}</div>
             <Dialog.Close asChild>
-              <button type="button" aria-label={labels.close} title={labels.close} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20">
+              <button type="button" aria-label={labels.close} title={labels.close} className="hhwx-button inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20">
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </Dialog.Close>
           </div>
           <div ref={bindGestures} className="relative min-h-0 flex-1 touch-none overflow-hidden overscroll-contain">
             {onPrevious ? (
-              <button type="button" onClick={() => changeImage(onPrevious)} aria-label={labels.previous} title={labels.previous} className="fixed left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-sm transition hover:bg-white/22 sm:left-6">
+              <button type="button" onClick={() => changeImage(onPrevious)} aria-label={labels.previous} title={labels.previous} className="hhwx-button fixed left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-sm transition hover:bg-white/22 sm:left-6">
                 <ChevronLeft className="h-6 w-6" aria-hidden="true" />
               </button>
             ) : null}
             {onNext ? (
-              <button type="button" onClick={() => changeImage(onNext)} aria-label={labels.next} title={labels.next} className="fixed right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-sm transition hover:bg-white/22 sm:right-6">
+              <button type="button" onClick={() => changeImage(onNext)} aria-label={labels.next} title={labels.next} className="hhwx-button fixed right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-sm transition hover:bg-white/22 sm:right-6">
                 <ChevronRight className="h-6 w-6" aria-hidden="true" />
               </button>
             ) : null}

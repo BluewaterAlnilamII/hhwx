@@ -48,7 +48,7 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
         <select aria-label={t("filters.sort")} value={filter.sortBy} onChange={(event) => onChange({ sortBy: event.target.value as OurNotesCardFilter["sortBy"] })} className="hhwx-field hhwx-control min-w-0 flex-1 sm:min-w-64 sm:flex-none">
           {OURNOTES_SORTS.map((sort) => <option value={sort} key={sort}>{t(`sort.${sort}`)}</option>)}
         </select>
-        <button type="button" className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" onClick={() => onChange({ direction: filter.direction === "desc" ? "asc" : "desc" })}>
+        <button type="button" className="hhwx-button hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" onClick={() => onChange({ direction: filter.direction === "desc" ? "asc" : "desc" })}>
           {filter.direction === "desc" ? <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" /> : <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />}{t(`sort.${filter.direction}`)}
         </button>
       </FilterRow>

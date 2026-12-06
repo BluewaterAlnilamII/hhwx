@@ -19,7 +19,7 @@ export default function SortableSongRow({ id, title, editing, disabled, children
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
   const label = t("reorder", { name: title });
   return children({ rowRef: setNodeRef, listeners, style: { transform: CSS.Transform.toString(transform && { ...transform, x: 0 }), transition },
-    dragging: isDragging, handle: editing && <button type="button" className={styles.handle} ref={setActivatorNodeRef}
+    dragging: isDragging, handle: editing && <button type="button" className={`hhwx-drag-handle ${styles.handle}`} ref={setActivatorNodeRef}
       {...attributes} onPointerDown={e => listeners?.onPointerDown?.(e)} onKeyDown={e => listeners?.onKeyDown?.(e)}
       aria-disabled={disabled} aria-label={label} title={label}><GripVertical size={17} /></button> });
 }

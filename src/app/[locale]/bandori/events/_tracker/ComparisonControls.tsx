@@ -109,7 +109,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showInstantProjection}
               onClick={() => setShowInstantProjection((prev) => !prev)}
-              className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-red-300)] [--toggle-foreground:var(--color-red-600)] dark:[--toggle-foreground:var(--color-red-300)]"
+              className="hhwx-button hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-red-300)] [--toggle-foreground:var(--color-red-600)] dark:[--toggle-foreground:var(--color-red-300)]"
             >
               <span className={`h-2.5 w-2.5 rounded-full ${showInstantProjection ? "bg-red-500" : "bg-[var(--theme-color-border-subtle)]"}`} />
               {t("instantProjection")}
@@ -119,7 +119,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showDayProjection}
               onClick={() => setShowDayProjection((prev) => !prev)}
-              className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-blue-300)] [--toggle-foreground:var(--color-blue-600)] dark:[--toggle-foreground:var(--color-blue-300)]"
+              className="hhwx-button hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-blue-300)] [--toggle-foreground:var(--color-blue-600)] dark:[--toggle-foreground:var(--color-blue-300)]"
             >
               <span className={`h-2.5 w-2.5 rounded-full ${showDayProjection ? "bg-blue-500" : "bg-[var(--theme-color-border-subtle)]"}`} />
               {t("dayProjection")}
@@ -130,7 +130,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                 type="button"
                 aria-pressed={showBestdoriPrediction}
                 onClick={() => setShowBestdoriPrediction((prev) => !prev)}
-                className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--eventtracker-bestdori-color)] [--toggle-foreground:var(--eventtracker-bestdori-color)]"
+                className="hhwx-button hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--eventtracker-bestdori-color)] [--toggle-foreground:var(--eventtracker-bestdori-color)]"
                 title={showBestdoriPrediction && bestdoriPrediction.status === "no-data"
                   ? t("predictionUnavailable")
                   : t("showPrediction")}
@@ -164,7 +164,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   type="button"
                   aria-pressed={config.enabled}
                   onClick={() => onToggleComparison(config.id)}
-                  className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice"
+                  className="hhwx-button hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice"
                   style={{ "--line-color": color } as CSSProperties}
                   title={label}
                 >
@@ -247,7 +247,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = index;
                   onRemoveComparison(config.id);
                 }}
-                data-tone="danger" className="hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice sm:h-9"
+                data-tone="danger" className="hhwx-button hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice sm:h-9"
                 aria-label={t("removeLine")}
               >
                 <X size={13} />
@@ -266,7 +266,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               title={comparisonConfigs.length >= MAX_COMPARISON_LINES
                 ? t("maxLines", { count: MAX_COMPARISON_LINES })
                 : t("addLine")}
-              data-tone="success" className="hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice disabled:opacity-60 sm:h-9"
+              data-tone="success" className="hhwx-button hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice disabled:opacity-60 sm:h-9"
             >
               <Plus size={15} />
               {t("addComparison")}
@@ -278,7 +278,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = 0;
                   onRemoveAllComparisons();
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 hhwx-compact-choice text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9"
+                className="hhwx-button inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 hhwx-compact-choice text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9"
                 aria-label={t("removeAllLines")}
                 title={t("removeAllLines")}
               >

@@ -207,7 +207,7 @@ const FULLSCREEN_STAGE_HEIGHT_DVW = BANDORI_NATIVE_STAGE_SIZE.height
   / BANDORI_NATIVE_STAGE_SIZE.width
   * 100;
 const FULLSCREEN_OVERLAY_BUTTON_CLASS_NAME =
-  "pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-slate-950/65 text-white shadow-lg outline-hidden backdrop-blur-sm transition hover:bg-slate-950/80 focus-visible:ring-2 focus-visible:ring-white/85 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950/65";
+  "hhwx-button pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-slate-950/65 text-white shadow-lg outline-hidden backdrop-blur-sm transition hover:bg-slate-950/80 focus-visible:ring-2 focus-visible:ring-white/85 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950/65";
 const FULLSCREEN_OVERLAY_ACTIVE_BUTTON_CLASS_NAME =
   "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] hover:bg-[var(--theme-color-action-accent-background-hover)]";
 // Frame stepping follows a stable simulator clock instead of the display's
@@ -2620,7 +2620,7 @@ export default function ChartSimulatorRuntime({
               aria-pressed={activeTab === tab}
               disabled={tab === "fullChart" && !IS_FULL_CHART_VIEW_ENABLED}
               onClick={() => changeTab(tab)}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 ${activeTab === tab ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] shadow-sm ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]" : "text-[var(--theme-color-text-muted)] enabled:hover:bg-[var(--theme-color-control-background-hover)] enabled:hover:text-[var(--theme-color-text-default)]"}`}
+              className={`hhwx-button rounded-lg px-4 py-2 text-sm font-semibold outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 ${activeTab === tab ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] shadow-sm ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]" : "text-[var(--theme-color-text-muted)] enabled:hover:bg-[var(--theme-color-control-background-hover)] enabled:hover:text-[var(--theme-color-text-default)]"}`}
             >
               {t(`tabs.${tab}`)}
             </button>

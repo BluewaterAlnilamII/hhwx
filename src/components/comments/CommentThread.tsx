@@ -29,7 +29,7 @@ import { buildCommentDraftStorageKey } from "@/lib/comments/comment-drafts";
 import { CommentComposer } from "./CommentComposer";
 import { CommentItem } from "./CommentItem";
 
-const paginationButtonClassName = "inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--theme-color-text-default)] enabled:hover:bg-[var(--theme-color-control-background-hover)] enabled:hover:text-[var(--theme-color-action-secondary-foreground)] enabled:active:bg-[var(--theme-color-control-background-pressed)] disabled:text-[var(--theme-color-text-muted)] disabled:opacity-25";
+const paginationButtonClassName = "hhwx-button inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--theme-color-text-default)] enabled:hover:bg-[var(--theme-color-control-background-hover)] enabled:hover:text-[var(--theme-color-action-secondary-foreground)] enabled:active:bg-[var(--theme-color-control-background-pressed)] disabled:text-[var(--theme-color-text-muted)] disabled:opacity-25";
 
 function getDisplayDegreeKey(
   selection: Pick<AccountDisplayDegreeSelection, "server" | "degreeId">,
@@ -160,7 +160,7 @@ export default function CommentThread({
             disabled={apiBase === null || loading || refreshing}
             aria-label={t("actions.refresh")}
             title={t("actions.refresh")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] shadow-xs transition hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] disabled:cursor-not-allowed disabled:opacity-45"
+            className="hhwx-button inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] shadow-xs hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {loading || refreshing ? <LoadingSpinner /> : <RefreshCw size={17} />}
           </button>
@@ -269,7 +269,7 @@ export default function CommentThread({
                 disabled={loading}
                 aria-label={t("pagination.jumpLabel")}
                 title={t("pagination.jumpHint")}
-                className="h-6 w-10 rounded-md border border-transparent bg-transparent text-center text-sm font-semibold text-[var(--theme-color-text-default)] outline-hidden transition focus:border-[var(--theme-color-focus-ring)] focus:bg-[var(--theme-color-control-background)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-text-muted)]"
+                className="h-6 w-10 rounded-md border border-transparent bg-transparent text-center text-sm font-semibold text-[var(--theme-color-text-default)] outline-hidden focus:border-[var(--theme-color-focus-ring)] focus:bg-[var(--theme-color-control-background)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-text-muted)]"
               />
               <span className="mx-1 text-[var(--theme-color-text-muted)] opacity-50">/</span>
               <span className="min-w-8 text-center">{totalPages}</span>

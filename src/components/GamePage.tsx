@@ -502,7 +502,7 @@ export default function GamePage() {
                     {state.gamePhase !== "ended" ? (
                         <button
                             onClick={handleGiveUp}
-                            className="w-full max-w-[120px] px-3 py-2 bg-white/82 border border-gray-300 text-xs font-medium text-gray-600 rounded-full hover:bg-red-50 hover:border-red-300 hover:text-red-600 shadow-xs"
+                            className="hhwx-button w-full max-w-[120px] px-3 py-2 bg-white/82 border border-gray-300 text-xs font-medium text-gray-600 rounded-full hover:bg-red-50 hover:border-red-300 hover:text-red-600 shadow-xs"
                         >
                             {t("resign")}
                         </button>
@@ -510,13 +510,13 @@ export default function GamePage() {
                         <div className="flex flex-col gap-2 w-full max-w-[120px]">
                             <button
                                 onClick={handleRestart}
-                                className="w-full px-3 py-2 bg-linear-to-r from-blue-500 to-purple-600 text-white font-semibold rounded-full hover:opacity-90 shadow-xs text-xs"
+                                className="hhwx-button w-full px-3 py-2 bg-linear-to-r from-blue-500 to-purple-600 text-white font-semibold rounded-full hover:opacity-90 shadow-xs text-xs"
                             >
                                 {t("restart")}
                             </button>
                             <button
                                 onClick={handleReturnToSelect}
-                                className="w-full px-3 py-2 bg-white/82 border border-gray-300 text-xs font-medium text-gray-600 rounded-full hover:bg-white/92 shadow-xs"
+                                className="hhwx-button w-full px-3 py-2 bg-white/82 border border-gray-300 text-xs font-medium text-gray-600 rounded-full hover:bg-white/92 shadow-xs"
                             >
                                 {t("reselect")}
                             </button>
@@ -559,7 +559,7 @@ export default function GamePage() {
                 {state.gamePhase !== "ended" ? (
                     <button
                         onClick={handleGiveUp}
-                        className="mt-3 px-5 py-2 bg-white/82 border border-gray-300 text-sm font-medium text-gray-600 rounded-full hover:bg-red-50 hover:border-red-300 hover:text-red-600 transition-colors duration-200 shadow-xs"
+                        className="hhwx-button mt-3 px-5 py-2 bg-white/82 border border-gray-300 text-sm font-medium text-gray-600 rounded-full hover:bg-red-50 hover:border-red-300 hover:text-red-600 transition-colors duration-200 shadow-xs"
                     >
                         {t("resign")}
                     </button>
@@ -567,13 +567,13 @@ export default function GamePage() {
                     <div className="mt-3 flex flex-col gap-3">
                         <button
                             onClick={handleRestart}
-                            className="px-5 py-2 bg-linear-to-r from-blue-500 to-purple-600 text-white font-semibold rounded-full hover:opacity-90 transition text-sm shadow-xs"
+                            className="hhwx-button px-5 py-2 bg-linear-to-r from-blue-500 to-purple-600 text-white font-semibold rounded-full hover:opacity-90 transition text-sm shadow-xs"
                         >
                             {t("restart")}
                         </button>
                         <button
                             onClick={handleReturnToSelect}
-                            className="px-5 py-2 bg-white/82 border border-gray-300 text-sm font-medium text-gray-600 rounded-full hover:bg-white/92 transition-colors duration-200 shadow-xs"
+                            className="hhwx-button px-5 py-2 bg-white/82 border border-gray-300 text-sm font-medium text-gray-600 rounded-full hover:bg-white/92 transition-colors duration-200 shadow-xs"
                         >
                             {t("reselect")}
                         </button>

@@ -97,7 +97,7 @@ export default function FavoriteTimeline({ items, homeVisible, expanded, editing
     leavingForEvent.current = true;
   }
   return <>
-    {heading(<div className={styles.flags} data-heading-part="controls" role="group" aria-label={t("server")}>{regions.map(region => <button type="button" key={region.server}
+    {heading(<div className={styles.flags} data-heading-part="controls" role="group" aria-label={t("server")}>{regions.map(region => <button className="hhwx-button" type="button" key={region.server}
       aria-label={t("region." + getBandoriServerCode(region.server))} title={t("region." + getBandoriServerCode(region.server))}
       aria-pressed={region.server === server} onClick={() => {
         select(region.server);

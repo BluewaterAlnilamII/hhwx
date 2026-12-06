@@ -175,7 +175,7 @@ export function ChatMessageRow({ message, online = null, quickReactions, own, me
         <ContextMenu.Group data-chat-quick-reactions className="flex gap-1 p-1">
           {quickReactions.map(key => <ContextMenu.Item key={key} aria-label={t("reactWith", { emoji: key })}
             disabled={reacting || (muted && !selected(key))} onSelect={() => void toggle(key, selected(key), { remember: true })}
-            className={cn(itemClass, "cursor-default justify-center px-2", selected(key) && "bg-[var(--theme-color-selection-subtle-background)]")}>
+            className={cn(itemClass, "justify-center px-2", selected(key) && "bg-[var(--theme-color-selection-subtle-background)]")}>
             <CommentReactionEmoji emojiKey={key} size={24} />
           </ContextMenu.Item>)}
           <ContextMenu.Item className={itemClass} disabled={muted || reacting} aria-label={t("addReaction")} onSelect={showPicker}><SmilePlus size={20} /></ContextMenu.Item>

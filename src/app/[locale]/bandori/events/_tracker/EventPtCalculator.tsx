@@ -19,7 +19,7 @@ function subscribeDesktop(callback: () => void) {
 const desktopSnapshot = () => window.matchMedia(CALCULATOR_DESKTOP_QUERY).matches;
 const serverSnapshot = () => false;
 const controlClass = "event-calculator-control hhwx-field hhwx-control min-w-0 w-full tabular-nums";
-const iconClass = "hhwx-control inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border xl:h-8 xl:w-8 xl:[&>svg]:size-4";
+const iconClass = "hhwx-button hhwx-control inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border xl:h-8 xl:w-8 xl:[&>svg]:size-4";
 
 type Props = {
   open: boolean;

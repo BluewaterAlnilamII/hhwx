@@ -86,6 +86,7 @@ function BandoriFullCardSurface({
   isTrained,
   isResolving = false,
   loadingLabel,
+  onImageError,
   priority = false,
   className,
 }: {
@@ -95,11 +96,11 @@ function BandoriFullCardSurface({
   isTrained: boolean;
   isResolving?: boolean;
   loadingLabel: string;
+  onImageError: () => void;
   priority?: boolean;
   className?: string;
 }) {
   const commonT = useTranslations("common");
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const rarity = Math.min(5, Math.max(1, Math.trunc(metadata.rarity)));
   const frameName = getFullCardFrameName(rarity, metadata.attribute);
   const frameUrl = frameName ? buildBandoriFullCardFrameUrl(frameName) : null;
@@ -108,7 +109,6 @@ function BandoriFullCardSurface({
     : null;
   const bandIconUrl = metadata.bandId ? buildBandoriCardBandIconUrl(metadata.bandId) : null;
   const starIconUrl = buildBandoriRarityStarIconUrl(isTrained);
-  const isFailed = Boolean(src && failedSrc === src);
 
   return (
     <div className={cn(
@@ -120,7 +120,7 @@ function BandoriFullCardSurface({
         className="absolute overflow-hidden bg-[var(--theme-color-control-background-muted)]"
         style={FULL_CARD_ARTWORK_VIEWPORT_STYLE}
       >
-        {(src || isResolving) && !isFailed ? (
+        {src || isResolving ? (
           <LoadingImage
             src={src}
             alt={alt}
@@ -128,7 +128,7 @@ function BandoriFullCardSurface({
             loading={priority ? "eager" : "lazy"}
             decoding="async"
             className="h-full w-full object-cover"
-            onError={() => setFailedSrc(src)}
+            onError={onImageError}
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-sm font-bold text-[var(--theme-color-text-muted)]">
@@ -203,6 +203,7 @@ export function BandoriFullCardArt({
   loadingLabel,
   onOpen,
 }: BandoriFullCardArtProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = buildBandoriPublicAssetUrl(
     lookupBandoriCardImage(
       assetIndex,
@@ -212,20 +213,25 @@ export function BandoriFullCardArt({
     ),
   );
 
+  const imageFailed = src !== null && failedSrc === src;
+  const previewSrc = imageFailed ? null : src;
+
   return (
     <figure className="min-w-0">
       <button
         type="button"
+        data-preview-trigger={previewSrc ? "image" : "unavailable"}
         onClick={onOpen}
         aria-label={item.alt}
         className="group relative block w-full rounded-[2.4%] outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--theme-color-panel-background)]"
       >
         <BandoriFullCardSurface
           metadata={metadata}
-          src={src}
+          src={previewSrc}
           alt={item.alt}
           isTrained={item.isTrained}
-          isResolving={assetIndexLoading}
+          isResolving={assetIndexLoading && !imageFailed}
+          onImageError={() => setFailedSrc(src)}
           loadingLabel={loadingLabel}
         />
         <span className="pointer-events-none absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-slate-950/55 text-white opacity-0 shadow-lg backdrop-blur-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">

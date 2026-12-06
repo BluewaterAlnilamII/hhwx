@@ -65,7 +65,7 @@ export default function AccountShell({
                   type="button"
                   onClick={onBack}
                   disabled={isBackDisabled}
-                  className="inline-flex w-full items-center justify-center rounded-full border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] px-5 py-2 text-sm font-semibold text-[var(--theme-color-action-secondary-foreground)] transition hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                  className="hhwx-button inline-flex w-full items-center justify-center rounded-full border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] px-5 py-2 text-sm font-semibold text-[var(--theme-color-action-secondary-foreground)] transition hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   {resolvedBackLabel}
                 </button>

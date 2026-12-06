@@ -129,7 +129,7 @@ export default function AccountAvatarCardControl({
         {trigger ?? <button
           type="button"
           data-testid="account-avatar-card-trigger"
-          className="group relative rounded-full outline-hidden transition focus-visible:ring-4 focus-visible:ring-white/40"
+          className="hhwx-button group relative rounded-full outline-hidden transition focus-visible:ring-4 focus-visible:ring-white/40"
           title={t("chooseTitle")}
         >
           <AccountCardAvatar
@@ -157,12 +157,12 @@ export default function AccountAvatarCardControl({
               entityServer: null,
               trainType: DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
             })}
-            className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold"
+            className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold"
           >
             {t("useDefault")}
           </button>
           <Dialog.Close asChild>
-            <button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">
+            <button type="button" className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">
               {t("cancel")}
             </button>
           </Dialog.Close>

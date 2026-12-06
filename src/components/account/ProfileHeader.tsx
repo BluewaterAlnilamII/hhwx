@@ -160,19 +160,19 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
     </div>
     {editable && <div className={styles.coverActions}>
       <ActionFeedback feedback={feedback} className="right-full top-0 mr-2" />
-      {draft ? <><button type="button" disabled={saving || !src} onClick={async () => { if (await onSave({ cover: draft })) finishCover(); }}>{t("save")}</button><button type="button" disabled={saving} onClick={finishCover}>{t("cancel")}</button></> :
+      {draft ? <><button className="hhwx-button" type="button" disabled={saving || !src} onClick={async () => { if (await onSave({ cover: draft })) finishCover(); }}>{t("save")}</button><button className="hhwx-button" type="button" disabled={saving} onClick={finishCover}>{t("cancel")}</button></> :
         <details ref={menuRef} className={styles.coverMenu} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }} onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
           <summary ref={dismissCoverMenuOnScroll} aria-label={t("coverOptions")} title={t("coverOptions")}><ImageIcon size={16} /></summary>
           <div className={`${styles.menu} hhwx-anchored-menu`}>
-            <button type="button" onClick={() => { menuRef.current!.open = false; setPickerValue(selected); setPickerOpen(true); }}>{t("chooseCover")}</button>
-            <button type="button" disabled={!src || useFallback} onClick={() => { menuRef.current!.open = false; setDraft(cover); focusCover(); }}>{t("adjustCover")}</button>
+            <button className="hhwx-button" type="button" onClick={() => { menuRef.current!.open = false; setPickerValue(selected); setPickerOpen(true); }}>{t("chooseCover")}</button>
+            <button className="hhwx-button" type="button" disabled={!src || useFallback} onClick={() => { menuRef.current!.open = false; setDraft(cover); focusCover(); }}>{t("adjustCover")}</button>
           </div>
         </details>}
     </div>}
     <div className={styles.identity}>
-      <div className={styles.avatar}>{editable && ownProfile ? <AccountAvatarCardControl profile={ownProfile} onProfileChange={onAccountChange} trigger={<button className={styles.editArt} type="button" aria-label={t("chooseAvatar")}>{avatar}<Pencil size={22} aria-hidden="true" /></button>} /> : avatar}</div>
+      <div className={styles.avatar}>{editable && ownProfile ? <AccountAvatarCardControl profile={ownProfile} onProfileChange={onAccountChange} trigger={<button className={`hhwx-button ${styles.editArt}`} type="button" aria-label={t("chooseAvatar")}>{avatar}<Pencil size={22} aria-hidden="true" /></button>} /> : avatar}</div>
       <h1>{profile.username}</h1>
-      <div className={styles.displayDegree}>{title && editable && ownProfile && profile.bindings.length > 0 ? <AccountDisplayDegreeControl profile={ownProfile} onProfileChange={onAccountChange} trigger={<button className={styles.editArt} type="button" aria-label={t("chooseTitle")}>{title}<Pencil size={14} aria-hidden="true" /></button>} /> : title}</div>
+      <div className={styles.displayDegree}>{title && editable && ownProfile && profile.bindings.length > 0 ? <AccountDisplayDegreeControl profile={ownProfile} onProfileChange={onAccountChange} trigger={<button className={`hhwx-button ${styles.editArt}`} type="button" aria-label={t("chooseTitle")}>{title}<Pencil size={14} aria-hidden="true" /></button>} /> : title}</div>
       <Signature text={profile.signature} owner={Boolean(editable)} save={onSaveSignature} />
     </div>
     <ProfileInfo profile={profile} mobile />
@@ -181,7 +181,7 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
         onValueChange={value => setPickerValue(value ? { ...value, x: 50, y: 50 } : null)}
         onCloseAutoFocus={e => { e.preventDefault(); if (draft) focusCover(); else menuRef.current?.querySelector("summary")?.focus(); }}
         footer={<div className="flex flex-wrap justify-end gap-2">
-          <Dialog.Close asChild><button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">{t("cancel")}</button></Dialog.Close>
+          <Dialog.Close asChild><button type="button" className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">{t("cancel")}</button></Dialog.Close>
           <button type="button" disabled={!pickerValue} className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold" onClick={() => { setDraft(pickerValue); setPickerOpen(false); focusCover(); }}><Check className="h-4 w-4" aria-hidden="true" />{t("useCover")}</button>
         </div>} />
     </Dialog.Root>

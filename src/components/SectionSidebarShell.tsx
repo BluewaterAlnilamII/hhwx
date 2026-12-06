@@ -96,6 +96,7 @@ export default function SectionSidebarShell({ children, onCloseMobileDrawer }: S
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-260 bg-[var(--theme-color-shell-sidebar-backdrop)] lg:hidden" />
         <Dialog.Content
+          id="mobile-navigation"
           aria-describedby={undefined}
           className="fixed bottom-0 left-0 top-[var(--site-toolbar-height)] z-260 flex h-[calc(100svh-var(--site-toolbar-height))] min-h-[calc(100svh-var(--site-toolbar-height))] w-[286px] max-w-[88vw] flex-col overflow-hidden border-r border-[var(--theme-color-shell-sidebar-border)] bg-[var(--theme-color-shell-sidebar-background)] shadow-[var(--theme-shadow-shell-sidebar-overlay)] lg:hidden"
           onOpenAutoFocus={() => {
@@ -111,7 +112,7 @@ export default function SectionSidebarShell({ children, onCloseMobileDrawer }: S
             <button
               type="button"
               onClick={onCloseMobileDrawer}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--theme-color-shell-sidebar-border)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-shell-navigation-item-foreground-hover)]"
+              className="hhwx-button inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--theme-color-shell-sidebar-border)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-shell-navigation-item-foreground-hover)]"
               aria-label={t("toolbar.closeNavigation")}
             >
               <X className="h-4 w-4" aria-hidden="true" />

@@ -120,7 +120,7 @@ export const CommentComposer = memo(function CommentComposer({
   };
 
   return (
-    <div className="rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] transition focus-within:border-[var(--theme-color-focus-ring)] focus-within:ring-2 focus-within:ring-[var(--theme-color-focus-ring)]">
+    <div className="rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] focus-within:border-[var(--theme-color-focus-ring)] focus-within:ring-2 focus-within:ring-[var(--theme-color-focus-ring)]">
       <textarea
         ref={textareaRef}
         value={content}
@@ -158,7 +158,7 @@ export const CommentComposer = memo(function CommentComposer({
             <button
               type="button"
               onClick={handleCancel}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]"
+              className="hhwx-button inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]"
             >
               <X size={14} />
               {t("actions.cancel")}

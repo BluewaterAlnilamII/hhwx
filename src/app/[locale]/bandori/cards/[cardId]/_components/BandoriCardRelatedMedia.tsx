@@ -46,7 +46,7 @@ function MediaImage({ src, alt, loading, error, onOpen }: {
     </span>
   );
   return onOpen ? (
-    <button type="button" disabled={!src} onClick={onOpen} aria-label={t("detail.openMediaOriginal", { label: alt })} className="block w-full rounded-lg outline-hidden enabled:cursor-zoom-in focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]">
+    <button type="button" data-preview-trigger="image" disabled={!src} onClick={onOpen} aria-label={t("detail.openMediaOriginal", { label: alt })} className="block w-full rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]">
       {image}
     </button>
   ) : image;

@@ -31,25 +31,35 @@ export function SongDetailHeader({ game, title, action, bandName, idLabel, artwo
   </article>;
 }
 
-export function SongDetailTabs({ value, onChange, simulatorDisabled = false, labels }: {
-  value: "info" | "simulator"; onChange?: (value: "info" | "simulator") => void; simulatorDisabled?: boolean;
+export function SongDetailTabs({ value, onChange, labels }: {
+  value: "info" | "simulator"; onChange?: (value: "info" | "simulator") => void;
   labels: { label: string; info: string; simulator: string; unavailable?: string };
 }) {
-  return <div role="tablist" aria-label={labels.label} className="hhwx-panel grid grid-cols-2 overflow-hidden border">
+  const tabStripClass = "hhwx-panel grid grid-cols-2 overflow-hidden border";
+  const tabClass = "relative grid h-14 place-items-center text-base font-black";
+  const selectedClass = "text-[var(--theme-color-tab-foreground-selected)]";
+  const infoBorder = "border-r border-[var(--theme-color-border-subtle)]";
+  const indicator = <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--theme-color-tab-indicator-selected)]" />;
+  if (!onChange) {
+    return <div role="group" aria-label={labels.label} className={tabStripClass}>
+      <span id="song-tab-info" className={cn(tabClass, infoBorder, selectedClass)}>{labels.info}{indicator}</span>
+      <button type="button" disabled title={labels.unavailable} className={cn(tabClass, "text-[var(--theme-color-control-foreground-disabled)] opacity-60")}>{labels.simulator}</button>
+    </div>;
+  }
+  return <div role="tablist" aria-label={labels.label} className={tabStripClass}>
     {(["info", "simulator"] as const).map((view) => <button key={view} id={`song-tab-${view}`} type="button" role="tab"
       aria-selected={view === value} aria-controls={`song-panel-${view}`} tabIndex={view === value ? 0 : -1}
-      disabled={view === "simulator" && simulatorDisabled} title={view === "simulator" && simulatorDisabled ? labels.unavailable : undefined}
-      onClick={() => onChange?.(view)} onKeyDown={(event) => {
-        if (simulatorDisabled || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      onClick={() => onChange(view)} onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         const next = event.key === "Home" ? "info" : event.key === "End" ? "simulator" : view === "info" ? "simulator" : "info";
-        onChange?.(next);
+        onChange(next);
         document.getElementById(`song-tab-${next}`)?.focus();
       }}
-      className={cn("relative h-14 text-base font-black outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60",
-        view === value ? "text-[var(--theme-color-tab-foreground-selected)]" : "text-[var(--theme-color-tab-foreground)] enabled:hover:bg-[var(--theme-color-tab-background-hover)] enabled:hover:text-[var(--theme-color-tab-foreground-hover)]",
-        view === "info" && "border-r border-[var(--theme-color-border-subtle)]")}>
-      {labels[view]}{view === value ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--theme-color-tab-indicator-selected)]" /> : null}
+      className={cn(tabClass, "outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60",
+        view === value ? selectedClass : "text-[var(--theme-color-tab-foreground)] enabled:hover:bg-[var(--theme-color-tab-background-hover)] enabled:hover:text-[var(--theme-color-tab-foreground-hover)]",
+        view === "info" && infoBorder)}>
+      {labels[view]}{view === value && indicator}
     </button>)}
   </div>;
 }
@@ -81,7 +91,7 @@ export function SongDifficultyControls<D extends string>({ label, options, value
 }) {
   return <div role="group" aria-label={label} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
     {options.map((option) => <button key={option.difficulty} type="button" aria-pressed={value === option.difficulty} onClick={() => onChange(option.difficulty)}
-      className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${value === option.difficulty ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"}`}>
+      className={`hhwx-button shrink-0 rounded-full border px-4 py-2 text-sm font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${value === option.difficulty ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"}`}>
       {option.label}
     </button>)}
   </div>;

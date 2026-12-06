@@ -368,7 +368,7 @@ function MusicPlayerPanel({ onRequestClose }: Pick<ToolbarMusicPlayerProps, "onR
             clear();
             onRequestClose();
           }}
-          className="rounded-lg px-1 py-1 text-xs font-medium text-[var(--theme-color-text-muted)] outline-hidden transition hover:text-[var(--theme-color-action-destructive-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+          className="hhwx-button rounded-lg px-1 py-1 text-xs font-medium text-[var(--theme-color-text-muted)] outline-hidden transition hover:text-[var(--theme-color-action-destructive-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
         >
           {t("clear")}
         </button>

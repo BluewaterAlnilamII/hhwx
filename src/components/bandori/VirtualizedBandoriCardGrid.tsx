@@ -41,7 +41,7 @@ export function BandoriCardGridActions({ remainingCount, batchSize, onShowMore, 
 }) {
   const t = useTranslations("bandori.gameProfiles.cards.actions");
   if (remainingCount <= 0) return null;
-  const buttonClass = "hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold";
+  const buttonClass = "hhwx-button hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-bold";
   return (
     <div className={cn("flex flex-wrap justify-center gap-2", className)}>
       <button type="button" className={buttonClass} onClick={onShowMore}>{t("showMore", { count: Math.min(batchSize, remainingCount) })}</button>

@@ -30,7 +30,7 @@ export function ChatPendingMessage({ pending, blocked, onRetry, onDiscard, onRet
   return <li data-pending-id={pending.clientRequestId} data-send-status={pending.status} className="mt-2 mr-11.5 flex items-center justify-end gap-1 sm:mr-12.5" aria-live="polite">
     {failed ? <button type="button" disabled={blocked} onClick={onRetry} aria-label={t("retryFailed")}
       aria-describedby={descriptionId} title={`${error} · ${t("retry")}`}
-      className="flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:opacity-40">
+      className="hhwx-button flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:opacity-40">
       <CircleAlert size={20} aria-hidden="true" fill="var(--theme-color-action-danger-background)" stroke="var(--theme-color-action-danger-foreground)" />
       <span id={descriptionId} className="sr-only">{error}</span>
     </button> : <span role="status" className="flex size-10 shrink-0 items-center justify-center text-[var(--theme-color-text-muted)]" title={status}>

@@ -29,7 +29,6 @@
   .editorRow[data-draggable][data-dragging=true] { cursor: grabbing; }
 }
 .dragHandle, .dividerHandle { touch-action: none; }
-:is(.dragHandle, .dividerHandle):not([aria-disabled=true]) { cursor: grab; }
 .dragHandle { flex: 0 0 40px; height: 44px; margin-inline-end: 10px; }
 .editorLink { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
 .editorLink:hover .editorTitle, .editorLink:focus-visible .editorTitle { text-decoration: underline; }

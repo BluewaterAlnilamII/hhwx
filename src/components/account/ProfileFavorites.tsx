@@ -136,18 +136,18 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
       const limit = draft?.previewCount ?? favoritePreviewLimit(group);
       const visible = active ? items : items.slice(0, limit);
       const footerToggle = (hasMore = items.length > limit) => hasMore && <>
-        {!inEditor && <button type="button" className={styles.more} data-heading-part="more-footer" data-more-footer={kind}
+        {!inEditor && <button type="button" className={`hhwx-button ${styles.more}`} data-heading-part="more-footer" data-more-footer={kind}
           aria-expanded={active} onClick={active ? close : () => open(kind, "more-footer")}>
           {action(active ? "collapse" : "all")}<ChevronDown className={active ? "rotate-180" : undefined} size={16} aria-hidden="true" />
         </button>}
-        {active && stuck.has(kind) && <div className={styles.topAnchor}><button className={styles.toTop} type="button" aria-label={action("top")} title={action("top")}
+        {active && stuck.has(kind) && <div className={styles.topAnchor}><button className={`hhwx-button ${styles.toTop}`} type="button" aria-label={action("top")} title={action("top")}
           onClick={returnToTop}><ArrowUp size={20} /></button></div>}
       </>;
       const heading = (controls?: React.ReactNode, hasMore = items.length > limit) => {
         const label = action(active ? "collapseCollection" : "expandCollection", { name: t(kind) });
         return <div data-collection-heading tabIndex={-1} className={styles.heading} data-stuck={stuck.has(kind) || undefined}>
           {hasMore ?
-            <button type="button" className={styles.disclosure} data-heading-part="toggle" data-more={active ? undefined : kind}
+            <button type="button" className={`hhwx-button ${styles.disclosure}`} data-heading-part="toggle" data-more={active ? undefined : kind}
               aria-label={label} title={label} aria-expanded={active} onClick={active ? close : () => open(kind)}>
               <ChevronRight size={18} aria-hidden="true" />
             </button> : <span className={styles.disclosure} aria-hidden="true" />}
@@ -155,7 +155,7 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
             <div className={styles.headingTitle}><Heading as="h2" visualRole="subsection" data-heading-part="title" className="min-w-0 truncate">{collectionTitle(kind, items.length)}</Heading>{privateModule(kind) && privacy}</div>
             {controls}
           </div>
-          {editable && <button type="button" className={styles.editCollection} data-edit={kind} data-heading-part="edit"
+          {editable && <button type="button" className={`hhwx-button ${styles.editCollection}`} data-edit={kind} data-heading-part="edit"
             aria-pressed={inEditor} aria-label={editLabel} title={editLabel}
             onClick={() => inEditor ? finishEditing(hasMore) : open(`${kind}/edit`)}>
             {inEditor ? <Check size={16} /> : <Pencil size={16} />}</button>}

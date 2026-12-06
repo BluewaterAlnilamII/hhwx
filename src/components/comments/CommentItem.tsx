@@ -364,7 +364,7 @@ export const CommentItem = memo(function CommentItem({
               <fieldset
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className="m-0 min-w-0 rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] p-0 transition focus-within:border-[var(--theme-color-focus-ring)] focus-within:ring-2 focus-within:ring-[var(--theme-color-focus-ring)] disabled:cursor-wait disabled:opacity-60"
+                className="m-0 min-w-0 rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] p-0 focus-within:border-[var(--theme-color-focus-ring)] focus-within:ring-2 focus-within:ring-[var(--theme-color-focus-ring)] disabled:cursor-wait disabled:opacity-60"
               >
                 <textarea
                   ref={editTextareaRef}
@@ -407,7 +407,7 @@ export const CommentItem = memo(function CommentItem({
                         setEditStampOpen(false);
                         clearFeedback();
                       }}
-                      className="rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]"
+                      className="hhwx-button rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]"
                     >
                       {t("actions.cancel")}
                     </button>
@@ -476,12 +476,14 @@ export const CommentItem = memo(function CommentItem({
               {!isDeleted ? (
                 <button
                   type="button"
+                  aria-expanded={replying}
+                  aria-controls={replying ? `comment-reply-${comment.id}` : undefined}
                   onClick={() => {
                     setDeleteDialogOpen(false);
                     setReactionPickerOpen(false);
                     setReplying((value) => !value);
                   }}
-                  className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] hover:bg-[var(--theme-color-action-secondary-background-hover)] sm:h-7"
+                  className="hhwx-button inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] hover:bg-[var(--theme-color-action-secondary-background-hover)] sm:h-7"
                 >
                   <Reply size={13} />
                   {t("actions.reply")}
@@ -492,7 +494,7 @@ export const CommentItem = memo(function CommentItem({
               onClick={handleCopyLink}
               aria-label={t("actions.copyLink")}
               title={t("actions.copyLink")}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] sm:h-7"
+              className="hhwx-button inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] sm:h-7"
             >
               <Link2 size={13} />
               <span className="hidden sm:inline">{t("actions.copyLink")}</span>
@@ -512,7 +514,7 @@ export const CommentItem = memo(function CommentItem({
                 }}
                 aria-label={t("actions.edit")}
                 title={t("actions.edit")}
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] disabled:cursor-not-allowed disabled:opacity-60 sm:h-7"
+                className="hhwx-button inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] disabled:cursor-not-allowed disabled:opacity-60 sm:h-7"
               >
                 <Edit3 size={13} />
                 <span className="hidden sm:inline">{t("actions.edit")}</span>
@@ -534,7 +536,7 @@ export const CommentItem = memo(function CommentItem({
                     disabled={isSaving}
                     aria-label={t("actions.delete")}
                     title={t("actions.delete")}
-                    className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:h-7"
+                    className="hhwx-button inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:h-7"
                   >
                     <Trash2 size={13} />
                     <span className="hidden sm:inline">{t("actions.delete")}</span>
@@ -552,7 +554,7 @@ export const CommentItem = memo(function CommentItem({
                         type="button"
                         onClick={handleDelete}
                         disabled={deleting}
-                        className="h-11 border-r border-[var(--theme-color-border-subtle)] text-sm font-semibold text-[var(--theme-color-action-destructive-foreground)] transition hover:bg-[var(--theme-color-action-destructive-background-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="hhwx-button h-11 border-r border-[var(--theme-color-border-subtle)] text-sm font-semibold text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {t("actions.delete")}
                       </button>
@@ -560,7 +562,7 @@ export const CommentItem = memo(function CommentItem({
                         <button
                           type="button"
                           disabled={deleting}
-                          className="h-11 text-sm font-semibold text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                          className="hhwx-button h-11 text-sm font-semibold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {t("actions.cancel")}
                         </button>
@@ -574,7 +576,7 @@ export const CommentItem = memo(function CommentItem({
           </div>
 
           {replying ? (
-            <div className="mt-3">
+            <div id={`comment-reply-${comment.id}`} className="mt-3">
               <CommentComposer
                 key={replyDraftStorageKey ?? `reply-comment-composer:${comment.id}`}
                 placeholder={t("composer.replyPlaceholder", {
@@ -630,7 +632,7 @@ export const CommentItem = memo(function CommentItem({
                   type="button"
                   onClick={() => onLoadReplies(threadRootId, loadedReplies?.nextCursor)}
                   disabled={loadingReplies[threadRootId]}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] px-3 text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] shadow-xs transition hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:opacity-60"
+                  className="hhwx-button inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] px-3 text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] shadow-xs hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:opacity-60"
                 >
                   {loadingReplies[threadRootId] ? <LoadingSpinner className="h-3.5 w-3.5 text-current" /> : <MoreHorizontal size={14} />}
                   {loadingReplies[threadRootId]

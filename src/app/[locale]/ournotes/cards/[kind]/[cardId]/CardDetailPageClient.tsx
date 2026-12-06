@@ -89,8 +89,8 @@ export default function CardDetailPageClient({ kind, cardId, card }: { kind: Our
         <section className="@container mt-6 border-t border-[var(--theme-color-border-subtle)] pt-6" aria-labelledby="ournotes-art-title">
           <Heading as="h2" visualRole="section" accentSlot="c" icon={<Images className="h-5 w-5" />} id="ournotes-art-title">{t("sections.art")}</Heading>
           <div className="mt-4 flex justify-center p-3 sm:p-5">
-            <button type="button" disabled={!fullImage} aria-label={t("actions.viewImage")} onClick={() => setViewerOpen(true)}
-              className={kind === "member" ? "w-full max-w-72 enabled:cursor-zoom-in" : "w-full max-w-2xl enabled:cursor-zoom-in"}>
+            <button type="button" data-preview-trigger="image" disabled={!fullImage} aria-label={t("actions.viewImage")} onClick={() => setViewerOpen(true)}
+              className={kind === "member" ? "w-full max-w-72" : "w-full max-w-2xl"}>
               <OurNotesCardArt kind={kind} card={card} src={fullImage} alt={displayName} className="w-full" eager framed={false} />
             </button>
           </div>

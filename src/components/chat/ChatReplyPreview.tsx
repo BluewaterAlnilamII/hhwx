@@ -21,7 +21,7 @@ export function ChatReplyPreview({ reply, onLocate }: { reply: ChatReply; onLoca
       <span className="line-clamp-2 wrap-anywhere">{reply.image ? t("image") : reply.content}</span>
     </>}</span></>;
   const className = "mb-1 flex max-w-full gap-1.5 rounded-lg border-l-2 border-[var(--theme-color-border-subtle)] px-2 py-1 text-left text-xs text-[var(--theme-color-text-muted)]";
-  return onLocate && !deleted ? <button type="button" data-chat-reply className={`${className} hover:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)]`}
+  return onLocate && !deleted ? <button type="button" data-chat-reply className={`hhwx-button ${className} hover:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)]`}
     aria-label={t("viewOriginal")} onClick={() => onLocate(reply.id)}>{content}</button>
     : <div data-chat-reply className={className}>{content}</div>;
 }

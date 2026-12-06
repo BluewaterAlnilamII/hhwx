@@ -49,7 +49,7 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, inputLab
         <button type="button" onClick={() => {
           if (searchInputRef.current) searchInputRef.current.value = "";
           onClear();
-        }} className="hhwx-control inline-flex h-control items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold sm:gap-2 sm:px-3 sm:text-sm">
+        }} className="hhwx-button hhwx-control inline-flex h-control items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold sm:gap-2 sm:px-3 sm:text-sm">
           <X className="size-4 shrink-0" aria-hidden="true" />{clearLabel}
         </button>
         {trailingAction}
@@ -68,7 +68,7 @@ export function FilterToggle({ expanded, label, expandedLabel, onToggle, compact
 }) {
   return (
     <button type="button" aria-expanded={expanded} onClick={onToggle}
-      className={cn("hhwx-toggle inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border", compact ? "min-h-9 px-2.5 text-[13px] font-semibold" : "h-10 px-3 text-sm font-bold", className)}>
+      className={cn("hhwx-button hhwx-control inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border", compact ? "min-h-9 px-2.5 text-[13px] font-semibold" : "h-10 px-3 text-sm font-bold", className)}>
       <ListFilter className="size-4 shrink-0" aria-hidden="true" />
       {expandedLabel ? (
         <span className="inline-grid">
@@ -118,7 +118,7 @@ export function SelectionButton({
       aria-selected={role === "option" ? isSelected : undefined}
       disabled={disabled}
       onClick={onClick}
-      className={cn("inline-flex items-center justify-center rounded-full border px-1.5 sm:px-2",
+      className={cn("hhwx-button inline-flex items-center justify-center rounded-full border px-1.5 sm:px-2",
         filterOption ? "hhwx-choice-frame hhwx-toggle hhwx-compact-choice h-control min-w-control" : "hhwx-control h-8 min-w-8 text-sm font-semibold sm:h-9 sm:min-w-9", className)}
     >
       {children}

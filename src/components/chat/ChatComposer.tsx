@@ -242,7 +242,7 @@ export function ChatComposer({ draft, draftMentions, directory = null, onlineUse
                 : <><LoadingSpinner className="size-4" /><span className="sr-only">{t("preparingImage")}</span></>}
             </span>}
         </div>
-        <button type="button" className="hhwx-control absolute right-1 top-1 flex size-8 items-center justify-center rounded-full border shadow-sm"
+        <button type="button" className="hhwx-button hhwx-control absolute right-1 top-1 flex size-8 items-center justify-center rounded-full border shadow-sm"
           onClick={() => removeImage(item.id)} aria-label={t("removeAttachment", { name: item.file.name })}><X size={16} aria-hidden="true" /></button>
         <p className="mt-1 truncate px-1 text-[11px] text-[var(--theme-color-text-muted)]" title={item.file.name}>{item.file.name}</p>
       </li>)}
@@ -265,7 +265,7 @@ export function ChatComposer({ draft, draftMentions, directory = null, onlineUse
         {extrasOpen && <div id="chat-extras" role="dialog" aria-label={t("moreActions")} data-chat-popover
           className="hhwx-floating-surface absolute bottom-14 left-0 z-20 w-52 rounded-xl border border-[var(--theme-color-border-subtle)] p-2">
           <button type="button" disabled={blocked} onClick={() => { setExtrasOpen(false); fileInput.current?.click(); }}
-            className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-sm hover:bg-[var(--theme-color-control-background-hover)] disabled:opacity-40">
+            className="hhwx-button flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-sm hover:bg-[var(--theme-color-control-background-hover)] disabled:opacity-40">
             <ImagePlus size={20} aria-hidden="true" />
             <span>{t("sendImage")}</span>
           </button>
