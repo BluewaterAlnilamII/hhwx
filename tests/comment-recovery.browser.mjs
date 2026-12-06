@@ -20,7 +20,8 @@ const stubs = {
     export const useGameStore=(selector)=>selector?selector(state):state; useGameStore.getState=()=>state;`,
   '@/hooks/useBandoriDegrees': 'export const useBandoriDegreeCatalog=()=>({catalog:null});',
   '@/hooks/useCommentStamps': `export const useCommentStampCatalog=()=>({catalog:null,loading:false,error:null,refresh:()=>{}});
-    export const useCommentStampsForRegion=()=>({stamps:[],loading:false,error:null,refresh:()=>{}});
+    const stamps=[{id:1,region:'cn',kind:'normal',characterId:1,imageUrl:'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='}];
+    export const useCommentStampsForRegion=()=>({stamps,loading:false,error:null,refresh:()=>{}});
     export const useCommentStampAnimation=()=>({animation:null,loading:false,error:null});`,
   '@/components/account/AccountCardAvatar': `import {createElement} from 'react'; export default ()=>createElement('span',{style:{width:40,height:40,display:'block'}});`,
   '@/components/bandori/BandoriDegreeView': 'export default ()=>null;',
@@ -102,6 +103,17 @@ try {
     });
     await page.goto(base+'/thread?page=2');
     await page.getByText('原有评论',{exact:true}).waitFor();
+    const addReaction=page.locator('#comment-root').getByRole('button',{name:messages.comments.actions.addReaction,exact:true}).first();
+    assert.equal(await addReaction.locator('svg').evaluate(el=>getComputedStyle(el).cursor),'pointer');
+    await addReaction.click();
+    const emojiPicker=page.getByRole('dialog',{name:messages.comments.actions.addReaction,exact:true});
+    assert.equal(await emojiPicker.locator('img').first().evaluate(el=>getComputedStyle(el).cursor),'pointer');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:messages.comments.pickers.stamp,exact:true}).click();
+    const stamp=page.getByRole('button',{name:':stamp-cn-1:',exact:true});
+    assert.equal(await stamp.locator('img').evaluate(el=>getComputedStyle(el).cursor),'pointer');
+    await stamp.click();
+    assert.equal((await page.locator('textarea').inputValue()).trim(),':stamp-cn-1:');
     assert.equal(await page.locator('#comment-root a[href="/user/1"]').count(),2,'Only the author avatar and name link to their profile');
     assert.equal(await page.locator('#comment-reply1 a[href*="/user/"]').count(),0,'Missing public UID stays plain');
     const originalLocation=await page.evaluate(()=>({url:location.href,length:history.length}));
@@ -140,6 +152,13 @@ try {
     assert.equal(await page.getByText('原有评论',{exact:true}).count(),1);
 
     const article=page.locator('#comment-root');
+    const replyToggle=article.getByRole('button',{name:'回复',exact:true}).first();
+    assert.equal(await replyToggle.getAttribute('aria-expanded'),'false');
+    await replyToggle.click();
+    await page.locator('#comment-reply-root textarea').waitFor();
+    assert.equal(await replyToggle.getAttribute('aria-expanded'),'true');
+    await replyToggle.click();
+    assert.equal(await replyToggle.getAttribute('aria-expanded'),'false');
     const before=(await article.boundingBox()).height;
     await article.getByRole('button',{name:'展开 2 条回复',exact:true}).click();
     await article.getByRole('button',{name:'重试',exact:true}).waitFor();

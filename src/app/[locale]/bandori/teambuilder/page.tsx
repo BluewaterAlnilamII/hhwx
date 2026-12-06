@@ -2972,7 +2972,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                         key={index}
                         onClick={() => setActiveMedleySongSlot(index)}
                         aria-pressed={active}
-                        className="hhwx-control team-builder-track"
+                        className="hhwx-button hhwx-control team-builder-track"
                       >
                         <span className="text-xs text-[var(--theme-color-text-muted)]">{labelsT("firstSong", { index: index + 1 })}</span>
                         <SongDifficultyLevelBadge difficulty={medleyDifficulties[index]} song={slotSong} />
@@ -3023,7 +3023,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                   key={`${profile.type}:${profile.id}`}
                   onClick={() => updateProfileChoice({ source: profile.type, id: profile.id })}
                   aria-pressed={selected}
-                  className="hhwx-control team-builder-inset grid min-h-11 min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-2xl border text-left"
+                  className="hhwx-button hhwx-control team-builder-inset grid min-h-11 min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-1 rounded-2xl border text-left"
                 >
                   <BandoriServerIcon server={profile.server} className="size-5" />
                   <span className="min-w-0 wrap-break-word font-bold text-[var(--theme-color-text-default)]">{profile.name}</span>
@@ -3246,7 +3246,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                 {isPreloadLoading ? actionsT("preparing") : isControl ? controlT("calculate") : actionsT("calculate")}
               </button>
               {pendingCalculation === "scoreControl" ? (
-                <button type="button" className="hhwx-control rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => stopControlSearch("cancelled")}>
+                <button type="button" className="hhwx-button hhwx-control rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => stopControlSearch("cancelled")}>
                   {controlT("cancel")}
                 </button>
               ) : null}
@@ -3470,7 +3470,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
 
       {STEPS.map((step, index) => activeStep === step && STEPS[index + 1] && (
         <div key={step} className="flex justify-end py-4 sm:py-2">
-          <button type="button" className="hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
+          <button type="button" className="hhwx-button hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
             onClick={() => selectStep(STEPS[index + 1])}>
             {labelsT("nextStep", { step: stepsT(STEPS[index + 1]) })}
           </button>

@@ -27,7 +27,7 @@ export default function FavoriteRemoveButton({ kind, editor, target, editing, on
   }
   return <>
     <div className={editing ? styles.editorActions : styles.eventActions}>
-      <button type="button" data-favorite-remove title={t("remove")} aria-label={t("remove")} aria-disabled={busy} onClick={remove}>
+      <button className="hhwx-button" type="button" data-favorite-remove title={t("remove")} aria-label={t("remove")} aria-disabled={busy} onClick={remove}>
         <Star size={16} className="hhwx-saved-star" aria-hidden="true" />
       </button>
     </div>

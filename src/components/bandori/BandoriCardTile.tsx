@@ -112,6 +112,7 @@ function BandoriCardTileContent({
       {trigger ? (
         <button
           type="button"
+          data-preview-trigger={trigger.tooltipId ? true : undefined}
           aria-label={trigger.label}
           title={trigger.label}
           aria-controls={trigger.tooltipId}
@@ -119,7 +120,7 @@ function BandoriCardTileContent({
           aria-haspopup={trigger.tooltipId ? "dialog" : undefined}
           disabled={trigger.disabled}
           onClick={trigger.onClick}
-          className={`h-full w-full overflow-visible rounded-[5px] bg-[var(--theme-color-control-background)] text-left shadow-[0_2px_7px_rgba(15,23,42,0.22)] disabled:cursor-not-allowed disabled:opacity-70 ${isMuted ? BANDORI_MUTED_CARD_CLASS_NAME : ""}`}
+          className={`${trigger.tooltipId ? "" : "hhwx-button"} h-full w-full overflow-visible rounded-[5px] bg-[var(--theme-color-control-background)] text-left shadow-[0_2px_7px_rgba(15,23,42,0.22)] disabled:cursor-not-allowed disabled:opacity-70 ${isMuted ? BANDORI_MUTED_CARD_CLASS_NAME : ""}`}
         >
           {thumbnail}
         </button>

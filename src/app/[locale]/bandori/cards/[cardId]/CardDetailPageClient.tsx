@@ -132,7 +132,7 @@ function GachaVoiceButton({
       }}
       aria-label={playLabel}
       title={playLabel}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-action-secondary-foreground)] outline-hidden transition-colors hover:border-[var(--theme-color-action-secondary-border)] hover:bg-[var(--theme-color-action-secondary-background-hover)] focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-color-panel-background)]"
+      className="hhwx-button inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-action-secondary-foreground)] outline-hidden transition-colors hover:border-[var(--theme-color-action-secondary-border)] hover:bg-[var(--theme-color-action-secondary-background-hover)] focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-color-panel-background)]"
     >
       <Play className="ml-px h-4 w-4" aria-hidden="true" />
     </button>

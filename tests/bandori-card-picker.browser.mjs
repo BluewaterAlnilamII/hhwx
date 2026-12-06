@@ -140,6 +140,13 @@ try {
     if (viewport.width >= 640) {
       await target.hover();
       const preview = picker.locator('[popover][role="dialog"]:popover-open');
+      assert.equal(await target.evaluate(el => getComputedStyle(el).cursor), "pointer", "Picking a card is an action");
+      const title = preview.getByText(await preview.getAttribute("aria-label"), { exact: true });
+      await title.hover();
+      assert.equal(await title.evaluate(el => getComputedStyle(el).cursor), "default");
+      assert.equal(await preview.evaluate(el => getComputedStyle(el).cursor), "default", "The preview surface uses the arrow");
+      assert.equal(await preview.getByRole("link").evaluate(el => getComputedStyle(el).cursor), "pointer");
+      assert.equal(await preview.locator('button[aria-pressed=false]').evaluate(el => getComputedStyle(el).cursor), "pointer");
       await preview.locator('button[aria-pressed=false]').click();
       await preview.locator('button[aria-pressed=true]').waitFor();
       assert.equal(await picker.locator('[data-state="open"][role="dialog"]').count(), 0, "Saving a card does not open its editor");

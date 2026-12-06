@@ -17,10 +17,12 @@
 
 @layer base {
   :where(
-    a[href], button, select, details > summary,
+    a[href], select, details > summary, button[type='submit'], button[type='reset'],
+    .hhwx-button, .hhwx-accent-button, .hhwx-action-accent, .hhwx-catalog-action, .chat-icon-button,
+    button:is(.hhwx-text-link, .hhwx-title-link),
     input:is([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio']),
     label:has(> input:is([type='checkbox'], [type='radio'])),
-    [role='button'], [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='option'], [role='menuitem']
+    [role='tab'], [role='switch'], [role='checkbox'], [role='radio'], [role='option'], [role='menuitem']
   ) {
     cursor: pointer;
   }
@@ -28,6 +30,23 @@
   :where(button, input, select, textarea):disabled,
   :where([aria-disabled='true'], label:has(> input:is([type='checkbox'], [type='radio']):disabled)) {
     cursor: not-allowed;
+  }
+
+  .hhwx-drag-handle:enabled:not([aria-disabled='true']) {
+    cursor: grab;
+  }
+
+  .hhwx-drag-handle:enabled:not([aria-disabled='true']):is(:active, [aria-pressed='true']) {
+    cursor: grabbing;
+  }
+
+  [data-preview-trigger],
+  :where([popover][role='dialog'], [role='tooltip']) {
+    cursor: default;
+  }
+
+  [data-preview-trigger='image']:enabled {
+    cursor: zoom-in;
   }
 
   :where(button, input, select, [role="button"]):focus-visible {
@@ -536,7 +555,7 @@
     color: var(--theme-color-text-muted);
   }
 
-  .hhwx-toggle:is([aria-pressed='true'], [aria-expanded='true'], :has(> input:checked)) {
+  .hhwx-toggle:is([aria-pressed='true'], :has(> input:checked)) {
     border-color: var(--toggle-ring, var(--theme-color-selection-subtle-ring));
     background-color: var(--toggle-background, var(--theme-color-selection-subtle-background));
     color: var(--toggle-foreground, var(--theme-color-selection-subtle-foreground));
@@ -546,7 +565,7 @@
     .hhwx-toggle:not(:disabled, [aria-disabled='true']):hover {
       background-color: var(--theme-color-choice-background-hover);
     }
-    .hhwx-toggle:is([aria-pressed='true'], [aria-expanded='true'], :has(> input:checked)):not(:disabled, [aria-disabled='true']):hover {
+    .hhwx-toggle:is([aria-pressed='true'], :has(> input:checked)):not(:disabled, [aria-disabled='true']):hover {
       background-color: var(--toggle-background-hover, var(--theme-color-selection-subtle-background-hover));
     }
   }
@@ -896,17 +915,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: default;
   position: relative;
-  transition: background 0.15s;
 }
 
-.othello-cell:hover:not(.disabled) {
-  background: #22a84a;
+.othello-cell.valid-hint {
+  cursor: pointer;
 }
 
-.othello-cell.disabled {
-  cursor: not-allowed;
+@media (hover: hover) {
+  .othello-cell.valid-hint:hover {
+    background: #22a84a;
+  }
 }
 
 /* 调试模式：AI 权重数字 */

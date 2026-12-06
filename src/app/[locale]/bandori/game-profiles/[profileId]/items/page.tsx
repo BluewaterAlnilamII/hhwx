@@ -421,7 +421,7 @@ function NumberStepper({
   return (
     <div className={`inline-flex h-9 items-center overflow-hidden rounded-xl border text-center text-sm tabular-nums ${changed ? "border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)]"}`}>
       <span className="min-w-10 px-2 text-center text-xs font-semibold text-[var(--theme-color-text-muted)]">{label}</span>
-      <button type="button" disabled={disabled} onClick={() => onChange(normalizedValue - 1)} className="h-9 w-8 border-l border-[var(--theme-color-border-subtle)] text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
+      <button type="button" disabled={disabled} onClick={() => onChange(normalizedValue - 1)} className="hhwx-button h-9 w-8 border-l border-[var(--theme-color-border-subtle)] text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
         -
       </button>
       {disabled ? (
@@ -439,7 +439,7 @@ function NumberStepper({
           className="flex h-9 w-12 items-center justify-center border-l border-[var(--theme-color-border-subtle)] bg-transparent p-0 text-center font-semibold leading-none text-[var(--theme-color-text-default)] outline-hidden"
         />
       )}
-      <button type="button" disabled={disabled} onClick={() => onChange(normalizedValue + 1)} className="h-9 w-8 border-l border-[var(--theme-color-border-subtle)] text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
+      <button type="button" disabled={disabled} onClick={() => onChange(normalizedValue + 1)} className="hhwx-button h-9 w-8 border-l border-[var(--theme-color-border-subtle)] text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] disabled:text-[var(--theme-color-control-foreground-disabled)]">
         +
       </button>
     </div>
@@ -765,7 +765,7 @@ export default function GameProfileItemsPage({ params }: { params: Promise<{ pro
               {saveMessage ? <span className="text-sm font-semibold text-[var(--theme-color-semantic-success-foreground)]">{saveMessage}</span> : null}
               {editing ? (
                 <>
-                  <button type="button" onClick={cancelEditing} disabled={saving} className="hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)]">
+                  <button type="button" onClick={cancelEditing} disabled={saving} className="hhwx-button hhwx-control inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)]">
                     {t("actions.cancel")}
                   </button>
                   <button type="button" onClick={saveItems} disabled={!hasChanges || saving} className="hhwx-action-accent inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold">
@@ -790,10 +790,10 @@ export default function GameProfileItemsPage({ params }: { params: Promise<{ pro
           </div>
 
           <div className="mt-5 flex border-b border-[var(--theme-color-border-subtle)]">
-            <button type="button" aria-pressed={activeTab === "area"} onClick={() => setActiveTab("area")} className={`h-11 px-4 text-sm font-semibold transition ${activeTab === "area" ? "border-b-2 border-[var(--theme-color-selection-subtle-ring)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-text-default)]"}`}>
+            <button type="button" aria-pressed={activeTab === "area"} onClick={() => setActiveTab("area")} className={`hhwx-button h-11 px-4 text-sm font-semibold transition ${activeTab === "area" ? "border-b-2 border-[var(--theme-color-selection-subtle-ring)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-text-default)]"}`}>
               {t("tabs.area")}
             </button>
-            <button type="button" aria-pressed={activeTab === "characters"} onClick={() => setActiveTab("characters")} className={`h-11 px-4 text-sm font-semibold transition ${activeTab === "characters" ? "border-b-2 border-[var(--theme-color-selection-subtle-ring)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-text-default)]"}`}>
+            <button type="button" aria-pressed={activeTab === "characters"} onClick={() => setActiveTab("characters")} className={`hhwx-button h-11 px-4 text-sm font-semibold transition ${activeTab === "characters" ? "border-b-2 border-[var(--theme-color-selection-subtle-ring)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-text-default)]"}`}>
               {t("tabs.characters")}
             </button>
           </div>

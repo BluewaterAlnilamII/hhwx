@@ -146,12 +146,12 @@ function SongActions({ menu, editor, onClose: requestClose, onClosed, onRemove, 
         <div className={styles.menuHeading}><Link className={styles.art} href={href} prefetch={false} onNavigate={onClose} aria-label={song.title} tabIndex={-1}><Cover song={song} /></Link>
           <div><Dialog.Title><Link href={href} prefetch={false} onNavigate={onClose}>{song.title}</Link></Dialog.Title><small>{song.artist}</small></div>
         </div>
-        <button type="button" aria-pressed={favorite.selected} aria-disabled={favorite.pending} aria-busy={favorite.pending} onClick={toggleFavorite}>
+        <button className="hhwx-button" type="button" aria-pressed={favorite.selected} aria-disabled={favorite.pending} aria-busy={favorite.pending} onClick={toggleFavorite}>
           {favorite.loading ? <LoadingSpinner className="size-[18px]" /> : <FavoriteIcon />}{favorite.label}
         </button>
         <Link href={href} prefetch={false} onNavigate={onClose}><FileMusic />{t("goToSong")}</Link>
-        <button type="button" className={styles.queueStart} disabled={!song.track} onClick={() => enqueue("next")}><ListPlus />{t("playNext")}</button>
-        <button type="button" disabled={!song.track} onClick={() => enqueue("end")}><ListEnd />{t("addToQueue")}</button>
+        <button type="button" className={`hhwx-button ${styles.queueStart}`} disabled={!song.track} onClick={() => enqueue("next")}><ListPlus />{t("playNext")}</button>
+        <button className="hhwx-button" type="button" disabled={!song.track} onClick={() => enqueue("end")}><ListEnd />{t("addToQueue")}</button>
         <ActionFeedback feedback={favorite.feedback} className="bottom-2 right-2" />
       </Dialog.Content>;
   return <Dialog.Root open={!menu.closing} modal={sheet} onOpenChange={open => { if (!open) onClose(); }}>
@@ -283,7 +283,7 @@ export default function FavoriteSongList({ items, limit, expanded, editing, orde
           }}
           onClick={playFromRow} onDoubleClick={playFromRow}>
           {sort?.handle || <div className={styles.number}><span>{index + 1}</span>
-            {song.track && <button type="button" data-song-play tabIndex={active ? 0 : -1}
+            {song.track && <button className="hhwx-button" type="button" data-song-play tabIndex={active ? 0 : -1}
               aria-label={active && playing ? player("pauseSong", { title: song.title }) : label}
               onClick={active ? () => useMusicPlayerStore.getState().requestTogglePlayback() : start}><Mark size={15} fill="currentColor" /></button>}
           </div>}
@@ -298,7 +298,7 @@ export default function FavoriteSongList({ items, limit, expanded, editing, orde
           </div>
           <span className={styles.album}>{musicPlayerAlbum("bandori")}</span><span className={styles.time}>{song.duration}</span>
           {editing && editor ? <FavoriteRemoveButton kind="songs" editor={editor} target={song.target} editing onRemove={onRemove} /> :
-            <button type="button" className={styles.more} aria-haspopup="dialog" aria-expanded={!menu?.closing && menu?.song.target === song.target}
+            <button type="button" className={`hhwx-button ${styles.more}`} aria-haspopup="dialog" aria-expanded={!menu?.closing && menu?.song.target === song.target}
             aria-label={t("songActions", { title: song.title })}
             onPointerUp={e => {
               // A tap immediately after a sheet drag may have no compatibility click.

@@ -80,6 +80,7 @@ export default function HelpPopover({
       <button
         ref={buttonRef}
         type="button"
+        data-preview-trigger
         aria-label={label}
         aria-expanded={open}
         aria-controls={id}

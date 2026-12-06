@@ -28,7 +28,7 @@ function EditorRow({ id, label, disabled, divider, extra, feedback, children }: 
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
   const handle = <button type="button" ref={setActivatorNodeRef} {...attributes} aria-disabled={disabled}
     onPointerDown={e => listeners?.onPointerDown?.(e)} onKeyDown={e => listeners?.onKeyDown?.(e)}
-    aria-label={label} title={label} className={divider ? styles.dividerHandle : styles.dragHandle}>
+    aria-label={label} title={label} className={`hhwx-drag-handle ${divider ? styles.dividerHandle : styles.dragHandle}`}>
     {divider ? children : <GripVertical size={17} aria-hidden="true" />}
   </button>;
   const rowContent = (target: EventTarget) => target instanceof Element && !target.closest("button");

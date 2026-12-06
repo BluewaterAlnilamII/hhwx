@@ -68,10 +68,10 @@ function FavoriteCardActions({ item, editor, canFlip, onArt, onRemove, listContr
   const disabled = busy || listControls?.disabled;
   return <>
     <div className={listControls ? styles.editorActions : styles.cardActions}>
-      <button type="button" title={t("remove")} aria-label={t("remove")} aria-disabled={disabled} onClick={() => void save("remove")}>
+      <button className="hhwx-button" type="button" title={t("remove")} aria-label={t("remove")} aria-disabled={disabled} onClick={() => void save("remove")}>
         <span><Star size={16} className="hhwx-saved-star" aria-hidden="true" /></span>
       </button>
-      <button type="button" title={flipLabel} aria-label={flipLabel} disabled={!canFlip} aria-disabled={!canFlip || disabled} onClick={() => void save("flip")}>
+      <button className="hhwx-button" type="button" title={flipLabel} aria-label={flipLabel} disabled={!canFlip} aria-disabled={!canFlip || disabled} onClick={() => void save("flip")}>
         <span><ArrowLeftRight size={16} className={styles.flipIcon} aria-hidden="true" /></span>
       </button>
     </div>

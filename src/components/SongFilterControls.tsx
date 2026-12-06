@@ -56,7 +56,7 @@ export default function SongFilterControls<S extends string>({ filter, resultCou
           {sortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
         <button type="button" onClick={() => onFilterChange({ sortDirection: filter.sortDirection === "desc" ? "asc" : "desc" })}
-          className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" title={labels.directionTitle} aria-label={labels.directionAria}>
+          className="hhwx-button hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" title={labels.directionTitle} aria-label={labels.directionAria}>
           {filter.sortDirection === "desc" ? <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" /> : <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />}
           {labels[filter.sortDirection]}
         </button>

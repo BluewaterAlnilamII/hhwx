@@ -64,7 +64,7 @@ export default function SongDifficultyStrip({ game, difficulties, track, action,
     : playing ? t("pauseSong", { title: track.title }) : t("addAndPlaySong", { title: track.title });
   const playback = <button type="button" title={label} aria-label={label} disabled={!track || full || playbackLoading}
     onClick={() => { if (track) useMusicPlayerStore.getState().playItem(track); }}
-    className={`group/play inline-flex shrink-0 items-center justify-center rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-11 w-11" : "h-7 w-7"}`}>
+    className={`hhwx-button group/play inline-flex shrink-0 items-center justify-center rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-11 w-11" : "h-7 w-7"}`}>
     <span className={`inline-flex items-center justify-center rounded-lg bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)] group-hover/play:bg-[var(--theme-color-action-accent-background-hover)] ${compact ? "h-6.5 w-6.5" : "h-7 w-7 shadow-sm"}`}>
       {playing ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="ml-px h-3.5 w-3.5" aria-hidden="true" />}
     </span>

@@ -702,9 +702,9 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
   }, [scheduleTooltipPositionUpdate, scheduleTooltipPositionUpdateRef]);
 
   const zoomControls = zoomEnabled ? <div ref={zoomControlsRef} className="event-chart-zoom" data-tracker-zoom-controls role="group" aria-label={t("zoom")}>
-    <button type="button" className="hhwx-control" aria-label={t("zoomOut")} title={t("zoomOut")} disabled={!canZoom || zoom.scale <= 1.001} onClick={() => stepZoom(-1)}><Minus size={13} aria-hidden /></button>
+    <button type="button" className="hhwx-button hhwx-control" aria-label={t("zoomOut")} title={t("zoomOut")} disabled={!canZoom || zoom.scale <= 1.001} onClick={() => stepZoom(-1)}><Minus size={13} aria-hidden /></button>
     <span className="tabular-nums" data-testid="tracker-zoom-scale">{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(zoom.scale)}×</span>
-    <button type="button" className="hhwx-control" aria-label={t("zoomIn")} title={t("zoomIn")} disabled={!canZoom || zoom.scale >= 31.999} onClick={() => stepZoom(1)}><Plus size={13} aria-hidden /></button>
+    <button type="button" className="hhwx-button hhwx-control" aria-label={t("zoomIn")} title={t("zoomIn")} disabled={!canZoom || zoom.scale >= 31.999} onClick={() => stepZoom(1)}><Plus size={13} aria-hidden /></button>
   </div> : null;
 
   return (<>

@@ -16,7 +16,7 @@ function Row({ id, label, readOnly, saving, children, feedback }: { id: string; 
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: readOnly || saving });
   return <div ref={setNodeRef} className={styles.sortable} data-dragging={isDragging} style={{ transform: CSS.Transform.toString(transform), transition }}>
     <div className="relative mt-1.5 shrink-0">
-      <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} disabled={readOnly} className={styles.drag} aria-label={label}><GripVertical size={16} /></button>
+      <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} disabled={readOnly} className={`hhwx-drag-handle ${styles.drag}`} aria-label={label}><GripVertical size={16} /></button>
       <ActionFeedback feedback={feedback} className="left-full top-1/2 ml-2 -translate-y-1/2" />
     </div>
     <div className={styles.sortContent}>{children}</div>

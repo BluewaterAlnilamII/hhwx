@@ -119,7 +119,7 @@ export function CommentReactionsDialog({
               <button
                 type="button"
                 aria-label={t("actions.close")}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+                className="hhwx-button inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
               >
                 <X size={20} aria-hidden="true" />
               </button>
@@ -145,7 +145,7 @@ export function CommentReactionsDialog({
                         count: reaction.count,
                       })}
                       onClick={() => handleSelectEmoji(reaction.emojiKey)}
-                      className="hhwx-toggle inline-flex h-10 cursor-default items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold [--toggle-rest-background:transparent] sm:w-full sm:justify-between sm:gap-1.5 sm:px-2"
+                      className="hhwx-button hhwx-toggle inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold [--toggle-rest-background:transparent] sm:w-full sm:justify-between sm:gap-1.5 sm:px-2"
                     >
                       <CommentReactionEmoji emojiKey={reaction.emojiKey} size={21} />
                       <span className="pr-1 tabular-nums sm:min-w-[4ch] sm:text-right">

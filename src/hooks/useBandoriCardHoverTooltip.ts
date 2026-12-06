@@ -73,14 +73,8 @@ export function useBandoriCardHoverTooltip<TElement extends HTMLElement>() {
     };
   }, [closeTooltip, isOpen]);
 
-  const handleBlur: FocusEventHandler<TElement> = (event) => {
-    if (!anchorRef.current?.contains(event.relatedTarget as Node | null)) {
-      isFocusInsideRef.current = false;
-      closeIfInactive();
-    }
-  };
-  const handleTooltipBlur: FocusEventHandler<HTMLDivElement> = (event) => {
-    if (!anchorRef.current?.contains(event.relatedTarget as Node | null)) {
+  const handleBlur: FocusEventHandler<HTMLElement> = (event) => {
+    if (!(event.relatedTarget instanceof Node) || !anchorRef.current?.contains(event.relatedTarget)) {
       isFocusInsideRef.current = false;
       closeIfInactive();
     }
@@ -90,17 +84,9 @@ export function useBandoriCardHoverTooltip<TElement extends HTMLElement>() {
     isPointerInsideRef.current = true;
     openTooltip();
   };
-  const handlePointerLeave: PointerEventHandler<TElement> = (event) => {
+  const handlePointerLeave: PointerEventHandler<HTMLElement> = (event) => {
     if (event.pointerType !== "mouse") return;
-    if (anchorRef.current?.contains(event.relatedTarget as Node | null)) {
-      return;
-    }
-    isPointerInsideRef.current = false;
-    closeIfInactive();
-  };
-  const handleTooltipPointerLeave: PointerEventHandler<HTMLDivElement> = (event) => {
-    if (event.pointerType !== "mouse") return;
-    if (anchorRef.current?.contains(event.relatedTarget as Node | null)) {
+    if (event.relatedTarget instanceof Node && anchorRef.current?.contains(event.relatedTarget)) {
       return;
     }
     isPointerInsideRef.current = false;
@@ -124,9 +110,9 @@ export function useBandoriCardHoverTooltip<TElement extends HTMLElement>() {
     onBlur: handleBlur,
     tooltipInteractionProps: {
       onPointerEnter: handlePointerEnter,
-      onPointerLeave: handleTooltipPointerLeave,
+      onPointerLeave: handlePointerLeave,
       onFocus: handleFocus,
-      onBlur: handleTooltipBlur,
+      onBlur: handleBlur,
     },
   };
 }

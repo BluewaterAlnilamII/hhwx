@@ -44,7 +44,7 @@ const session=new ChatSession(actor,{transport(_c,_r,h){handlers=h;return{connec
  if(path==='/api/chat/presence?connections=1'){if(window.presenceFailure)throw new ChatRequestError('CHAT_UNAVAILABLE');return structuredClone(window.onlineFixture.map(user=>({clientId:user.userId,user})));}
  if(path==='/api/chat/activity')return {latest:null,latestOther:null};
  if(path.startsWith('/api/chat/mentions/users')){const q=new URL(path,location.origin).searchParams.get('q');if(!q)return mentionUsers.slice(0,8).map((u,i)=>({...u,lastMessageAt:new Date(start-i).toISOString().replace('Z','000Z')}));if(q==='slow')await new Promise(r=>setTimeout(r,350));return mentionUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase())||String(u.publicUid)===q);}
- if(path==='/api/chat/mentions'){if(init.method==='PUT'){const {messageIds}=JSON.parse(init.body);mentionInbox.items=mentionInbox.items.filter(m=>!messageIds.includes(m.id));mentionInbox.total=mentionInbox.items.length;}return structuredClone(mentionInbox);}
+ if(path==='/api/chat/mentions'){if(window.failMentionSync && !init.method){window.failMentionSync=false;throw new ChatRequestError('CHAT_UNAVAILABLE');}if(init.method==='PUT'){const {messageIds}=JSON.parse(init.body);mentionInbox.items=mentionInbox.items.filter(m=>!messageIds.includes(m.id));mentionInbox.total=mentionInbox.items.length;}return structuredClone(mentionInbox);}
  if(path.endsWith('/context')){if(window.failLocate){window.failLocate=false;throw new ChatRequestError('CHAT_UNAVAILABLE');}return{messages:rows.slice(0,15),nextCursor:null};}
  if(path.includes('/reactions')){
   const id=path.split('/')[4],m=rows.find(m=>m.id===id);
@@ -296,14 +296,26 @@ try{
    assert.equal(await page.evaluate(()=>window.session.getSnapshot().context),null,'Release click after long press is suppressed');await page.keyboard.press('Escape');
   }
   const imageRow=page.locator('[data-message-id="00000000-0000-4000-8000-000000000157"]'),imageButton=imageRow.getByRole('button',{name:t.openImage,exact:true});
+  const photo = imageButton.locator('img');
+  await photo.hover();
+  assert.equal(await photo.evaluate(el => getComputedStyle(el).cursor), 'zoom-in', 'The photo opens a larger image');
+  assert.equal(await imageButton.evaluate(el => getComputedStyle(el).cursor), 'zoom-in', 'The whole preview uses the magnifier');
   await imageButton.click({button:'right'});await page.getByRole('menuitem',{name:t.reply,exact:true}).waitFor();await page.keyboard.press('Escape');
   if(width<500){await holdTouch(page,imageButton);await page.getByRole('menuitem',{name:t.reply,exact:true}).waitFor();await imageRow.locator('[data-chat-image]').dispatchEvent('click',{detail:1});assert.equal(await page.getByRole('button',{name:t.closeImage,exact:true}).count(),0);await page.keyboard.press('Escape');}
   await imageButton.click();await page.getByRole('button',{name:t.closeImage,exact:true}).waitFor();await page.getByRole('button',{name:t.closeImage,exact:true}).click();
+  await imageButton.press('Enter');
+  const closeViewer = page.getByRole('button',{name:t.closeImage,exact:true});
+  await closeViewer.waitFor();
+  assert.equal(await closeViewer.evaluate(el => getComputedStyle(el).cursor), 'pointer', 'The viewer close button shows the hand');
+  await page.keyboard.press('Escape');
+  await closeViewer.waitFor({state:'detached'});
   await bubble.scrollIntoViewIfNeeded();
   if(width<500){const box=await bubble.boundingBox();await bubble.dispatchEvent('pointerdown',{pointerType:'touch',pointerId:1,button:0,isPrimary:true,clientX:box.x+box.width/2,clientY:box.y+box.height/2});await page.waitForTimeout(750);await bubble.dispatchEvent('pointerup',{pointerType:'touch',pointerId:1,button:0,isPrimary:true,clientX:box.x+box.width/2,clientY:box.y+box.height/2});}
   else await bubble.click({button:'right'});
   await page.getByRole('menuitem',{name:t.reply,exact:true}).waitFor();
   assert.deepEqual(await page.getByRole('menu').locator('img').evaluateAll(images=>images.map(image=>image.alt)),[':Tae:',':KokoroYay:',':LisaMelt:']);
+  assert.equal(await page.getByRole('menuitem',{name:t.addReaction,exact:true}).locator('svg').evaluate(el=>getComputedStyle(el).cursor),'pointer');
+  assert.equal(await page.getByRole('menu').locator('img').first().evaluate(el=>getComputedStyle(el).cursor),'pointer');
   await checkScrollLock(page,scroll,width<500,page.getByRole('menu'));
   await page.mouse.move(0,0);await page.waitForTimeout(160);
   assert.notEqual(await messageRow.evaluate(e=>getComputedStyle(e).backgroundColor),restColor,'An open menu keeps its target highlighted away from the pointer');
@@ -326,7 +338,8 @@ try{
   const target=page.locator('[data-message-id="00000000-0000-4000-8000-000000000159"]');
   await target.locator('[data-chat-bubble]').click({button:'right'});await page.getByRole('menuitem',{name:t.reactWith.replace('{emoji}','KokoroYay'),exact:true}).click();
   const chip=target.getByRole('button',{name:':KokoroYay: 1',exact:true});await chip.waitFor();assert.equal(await chip.getAttribute('aria-pressed'),'true');
-  assert.equal(await chip.evaluate(el => getComputedStyle(el).cursor), 'default');
+  assert.equal(await chip.evaluate(el => getComputedStyle(el).cursor), 'pointer');
+  assert.equal(await chip.locator('img').evaluate(el => getComputedStyle(el).cursor), 'pointer');
   assert.doesNotMatch(await chip.evaluate(el => getComputedStyle(el).transitionProperty), /\b(all|color|background-color|opacity)\b/);
   await page.evaluate(()=>{window.participantGate=new Promise(resolve=>{window.releaseParticipants=resolve;});});
   await holdTouch(page,chip);await target.locator('[popover="manual"][role="dialog"]').waitFor();
@@ -354,6 +367,7 @@ try{
   await participantsDialog.getByRole('button',{name:locales[locale].comments.actions.close,exact:true}).click();
   await target.getByRole('button',{name:t.addReaction,exact:true}).click();
   const inlinePicker=page.getByRole('dialog',{name:t.addReaction,exact:true});await inlinePicker.waitFor();
+  assert.equal(await inlinePicker.locator('img').first().evaluate(el=>getComputedStyle(el).cursor),'pointer');
   await inlinePicker.getByRole('button').first().click({button:'right'});assert.equal(await page.getByRole('menu').count(),0,'Popover content must not open its owning row menu');
   if(width<500){
    await holdTouch(page,inlinePicker,{cancel:true});assert.equal(await page.getByRole('menu').count(),0,'Holding inside the picker must not start the row long-press timer');
@@ -488,7 +502,11 @@ try{
   assert.deepEqual(await banner.boundingBox(),bannerBefore,'The next mention keeps the card in place');
   await page.evaluate(()=>window.failLocate=true);await banner.locator('button').first().click();await page.getByText(t.locateFailed,{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.session.getSnapshot().mentions.total),2);
   const tallMessage=await page.addStyleTag({content:'[data-message-id="00000000-0000-4000-8000-000000000110"] [data-chat-bubble]{min-height:1400px}'});
-  await banner.locator('button').first().click();await page.locator('[data-message-id="00000000-0000-4000-8000-000000000110"]').waitFor();
+  const locateAlert = page.getByRole('alert').filter({hasText:t.locateFailed});
+  assert.equal(await locateAlert.getByRole('button').count(),0);
+  await banner.locator('button').first().click();
+  await locateAlert.waitFor({state:'detached'});
+  await page.locator('[data-message-id="00000000-0000-4000-8000-000000000110"]').waitFor();
   await page.waitForFunction(()=>!window.session.getSnapshot().mentions.items.some(m=>m.id.endsWith('000000000110')));
   await tallMessage.evaluate(e=>e.remove());
   assert.equal(await page.evaluate(()=>window.session.getSnapshot().mentions.items.some(m=>m.id.endsWith('000000000115'))),true);
@@ -520,11 +538,25 @@ try{
   await page.evaluate(()=>window.session.acknowledgeMentions(window.session.getSnapshot().mentions.items.map(m=>m.id)));
   await page.waitForFunction(()=>document.querySelector('.chat-mention-banner-slot').getBoundingClientRect().height===0);
   await page.evaluate(()=>window.session.requestMentionLocation('00000000-0000-4000-8000-000000000110'));
-  const reducedFeedback=page.locator('[data-chat-locate-feedback]');await reducedFeedback.waitFor();
-  assert.equal(await reducedFeedback.evaluate(e=>getComputedStyle(e).animationName),'none','Reduced motion retains a static location cue');
+  const reducedFeedback=page.locator('[data-chat-locate-feedback]');
+  const reducedAnimation=await page.waitForFunction(()=>{
+    const cue=document.querySelector('[data-chat-locate-feedback]');
+    return cue && getComputedStyle(cue).animationName;
+  });
+  assert.equal(await reducedAnimation.jsonValue(),'none','Reduced motion retains a static location cue');
   const reducedSend=await sendButton.boundingBox();await page.mouse.move(reducedSend.x+reducedSend.width/2,reducedSend.y+reducedSend.height/2);await page.mouse.down();
   assert.equal(await sendButton.evaluate(e=>getComputedStyle(e).scale),'none','Reduced motion disables press scaling');await page.mouse.move(0,0);await page.mouse.up();
   await reducedFeedback.waitFor({state:'detached'});assert.equal(await readMention.evaluate(e=>getComputedStyle(e).backgroundColor),permanentColor);
+  await page.evaluate(()=>{window.failMentionSync=true;return window.session.refreshMentions();});
+  const syncAlert=page.getByRole('alert').filter({hasText:t.mentionSyncFailed});
+  await syncAlert.waitFor();
+  assert.equal(await syncAlert.getByRole('button').count(),0);
+  await syncAlert.click();
+  await syncAlert.waitFor({state:'detached'});
+  await page.evaluate(()=>window.session.requestMentionLocation('00000000-0000-4000-8000-999999999999'));
+  const deletedAlert=page.getByRole('alert').filter({hasText:t.messageDeleted});
+  await deletedAlert.waitFor();
+  assert.equal(await deletedAlert.getByRole('button').count(),0);
   const earlyReactionId=await page.evaluate(async()=>{
     const session=window.session;await session.jumpLatest();
     const m={...session.getSnapshot().messages.at(-1),id:crypto.randomUUID(),clientRequestId:crypto.randomUUID(),content:'Early reaction fixture',reply:null,mentions:[],reactions:[],reactionsVersion:0,createdAt:new Date().toISOString()};

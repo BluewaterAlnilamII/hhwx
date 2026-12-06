@@ -366,7 +366,7 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
           <button
             onClick={goToPrevMonth}
             disabled={isPrevDisabled}
-            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
+            className="hhwx-button hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
           >
             ◀
           </button>
@@ -376,13 +376,13 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
           <button
             onClick={goToNextMonth}
             disabled={isNextDisabled}
-            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
+            className="hhwx-button hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
           >
             ▶
           </button>
           <button
             onClick={goToToday}
-            className="ml-1.5 shrink-0 rounded-xl px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-opacity hover:opacity-95 sm:ml-2 md:ml-2.5 md:px-4 md:py-2 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+            className="hhwx-button ml-1.5 shrink-0 rounded-xl px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-opacity hover:opacity-95 sm:ml-2 md:ml-2.5 md:px-4 md:py-2 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
           >
             今天
           </button>

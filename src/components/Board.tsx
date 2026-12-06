@@ -64,17 +64,14 @@ export default function Board({
                 row.map((cell, c) => {
                     const weightData = debugWeights?.[r]?.[c] ?? null;
                     const hasWeight = weightData !== null;
+                    const canPlay = !disabled && isValid(r, c);
 
                     return (
                         <div
                             key={`${r}-${c}`}
-                            className={`othello-cell ${disabled ? "disabled" : ""} ${!disabled && isValid(r, c) ? "valid-hint" : ""} ${hasWeight ? "has-weight" : ""}`}
+                            className={`othello-cell ${canPlay ? "valid-hint" : ""} ${hasWeight ? "has-weight" : ""}`}
                             title={hasWeight ? weightData.details : undefined}
-                            onClick={() => {
-                                if (!disabled && isValid(r, c)) {
-                                    onCellClick(r, c);
-                                }
-                            }}
+                            onClick={canPlay ? () => onCellClick(r, c) : undefined}
                             style={{
                                 background: isLastMove(r, c)
                                     ? "#2dba5e"

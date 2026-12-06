@@ -414,8 +414,10 @@ export default function CalendarPage() {
         {/* 工具栏：订阅按钮 */}
         <div className="flex justify-end mb-5 gap-2">
           <button
+            aria-expanded={showIcsModal}
+            aria-controls={showIcsModal ? "calendar-subscription" : undefined}
             onClick={() => setShowIcsModal(!showIcsModal)}
-            className="flex items-center gap-2 rounded-xl border border-[var(--theme-color-border-subtle)] px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-95 bg-[var(--theme-color-action-primary-background)] text-[var(--theme-color-action-primary-foreground)]"
+            className="hhwx-button flex items-center gap-2 rounded-xl border border-[var(--theme-color-border-subtle)] px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-95 bg-[var(--theme-color-action-primary-background)] text-[var(--theme-color-action-primary-foreground)]"
           >
             📅 订阅日历
           </button>
@@ -423,7 +425,7 @@ export default function CalendarPage() {
 
         {/* ICS 订阅弹窗 */}
         {showIcsModal && (
-          <div className="hhwx-panel mb-6 border p-5">
+          <div id="calendar-subscription" className="hhwx-panel mb-6 border p-5">
             <p className="mb-3 text-sm font-bold text-[var(--theme-color-text-default)]">BanGDream 国服活动</p>
             <div className="mb-4">
               <div className="flex items-center justify-between gap-3 mb-2">
@@ -432,14 +434,14 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     onClick={handleSelectAllBands}
-                    className="rounded-full px-3 py-1 text-xs font-semibold shadow-xs transition-opacity hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+                    className="hhwx-button rounded-full px-3 py-1 text-xs font-semibold shadow-xs transition-opacity hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
                   >
                     全选
                   </button>
                   <button
                     type="button"
                     onClick={handleClearBands}
-                    className="hhwx-control rounded-full border px-3 py-1 text-xs font-semibold"
+                    className="hhwx-button hhwx-control rounded-full border px-3 py-1 text-xs font-semibold"
                   >
                     全部取消
                   </button>
@@ -489,7 +491,7 @@ export default function CalendarPage() {
                           key={character.id}
                           type="button"
                           onClick={() => toggleCharacter(character.id, character.bandType)}
-                          className="hhwx-toggle group/character relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border"
+                          className="hhwx-button hhwx-toggle group/character relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border"
                           style={checked ? {
                             "--toggle-ring": bandColor,
                             background: `linear-gradient(180deg, ${bandColor}18 0%, #ffffff 55%)`,
@@ -599,7 +601,7 @@ export default function CalendarPage() {
               />
               <button
                 onClick={handleCopyIcs}
-                className={`h-control px-4 rounded-xl text-sm font-semibold transition-colors ${
+                className={`hhwx-button h-control px-4 rounded-xl text-sm font-semibold transition-colors ${
                   copied
                     ? "bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)]"
                     : " hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"

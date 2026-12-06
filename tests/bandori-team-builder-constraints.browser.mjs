@@ -382,7 +382,17 @@ try {
       for (const [setting, initial] of [["星光等级", "4"], ["技能等级", "3"]]) {
         const check = calculator.getByRole("checkbox", { name: new RegExp(`满${setting}`) });
         const limit = calculator.getByRole("combobox", { name: `满${setting}的稀有度上限` });
+        const labels = calculator.locator(`label[for="${await check.getAttribute("id")}"]`);
+        assert.equal(await labels.count(), 2);
         assert.equal(await limit.isDisabled(), true);
+        for (const label of await labels.all()) {
+          await label.hover();
+          assert.equal(await label.evaluate(el => getComputedStyle(el).cursor), "pointer");
+          await label.click();
+          assert.equal(await check.isChecked(), true);
+          await label.click();
+          assert.equal(await check.isChecked(), false);
+        }
         await check.focus();
         await page.keyboard.press("Space");
         await page.keyboard.press("Tab");
@@ -396,6 +406,10 @@ try {
       const toggle = exclusions.getByRole("button", { name: /展开筛选|收起筛选/ });
       const toolbar = [exclusions.getByRole("button", { name: "保留全部" }), exclusions.getByRole("button", { name: "排除全部" }), toggle];
       const positions = () => Promise.all(toolbar.map(button => button.boundingBox()));
+      const colors = () => toggle.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.color, style.backgroundColor, style.borderColor];
+      });
       for (const width of [320, 375, 640, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await toggle.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -405,7 +419,16 @@ try {
           assert.ok(keep.x < exclude.x && exclude.x < filter.x && keep.y === filter.y,
             "the filter toggle follows the two bulk actions on desktop");
         }
+        await page.mouse.move(0, 0);
+        const idle = await colors();
+        await toggle.hover();
+        const hovered = await colors();
+        assert.notDeepEqual(hovered, idle, "Hover gives the disclosure immediate feedback");
         await toggle.click();
+        assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+        assert.deepEqual(await colors(), hovered, "Hover feedback is independent of expansion");
+        await page.mouse.move(0, 0);
+        assert.deepEqual(await colors(), idle, "Opening the filters does not select the disclosure");
         assert.deepEqual(await positions(), before, `expanding leaves all three buttons in place at ${width}px`);
         const searchBox = await exclusions.getByRole("searchbox").boundingBox();
         assert.ok(before.every(box => box.y + box.height <= searchBox.y), "filters open below the whole toolbar");
@@ -742,6 +765,11 @@ try {
     await power.fill("");
     await search({}, true);
     const result = page.locator(".team-builder-result").first();
+    const infoCard = result.locator(".team-builder-lineup article button[aria-haspopup=dialog]").first();
+    await infoCard.hover();
+    assert.equal(await cursor(infoCard), "default", "A lineup card only previews information");
+    await result.locator("article [popover]:popover-open").first().waitFor();
+    await page.keyboard.press("Escape");
     for (const width of [320, 390, 430, 1100, 1280, 1536]) {
       await page.setViewportSize({ width, height: 900 });
       await expectResultCaptionAligned(result);
@@ -1388,8 +1416,13 @@ try {
     const fourth = page.getByRole("button", { name: "#4", exact: true });
     const fifth = page.getByRole("button", { name: "#5", exact: true });
     await page.getByText("结算时排名", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "结算条件", exact: true }).click();
+    const rankTrigger = page.getByRole("button", { name: "结算条件", exact: true });
+    await rankTrigger.hover();
+    assert.equal(await cursor(rankTrigger), "default", "The information icon uses the arrow");
+    await rankTrigger.click();
     const rankHelp = page.getByRole("dialog", { name: "结算条件", exact: true });
+    await rankHelp.hover();
+    assert.equal(await cursor(rankHelp), "default", "Reading help text uses the arrow");
     assert.equal(await rankHelp.innerText(), "#4：适用于2人组队，另一人保持0分时\n#5：适用于进入公共房间后断网演出时");
     await page.keyboard.press("Escape");
     assert.equal(await fourth.getAttribute("aria-pressed"), "true");

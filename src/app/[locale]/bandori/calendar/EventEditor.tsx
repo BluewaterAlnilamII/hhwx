@@ -261,7 +261,7 @@ function SortableRow({
           {...stopDragPropagation}
           type="button"
           onClick={() => onClearSchedule(item.eventId)}
-          className="text-xs text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-semantic-danger-foreground)] transition-colors w-[44px] shrink-0 text-right"
+          className="hhwx-button text-xs text-[var(--theme-color-text-muted)] hover:text-[var(--theme-color-semantic-danger-foreground)] transition-colors w-[44px] shrink-0 text-right"
         >
           清空
         </button>
@@ -472,13 +472,13 @@ export default function EventEditor({ allEvents, onSaved }: EventEditorProps) {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="px-4 py-1.5 rounded-lg bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)] font-medium hover:bg-[var(--theme-color-action-success-background)] disabled:opacity-50 transition-colors text-sm"
+            className="hhwx-button px-4 py-1.5 rounded-lg bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)] font-medium hover:bg-[var(--theme-color-action-success-background)] disabled:opacity-50 transition-colors text-sm"
           >
             {saving ? "提交中..." : "提交"}
           </button>
           <button
             onClick={() => setIsOpen(false)}
-            className="hhwx-control border px-4 py-1.5 rounded-lg font-medium text-sm"
+            className="hhwx-button hhwx-control border px-4 py-1.5 rounded-lg font-medium text-sm"
           >
             取消
           </button>

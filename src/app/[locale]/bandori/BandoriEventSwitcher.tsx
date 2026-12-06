@@ -123,7 +123,7 @@ export default memo(function BandoriEventSwitcher({
                     title={accessibleLabel}
                     onClick={() => onServerChange(option)}
                     className={cn(
-                      "group flex h-11 w-11 items-center justify-center border-r border-[var(--theme-color-border-subtle)] first:rounded-l-[11px] last:rounded-r-[11px] last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-10",
+                      "hhwx-button group flex h-11 w-11 items-center justify-center border-r border-[var(--theme-color-border-subtle)] first:rounded-l-[11px] last:rounded-r-[11px] last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-10",
                       active
                         ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                         : "hover:bg-[var(--theme-color-control-background-hover)]",
@@ -167,7 +167,7 @@ export default memo(function BandoriEventSwitcher({
                 type="button"
                 onClick={() => recommendedEventId && onSelectedEventIdChange(recommendedEventId)}
                 disabled={loading || catalogUnavailable || !recommendedEventId}
-                className="hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
+                className="hhwx-button hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
                 title={t("recommendedLabel")}
                 aria-label={t("recommendedLabel")}
               >
@@ -179,7 +179,7 @@ export default memo(function BandoriEventSwitcher({
                   <button
                     type="button"
                     disabled={loading || catalogUnavailable}
-                    className="hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
+                    className="hhwx-button hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
                     title={t("searchAction")}
                     aria-label={t("searchAction")}
                   >
@@ -194,7 +194,7 @@ export default memo(function BandoriEventSwitcher({
                       <Dialog.Title className="text-xl font-bold text-[var(--theme-color-text-default)]">{t("pickerTitle")}</Dialog.Title>
                       <Dialog.Description className="sr-only">{t("searchPlaceholder")}</Dialog.Description>
                       <Dialog.Close asChild>
-                        <button type="button" aria-label={t("closePicker")} className="hhwx-control flex h-10 w-10 items-center justify-center rounded-lg border">
+                        <button type="button" aria-label={t("closePicker")} className="hhwx-button hhwx-control flex h-10 w-10 items-center justify-center rounded-lg border">
                           <X size={22} />
                         </button>
                       </Dialog.Close>
@@ -217,7 +217,7 @@ export default memo(function BandoriEventSwitcher({
                             type="button"
                             onClick={() => setSearchQuery("")}
                             aria-label={t("clearSearch")}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-[var(--theme-color-control-background-muted)] p-0.5 text-[var(--theme-color-text-muted)]"
+                            className="hhwx-button absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-[var(--theme-color-control-background-muted)] p-0.5 text-[var(--theme-color-text-muted)]"
                           >
                             <X size={14} />
                           </button>
@@ -231,7 +231,7 @@ export default memo(function BandoriEventSwitcher({
                         <button
                           type="button"
                           onClick={() => handleSelect("none")}
-                          className="flex w-full items-center justify-between px-6 py-3.5 text-left text-sm font-bold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
+                          className="hhwx-button flex w-full items-center justify-between px-6 py-3.5 text-left text-sm font-bold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
                         >
                           {t("noEvent")}
                         </button>
@@ -245,7 +245,7 @@ export default memo(function BandoriEventSwitcher({
                           onClick={() => handleSelect(String(event.id))}
                           aria-current={isCurrentEvent ? "true" : undefined}
                           className={cn(
-                            "event-picker-item group flex w-full items-center justify-between gap-3 px-6 py-3.5 text-left",
+                            "hhwx-button event-picker-item group flex w-full items-center justify-between gap-3 px-6 py-3.5 text-left",
                             isCurrentEvent
                               ? "bg-[var(--theme-color-menu-item-background-current)]"
                               : "hover:bg-[var(--theme-color-control-background-hover)]",

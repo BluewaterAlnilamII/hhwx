@@ -28,7 +28,7 @@ export function ChatPresence({ users, failed, onRefresh }: { users: ChatMentionU
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild>
       <button type="button" data-chat-presence-trigger title={t("onlineMembers")}
-        className="hhwx-control flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs">
+        className="hhwx-button hhwx-control flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs">
         <Users size={15} aria-hidden="true" />{users ? t("onlineCount", { count: users.length }) : t("onlineUnknown")}
       </button>
     </Dialog.Trigger>
@@ -50,7 +50,7 @@ export function ChatPresence({ users, failed, onRefresh }: { users: ChatMentionU
           })}
           {!users.length && <li className="py-5 text-center text-sm text-[var(--theme-color-text-muted)]">{t("onlineEmpty")}</li>}
         </ul> : <div role="status" className="flex min-h-24 items-center justify-center gap-2 text-sm text-[var(--theme-color-text-muted)]">
-          {failed ? <button type="button" className="hhwx-control rounded-lg px-3 py-2" onClick={onRefresh}>{t("presenceFailed")}</button> : <><LoadingSpinner />{t("loading")}</>}
+          {failed ? <button type="button" className="hhwx-button hhwx-control rounded-lg px-3 py-2" onClick={onRefresh}>{t("presenceFailed")}</button> : <><LoadingSpinner />{t("loading")}</>}
         </div>}
       </Dialog.Content>
     </Dialog.Portal>

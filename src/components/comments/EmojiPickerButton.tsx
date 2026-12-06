@@ -136,7 +136,7 @@ export const EmojiPickerButton = memo(function EmojiPickerButton({
         }}
         disabled={disabled}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-action-secondary-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-60",
+          "hhwx-button inline-flex shrink-0 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-action-secondary-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-60",
           variant === "composer" ? "size-11" : compact ? "h-8 w-8 border sm:h-7 sm:w-7" : "h-8 w-8 border",
           open
             ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] hover:bg-[var(--theme-color-selection-subtle-background)] hover:text-[var(--theme-color-selection-subtle-foreground)]"
@@ -181,7 +181,7 @@ export function CommentEmojiGrid({ onSelect }: { onSelect(name: string): void })
                   key={name}
                   type="button"
                   onClick={() => onSelect(name)}
-                  className="flex aspect-square w-full min-w-0 cursor-default items-center justify-center rounded-lg hover:bg-[var(--theme-color-control-background-hover)] focus-visible:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+                  className="hhwx-button flex aspect-square w-full min-w-0 items-center justify-center rounded-lg hover:bg-[var(--theme-color-control-background-hover)] focus-visible:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
                   aria-label={`:${name}:`}
                   title={`:${name}:`}
                 >

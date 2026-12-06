@@ -94,7 +94,7 @@ export const TrackerModeTierControls = memo(function TrackerModeTierControls({
                     type="button"
                     onClick={() => onSongChange(songId)}
                     title={t("songFallback", { songId })}
-                    className={`group relative flex min-h-[2.75rem] w-full items-center justify-center overflow-hidden rounded-[17px] border px-3 py-1.5 text-center outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:min-h-[3.35rem] sm:px-3.5 sm:py-2 ${
+                    className={`hhwx-button group relative flex min-h-[2.75rem] w-full items-center justify-center overflow-hidden rounded-[17px] border px-3 py-1.5 text-center outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:min-h-[3.35rem] sm:px-3.5 sm:py-2 ${
                       resolvedSelectedSongId === songId
                         ? "border-transparent bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] shadow-sm ring-2 ring-[var(--theme-color-selection-strong-ring)] ring-offset-1 ring-offset-[var(--theme-color-panel-background)]"
                         : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] shadow-sm hover:border-[var(--theme-color-action-secondary-border)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] hover:shadow-md"
@@ -149,7 +149,7 @@ export const TrackerModeTierControls = memo(function TrackerModeTierControls({
                 type="button"
                 onClick={onTop10Change}
                 aria-pressed={isTop10Selected}
-                className={`h-8 min-w-[3.7rem] rounded-[12px] border px-2 text-[11px] font-semibold tracking-[0.01em] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:min-w-[4.1rem] sm:rounded-[14px] sm:px-2.5 sm:text-[12px] ${
+                className={`hhwx-button h-8 min-w-[3.7rem] rounded-[12px] border px-2 text-[11px] font-semibold tracking-[0.01em] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:min-w-[4.1rem] sm:rounded-[14px] sm:px-2.5 sm:text-[12px] ${
                   isTop10Selected
                     ? "border-transparent bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] shadow-sm ring-2 ring-[var(--theme-color-selection-strong-ring)] ring-offset-1 ring-offset-[var(--theme-color-panel-background)]"
                     : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] shadow-sm hover:border-[var(--theme-color-action-secondary-border)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] hover:shadow-md"
@@ -164,7 +164,7 @@ export const TrackerModeTierControls = memo(function TrackerModeTierControls({
                 type="button"
                 onClick={() => onTierChange(tier)}
                 aria-pressed={!isTop10Selected && selectedTier === tier}
-                className={`h-8 min-w-[2.9rem] rounded-[12px] border px-2 text-[11px] font-semibold tracking-[0.01em] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:min-w-[3.15rem] sm:rounded-[14px] sm:px-2.5 sm:text-[12px] ${
+                className={`hhwx-button h-8 min-w-[2.9rem] rounded-[12px] border px-2 text-[11px] font-semibold tracking-[0.01em] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-9 sm:min-w-[3.15rem] sm:rounded-[14px] sm:px-2.5 sm:text-[12px] ${
                   !isTop10Selected && selectedTier === tier
                     ? "border-transparent bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] shadow-sm ring-2 ring-[var(--theme-color-selection-strong-ring)] ring-offset-1 ring-offset-[var(--theme-color-panel-background)]"
                     : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] shadow-sm hover:border-[var(--theme-color-action-secondary-border)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)] hover:shadow-md"

@@ -83,7 +83,7 @@ export default function ServerSwitcher<T extends number>({
               aria-label={code}
               title={code}
               onClick={() => isAvailable && onChange?.(server)}
-              className={controlClassName}
+              className={`hhwx-button ${controlClassName}`}
             >
               {content}
             </button>

@@ -80,7 +80,7 @@ function ChatMentionBanner({ mention, total, onLocate, onDismiss }: {
     <div className="min-h-0 overflow-hidden">
       {displayed && <div data-chat-mention-banner={mention ? "" : undefined}
         className="chat-mention-banner mx-3 mb-2 flex h-11 items-center gap-1 rounded-b-xl px-3 sm:mx-4">
-        <button type="button" className="flex h-full min-w-0 flex-1 items-center rounded-b-lg text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--theme-color-focus-ring)]"
+        <button type="button" className="hhwx-button flex h-full min-w-0 flex-1 items-center rounded-b-lg text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--theme-color-focus-ring)]"
           onClick={() => { if (mention) onLocate(mention.id); }}>
           <span key={displayed.id} className="chat-mention-banner-content flex min-w-0 flex-1 items-center gap-2">
             <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">{t.rich("mentionBy", {
@@ -298,7 +298,7 @@ function Conversation({ userId, open, images, session, state }: {
           if (downward && distance <= 2) session.markRead();
         }}>
         {shown.nextCursor && <div className="mb-4 text-center"><button type="button"
-          className="min-h-10 rounded-full px-4 text-xs text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background)] disabled:opacity-50"
+          className="hhwx-button min-h-10 rounded-full px-4 text-xs text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background)] disabled:opacity-50"
           disabled={state.loadingOlder || state.status === "syncing"} onClick={() => { following.current = false; captureAnchor(); void session.loadOlder(); }}>
           {t("older")}
         </button></div>}
@@ -313,7 +313,7 @@ function Conversation({ userId, open, images, session, state }: {
       <ChatStampLayer ref={stampLayer} />
       {!state.following && <button type="button" onClick={jumpLatest}
         aria-label={t("latest")}
-        title={t("latest")} className="hhwx-floating-surface absolute bottom-3 right-4 z-10 flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] px-3 text-sm shadow-md">
+        title={t("latest")} className="hhwx-button hhwx-floating-surface absolute bottom-3 right-4 z-10 flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] px-3 text-sm shadow-md">
         <ArrowDown size={18} aria-hidden="true" />
       </button>}
     </div>
@@ -342,7 +342,7 @@ function Conversation({ userId, open, images, session, state }: {
           <Dialog.Title className="text-base font-semibold">{t("confirmDelete")}</Dialog.Title>
           {deleteFailed && <p role="alert" className="mt-3 text-sm text-[var(--theme-color-semantic-danger-foreground)]">{t("deleteFailed")}</p>}
           <div className="mt-5 flex justify-end gap-2">
-            <Dialog.Close disabled={busy} className="hhwx-control min-h-11 rounded-full border px-4 text-sm">{t("cancel")}</Dialog.Close>
+            <Dialog.Close disabled={busy} className="hhwx-button hhwx-control min-h-11 rounded-full border px-4 text-sm">{t("cancel")}</Dialog.Close>
             <button type="button" disabled={busy} className="hhwx-action-accent min-h-11 rounded-full px-4 text-sm" onClick={async () => {
               if (!deleting) return;
               setBusy(true); setDeleteFailed(false);

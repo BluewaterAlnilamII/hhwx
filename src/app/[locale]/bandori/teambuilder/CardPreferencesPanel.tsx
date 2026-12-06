@@ -200,7 +200,7 @@ export default function TeamBuilderCardPreferencesPanel({
                 onChange={(event) => onUpdateOwnedCardParameters({ [setting]: event.target.checked })} />
               <span id={sentenceId}>
                 {t.rich(setting, {
-                  label: (text) => <label htmlFor={checkboxId}>{text}</label>,
+                  label: (text) => <label className="hhwx-button" htmlFor={checkboxId}>{text}</label>,
                   rarity: () => (
                     <BandoriParameterSelect aria-label={t(threshold)} className="mx-1 align-middle"
                       disabled={!parameters[setting]} value={parameters[threshold]}
@@ -239,12 +239,12 @@ export default function TeamBuilderCardPreferencesPanel({
               type="button"
               onClick={onAddCurrentEventCards}
               disabled={currentEventBonusCardCount === 0}
-              data-tone="warning" className="hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
+              data-tone="warning" className="hhwx-button hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {t("addCurrentEventCards")}
             </button>
-            <button type="button" onClick={onClearTemporaryCards} disabled={preferences.temporaryCards.length === 0} data-tone="danger" className="hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50">
+            <button type="button" onClick={onClearTemporaryCards} disabled={preferences.temporaryCards.length === 0} data-tone="danger" className="hhwx-button hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50">
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t("clearTemporary")}
             </button>
@@ -288,7 +288,7 @@ export default function TeamBuilderCardPreferencesPanel({
                 type="button"
                 onClick={() => onBulkSetExcludedCards(filteredProfileCardIds, false)}
                 disabled={filteredProfileCardIds.length === 0}
-                data-tone="success" className="hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
+                data-tone="success" className="hhwx-button hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
               >
                 {isFilteredSubset ? t("keepMatched", { count: filteredProfileCardIds.length }) : t("keepAll")}
               </button>
@@ -296,7 +296,7 @@ export default function TeamBuilderCardPreferencesPanel({
                 type="button"
                 onClick={() => onBulkSetExcludedCards(filteredProfileCardIds, true)}
                 disabled={filteredProfileCardIds.length === 0}
-                data-tone="danger" className="hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
+                data-tone="danger" className="hhwx-button hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
               >
                 {isFilteredSubset ? t("excludeMatched", { count: filteredProfileCardIds.length }) : t("excludeAll")}
               </button>

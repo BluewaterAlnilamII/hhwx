@@ -136,7 +136,7 @@ function LanguageMenuContent({ pathname, currentLocale, onSelect }: LanguageMenu
                                 type="button"
                                 onClick={() => setPreferredServer(server)}
                                 aria-pressed={selected}
-                                className={`rounded-lg px-2 py-1.5 text-xs font-bold ${
+                                className={`hhwx-button rounded-lg px-2 py-1.5 text-xs font-bold ${
                                     selected
                                         ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                                         : "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
@@ -156,7 +156,7 @@ function LanguageMenuContent({ pathname, currentLocale, onSelect }: LanguageMenu
                     {OURNOTES_SERVERS.map((server) => (
                         <button key={server} type="button" onClick={() => setOurNotesPreferredServer(server)}
                             aria-pressed={server === ourNotesPreferredServer}
-                            className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-bold ${
+                            className={`hhwx-button flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-bold ${
                                 server === ourNotesPreferredServer
                                     ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                                     : "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
@@ -462,7 +462,9 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                     <button
                         type="button"
                         onClick={onToggleSidebar}
-                        className="group relative flex h-8 w-8 items-center justify-center rounded-[14px] border border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-left shadow-[var(--theme-shadow-toolbar-control)] motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
+                        aria-expanded={isSidebarOpen}
+                        aria-controls={isSidebarOpen ? "mobile-navigation" : undefined}
+                        className="hhwx-button group relative flex h-8 w-8 items-center justify-center rounded-[14px] border border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-left shadow-[var(--theme-shadow-toolbar-control)] motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
                         aria-label={isSidebarOpen ? t("closeNavigation") : t("openNavigation")}
                     >
                         <span className="relative flex h-6 w-6 items-center justify-center rounded-[12px] bg-[var(--theme-color-toolbar-control-icon-background)] text-[var(--theme-color-toolbar-control-icon-foreground)] motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 group-hover:bg-[var(--theme-color-toolbar-control-icon-background-hover)]">
@@ -475,7 +477,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                     {shouldShowDebugButton && (
                         <button
                             onClick={toggleDebugMode}
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded-[14px] border ${debugMode
+                            className={`hhwx-button inline-flex h-8 w-8 items-center justify-center rounded-[14px] border ${debugMode
                                     ? "border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-icon-background)] text-[var(--theme-color-toolbar-control-icon-foreground)] shadow-[var(--theme-shadow-toolbar-control-selected)]"
                                     : "border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-[var(--theme-color-toolbar-control-foreground)] shadow-[var(--theme-shadow-toolbar-control)] hover:-translate-y-0.5 hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
                                 }`}
@@ -596,7 +598,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                                         <button
                                             type="button"
                                             onClick={handleLogout}
-                                            className="block w-full px-5 py-3 text-left text-sm font-medium text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)]"
+                                            className="hhwx-button block w-full px-5 py-3 text-left text-sm font-medium text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)]"
                                         >
                                             {t("logout")}
                                         </button>

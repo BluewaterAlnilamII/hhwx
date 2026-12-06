@@ -191,7 +191,7 @@ export function ReactionChip({ reaction, disabled, onToggle, onViewAll, onPrevie
         disabled={disabled}
         aria-pressed={reaction.reactedByViewer}
         aria-label={`:${reaction.emojiKey}: ${reaction.count}`}
-        className="hhwx-toggle inline-flex h-8 enabled:cursor-default items-center gap-1 rounded-full border px-2 text-xs font-semibold disabled:opacity-60 sm:h-7"
+        className="hhwx-button hhwx-toggle inline-flex h-8 items-center gap-1 rounded-full border px-2 text-xs font-semibold disabled:opacity-60 sm:h-7"
       >
         <CommentReactionEmoji emojiKey={reaction.emojiKey} size={18} />
         {reaction.count}
@@ -244,7 +244,7 @@ export function ReactionChip({ reaction, disabled, onToggle, onViewAll, onPrevie
                 setTooltipReaction(null);
                 onViewAll(tooltipReaction.emojiKey);
               }}
-              className="mt-2 flex w-full items-center justify-between border-t border-[var(--theme-color-border-subtle)] pt-2 font-semibold text-[var(--theme-color-action-secondary-foreground)] hover:text-[var(--theme-color-text-default)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+              className="hhwx-button mt-2 flex w-full items-center justify-between border-t border-[var(--theme-color-border-subtle)] pt-2 font-semibold text-[var(--theme-color-action-secondary-foreground)] hover:text-[var(--theme-color-text-default)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
             >
               {t("reactions.viewAll")}
               <ChevronRight size={13} aria-hidden="true" />
