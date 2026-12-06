@@ -25,9 +25,11 @@ import {
 } from "recharts";
 
 import {
+  getBandoriServerCode,
   getBandoriServerTimeZone,
   type BandoriServer,
 } from "@/lib/bandori-server";
+import { getBandoriServerDayStart } from "@/lib/bandori/event-tracker/monthly-ranking-calendar";
 import {
   BESTDORI_PREDICTION_COLOR,
   BESTDORI_PREDICTION_DATA_KEY,
@@ -52,7 +54,7 @@ import type { NonWorkingDayBand } from "./tracker-model";
 import type { EventPtProjection } from "./event-pt-calculator";
 import { generateYTicks } from "./useChartData";
 import { bindTrackerChartPointer } from "./tracker-chart-pointer";
-import { chartZoomTicks, useTrackerChartZoom } from "./useTrackerChartZoom";
+import { chartTimeTicks, useTrackerChartZoom } from "./useTrackerChartZoom";
 
 const FIXED_Y_AXIS_WIDTH = 38;
 const CHART_MARGIN = { top: 20, right: 12, left: 0, bottom: 20 } as const;
@@ -174,9 +176,7 @@ type TrackerChartCanvasProps = Pick<
   | "displayedChartData"
   | "domainEnd"
   | "domainStart"
-  | "midnights"
   | "nonWorkingDayBands"
-  | "server"
   | "lineSeries"
   | "showBestdoriPrediction"
   | "showDayProjection"
@@ -198,9 +198,7 @@ const TrackerChartCanvas = memo(function TrackerChartCanvas({
   displayedChartData,
   domainEnd,
   domainStart,
-  midnights,
   nonWorkingDayBands,
-  server,
   lineSeries,
   showBestdoriPrediction,
   showDayProjection,
@@ -211,11 +209,6 @@ const TrackerChartCanvas = memo(function TrackerChartCanvas({
   const locale = useLocale();
   const calculatorT = useTranslations("bandori.events.calculator");
   const compactNumber = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(locale, {
-    timeZone: getBandoriServerTimeZone(server),
-    month: "2-digit",
-    day: "2-digit",
-  }), [locale, server]);
   const hasTimeDomain = typeof domainStart === "number" && typeof domainEnd === "number" && domainEnd > domainStart;
   const hasTimeValues = hasTimeDomain || displayedChartData.length > 0;
   const dataByKey = useMemo(() => {
@@ -231,7 +224,12 @@ const TrackerChartCanvas = memo(function TrackerChartCanvas({
   }, [comparisonLines, displayedChartData, lineSeries]);
 
   return (
-    <ResponsiveContainer key={chartContainerKey} width="100%" height="100%">
+    <ResponsiveContainer
+      key={chartContainerKey}
+      width="100%"
+      height="100%"
+      style={{ clipPath: `inset(0 ${CHART_MARGIN.right}px 0 0)` }}
+    >
       <LineChart
         ref={bindChartSurface}
         margin={CHART_MARGIN}
@@ -252,31 +250,23 @@ const TrackerChartCanvas = memo(function TrackerChartCanvas({
           hide
           width={0}
           ticks={yTicks}
+          interval={0}
           type="number"
           domain={yDomainInfo}
           allowDataOverflow={displayedChartData.length === 0}
         />
 
-        <CartesianGrid vertical={false} stroke="var(--theme-color-border-subtle)" opacity={0.55} />
-
-        {midnights.map((midnight) => (
-          <ReferenceLine className="event-chart-midnight" key={midnight} x={midnight} stroke="var(--theme-color-border-subtle)" opacity={0.75} />
-        ))}
+        <CartesianGrid vertical={false} syncWithTicks stroke="var(--theme-color-border-subtle)" opacity={0.55} />
 
         <XAxis
           dataKey="time"
           domain={hasTimeValues ? [domainStart, domainEnd] : [0, 1]}
           type="number"
           allowDataOverflow={hasTimeDomain || displayedChartData.length === 0}
-          ticks={midnights}
           height={X_AXIS_HEIGHT}
-          tickFormatter={(unixTime) => dateFormatter.format(unixTime)}
-          tick={hasTimeValues}
-          stroke="var(--theme-color-text-muted)"
-          fontSize={12}
+          tick={false}
           tickLine={false}
           axisLine={false}
-          dy={10}
         />
         {lineSeries === undefined ? (
           <>
@@ -453,7 +443,6 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
   const canZoom = zoomEnabled && fullStart !== undefined && fullEnd !== undefined && fullEnd > fullStart && hasChartContent;
   const domainStart = canZoom ? fullStart + zoom.view.start * (fullEnd - fullStart) : fullDomainStart;
   const domainEnd = canZoom ? fullStart + zoom.view.end * (fullEnd - fullStart) : fullDomainEnd;
-  const zoomed = canZoom && zoom.scale > 1.001;
   const [plotWidth, setPlotWidth] = useState(0);
   const [timeLabelWidth, setTimeLabelWidth] = useState(0);
   const measureTimeLabel = useCallback((label: HTMLSpanElement | null) => {
@@ -464,9 +453,11 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
     observer.observe(label);
     return () => observer.disconnect();
   }, []);
-  const timeTicks = useMemo(() => zoomed && typeof domainStart === "number" && typeof domainEnd === "number"
-    ? chartZoomTicks(domainStart, domainEnd, midnights[0] ?? domainStart, plotWidth, timeLabelWidth) : [],
-  [domainEnd, domainStart, midnights, plotWidth, timeLabelWidth, zoomed]);
+  const timeTicks = useMemo(() => {
+    if (hasError || typeof domainStart !== "number" || typeof domainEnd !== "number") return [];
+    const midnight = midnights[0] ?? getBandoriServerDayStart(getBandoriServerCode(server), fullStart ?? domainStart);
+    return chartTimeTicks(domainStart, domainEnd, midnight, plotWidth, timeLabelWidth);
+  }, [domainEnd, domainStart, fullStart, hasError, midnights, plotWidth, server, timeLabelWidth]);
   const showHours = typeof domainStart === "number" && typeof domainEnd === "number" && domainEnd - domainStart < 3 * 86400000;
   const timeFormatter = useMemo(() => new Intl.DateTimeFormat(locale, {
     timeZone: getBandoriServerTimeZone(server), month: "2-digit", day: "2-digit",
@@ -721,10 +712,10 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
             ref={scrollContainerRef}
             className="min-w-0 flex-1 h-full relative"
           >
-              <div ref={chartViewportRef} className="event-chart-canvas pointer-events-none relative z-[1] h-full overflow-hidden" data-zoomed={zoomed}
+              <div ref={chartViewportRef} className="event-chart-canvas pointer-events-none relative z-[1] h-full overflow-hidden tabular-nums"
                 style={{ width: `calc(100% + ${CHART_MARGIN.right}px)`, "--tracker-x-scale": zoom.scale, "--tracker-x-offset": `${-zoom.view.start * plotWidth * zoom.scale}px` } as CSSProperties}>
-                {zoomEnabled && <span ref={measureTimeLabel} aria-hidden="true"
-                  className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap text-xs">{timeLabelSample}</span>}
+                <span ref={measureTimeLabel} aria-hidden="true"
+                  className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap text-xs">{timeLabelSample}</span>
                 {!hasError && <TrackerChartCanvas
                   calculatorProjection={calculatorProjection}
                   bestdoriPredictionPointCount={bestdoriPredictionPointCount}
@@ -734,9 +725,7 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
                   domainEnd={fullDomainEnd}
                   domainStart={fullDomainStart}
                   lineSeries={lineSeries}
-                  midnights={midnights}
                   nonWorkingDayBands={nonWorkingDayBands}
-                  server={server}
                   showBestdoriPrediction={showBestdoriPrediction}
                   showDayProjection={showDayProjection}
                   showInstantProjection={showInstantProjection}

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import postcss from "postcss";
+import sharp from "sharp";
 import tailwind from "@tailwindcss/postcss";
 
 const require = createRequire(import.meta.url);
@@ -120,29 +121,38 @@ try {
         const plot=el.querySelector('[data-testid=tracker-chart-pointer-layer]').getBoundingClientRect();
         const controls=el.querySelector('[data-tracker-zoom-controls]');
         const bounds=controls.getBoundingClientRect();
-        const labels=[...el.querySelectorAll(+el.dataset.zoom>1?'.event-chart-time-tick':'.recharts-xAxis-tick-labels text')]
+        const labels=[...el.querySelectorAll('.event-chart-time-tick')]
           .filter(label=>label.checkVisibility({opacityProperty:true,visibilityProperty:true}))
-          .map(label=>{const b=label.getBoundingClientRect();return{gap:b.top-plot.bottom,bottom:b.bottom}});
+          .map(label=>{const b=label.getBoundingClientRect();return{gap:b.top-plot.bottom,bottom:b.bottom,left:b.left,right:b.right}});
         return {labels,width:bounds.width,top:bounds.top,bottom:bounds.bottom,chartBottom:el.getBoundingClientRect().bottom,clipped:getComputedStyle(controls).clipPath};
       });
       assert.ok(geometry.width>80&&geometry.clipped==='none','zoom controls stay visible without keyboard focus');
       assert.ok(geometry.labels.length>0&&geometry.labels.every(label=>label.gap>=0&&label.gap<9&&label.bottom<=geometry.top+1),'time labels stay compact and above the zoom controls');
+      for(let i=1;i<geometry.labels.length;i++){
+        assert.ok(geometry.labels[i].left-geometry.labels[i-1].right>=7.95,'adjacent labels leave the measured 8px gap');
+        if(i>=2)assert.ok(Math.abs(geometry.labels[i].left-2*geometry.labels[i-1].left+geometry.labels[i-2].left)<0.1,'all date labels have the same interval');
+      }
       assert.ok(geometry.bottom<=geometry.chartBottom,'zoom controls fit in the existing chart height');
     };
     await checkFooter();
+    const overviewLabels=await chart.locator('.event-chart-time-tick').allTextContents();
     const ticks=await page.getByTestId('tracker-y-axis').innerText();
     const checkYAxis=async()=>{
       const bounds=await page.getByTestId('tracker-y-axis').evaluate(axis=>{
         const plot=axis.parentElement.querySelector('[data-testid=tracker-chart-pointer-layer]').getBoundingClientRect();
         const line=axis.firstElementChild.getBoundingClientRect();
         return {plotRight:plot.right,plotTop:plot.top,plotBottom:plot.bottom,lineLeft:line.left,lineTop:line.top,lineBottom:line.bottom,
-          right:axis.getBoundingClientRect().right,labels:[...axis.querySelectorAll('span')].map(label=>{const b=label.getBoundingClientRect();return {left:b.left,right:b.right}})};
+          right:axis.getBoundingClientRect().right,grid:[...axis.parentElement.querySelectorAll('.recharts-cartesian-grid-horizontal line')].map(line=>line.getBoundingClientRect().top).sort((a,b)=>b-a),
+          labels:[...axis.querySelectorAll('span')].map(label=>{const b=label.getBoundingClientRect();return {left:b.left,right:b.right,center:b.top+b.height/2}})};
       });
       assert.ok(Math.abs(bounds.lineLeft-bounds.plotRight)<1,'right Y axis aligns with the plot edge');
       assert.ok(Math.abs(bounds.lineTop-bounds.plotTop)<1&&Math.abs(bounds.lineBottom-bounds.plotBottom)<1,'axis spans only the plot height');
       assert.ok(bounds.labels.every(label=>label.left>=bounds.lineLeft+7&&label.right<=bounds.right),'score labels fit to the right of the axis');
+      assert.equal(bounds.grid.length,bounds.labels.length,'each displayed score has one horizontal line');
+      assert.ok(bounds.labels.every((label,i)=>Math.abs(label.center-bounds.grid[i])<1),'all horizontal lines align with their score labels');
     };
     await checkYAxis();
+    if(process.env.CHART_ZOOM_SCREENSHOT_DIR)await chart.screenshot({path:resolve(process.env.CHART_ZOOM_SCREENSHOT_DIR,`tracker-overview-${width}.png`)});
     const overlapOrder=await chart.evaluate(el=>{
       const axis=el.querySelector('[data-testid=tracker-y-axis] > div');
       const marker=el.querySelector('[data-tracker-active-marker^="projection-instant-"]');
@@ -210,6 +220,18 @@ try {
     await pressZoom(zoomIn); await settle();
     let r=await range(); close(r.scale,2,'button zoom');
     await checkFooter();
+    const chartBox = await chart.boundingBox();
+    const plotBox = await plot.boundingBox();
+    const scoreGutter = {
+      left: Math.ceil(plotBox.x + plotBox.width - chartBox.x) + 1,
+      top: Math.ceil(plotBox.y - chartBox.y),
+      width: 10,
+      height: Math.floor(plotBox.height),
+    };
+    const gutterPixels = async options => sharp(await chart.screenshot(options)).extract(scoreGutter).raw().toBuffer();
+    const visibleGutter = await gutterPixels();
+    const backgroundGutter = await gutterPixels({style: '.recharts-responsive-container { visibility: hidden !important; }'});
+    assert.ok(visibleGutter.equals(backgroundGutter), 'zoomed chart graphics stop at the right score axis');
     assert.ok(await page.locator('.event-chart-time-grid').count()>0,'zoom adds time grid lines');
     assert.ok(await page.locator('.event-chart-time-grid').count()>await page.locator('.event-chart-time-tick').count(),'unlabeled grid lines add detail between time labels');
     assert.ok(await page.locator('.event-chart-time-tick').evaluateAll(labels=>labels.every(label=>{
@@ -234,7 +256,7 @@ try {
     await pressZoom(zoomOut); await settle();
     const restoredOffset=await plannerLabelOffset();
     assert.ok(Math.abs(restoredOffset.top-legacyOffset.top)<1,'planner label placement survives zoom and reset');
-    assert.equal(await page.locator('.recharts-xAxis-tick-labels text').evaluateAll(ticks=>ticks.some(tick=>tick.checkVisibility({opacityProperty:true,visibilityProperty:true}))),true,'full-range labels return at 1x');
+    assert.deepEqual(await chart.locator('.event-chart-time-tick').allTextContents(),overviewLabels,'the same full-range labels return at 1x');
     await plot.scrollIntoViewIfNeeded();
     let box=await plot.boundingBox();
     if(width<640) await page.touchscreen.tap(box.x+box.width*0.4,box.y+60);

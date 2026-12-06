@@ -330,7 +330,6 @@
   .event-chart-zoom button:hover:not(:disabled) { background: var(--theme-color-control-background-hover); color: var(--theme-color-text-default); }
 }
 .event-chart-zoom button:active:not(:disabled) { background: var(--theme-color-control-background-pressed); }
-[data-zoom-enabled="true"] .recharts-xAxis-tick-labels { transform: translateY(-12px); }
 [data-zoom-enabled="true"] .event-chart-time-tick { bottom: 28px; }
 /* Transform cached SVG geometry; keep labels and point markers at their native size. */
 .event-chart-canvas :is(.recharts-line-curve, .recharts-reference-area-rect, .recharts-reference-line-line) {
@@ -338,8 +337,6 @@
   transform-origin: 0 0;
   vector-effect: non-scaling-stroke;
 }
-.event-chart-canvas[data-zoomed="true"] .recharts-xAxis-tick-labels { opacity: 0; }
-.event-chart-canvas[data-zoomed="true"] .event-chart-midnight { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .event-page button, .event-pt-calculator button {

@@ -18,7 +18,7 @@ export function nextChartZoom(scale: number, direction: -1 | 1): number {
     : CHART_ZOOM_LEVELS.findLast(level => level < scale - 0.001) ?? 1;
 }
 
-export function chartZoomTicks(start: number, end: number, midnight: number, width: number, labelWidth: number): Array<{ time: number; labeled: boolean }> {
+export function chartTimeTicks(start: number, end: number, midnight: number, width: number, labelWidth: number): Array<{ time: number; labeled: boolean }> {
   if (width <= 0 || labelWidth <= 0 || end <= start) return [];
   const hour = 3600000;
   const span = end - start;
@@ -27,13 +27,13 @@ export function chartZoomTicks(start: number, end: number, midnight: number, wid
   const gridStep = steps.find(step => step >= span * 32 / width) ?? 168 * hour;
   const padding = span * (labelWidth / 2 + 2) / width;
   const labelSpacing = span * (labelWidth + 8) / width;
-  let nextLabelTime = start + padding;
+  const labelUnit = dateOnly ? Math.max(gridStep, 24 * hour) : gridStep;
+  const labelStep = Math.ceil(labelSpacing / labelUnit) * labelUnit;
+  const firstLabel = midnight + Math.ceil((start + padding - midnight) / labelUnit) * labelUnit;
   const ticks: Array<{ time: number; labeled: boolean }> = [];
   for (let time = midnight + (Math.floor((start - midnight) / gridStep) + 1) * gridStep; time < end; time += gridStep) {
-    const labeled = time >= nextLabelTime && time <= end - padding
-      && (!dateOnly || (time - midnight) % (24 * hour) === 0);
+    const labeled = time >= firstLabel && time <= end - padding && (time - firstLabel) % labelStep === 0;
     ticks.push({ time, labeled });
-    if (labeled) nextLabelTime = time + labelSpacing;
   }
   return ticks;
 }
