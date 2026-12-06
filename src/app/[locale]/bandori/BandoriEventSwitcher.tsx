@@ -123,7 +123,7 @@ export default memo(function BandoriEventSwitcher({
                     title={accessibleLabel}
                     onClick={() => onServerChange(option)}
                     className={cn(
-                      "group flex h-11 w-11 items-center justify-center border-r border-[var(--theme-color-border-subtle)] transition first:rounded-l-[11px] last:rounded-r-[11px] last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-10",
+                      "group flex h-11 w-11 items-center justify-center border-r border-[var(--theme-color-border-subtle)] first:rounded-l-[11px] last:rounded-r-[11px] last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] sm:h-10",
                       active
                         ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                         : "hover:bg-[var(--theme-color-control-background-hover)]",
@@ -134,7 +134,7 @@ export default memo(function BandoriEventSwitcher({
                       size={24}
                       isDecorative
                       className={cn(
-                        "h-6 w-6 rounded-full object-contain shadow-[var(--theme-shadow-media)] transition-transform group-hover:scale-105",
+                        "h-6 w-6 rounded-full object-contain shadow-[var(--theme-shadow-media)] motion-safe:transition-transform motion-safe:group-hover:scale-105",
                         active && "scale-105 ring-2 ring-[var(--theme-color-control-ring-pressed)] ring-offset-1 ring-offset-[var(--theme-color-panel-background)]",
                       )}
                     />
@@ -150,7 +150,7 @@ export default memo(function BandoriEventSwitcher({
             <div className="event-switcher-selection grid w-full max-w-[492px] grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-2">
               <select
                 aria-labelledby={eventLabelId}
-                className="min-w-0 cursor-pointer truncate rounded-xl border border-[var(--theme-color-control-border-accent)] bg-[var(--theme-color-control-background)] px-4 py-2.5 text-sm font-bold text-[var(--theme-color-text-default)] shadow-xs transition-colors focus:border-[var(--theme-color-focus-ring)]"
+                className="hhwx-control min-w-0 truncate rounded-xl border px-4 py-2.5 text-sm shadow-xs enabled:hover:inset-ring-1 enabled:hover:inset-ring-[var(--theme-color-control-border-accent)]"
                 value={catalogUnavailable ? "" : selectedEventId}
                 disabled={loading || catalogUnavailable}
                 onChange={(event) => onSelectedEventIdChange(event.target.value)}
@@ -167,11 +167,11 @@ export default memo(function BandoriEventSwitcher({
                 type="button"
                 onClick={() => recommendedEventId && onSelectedEventIdChange(recommendedEventId)}
                 disabled={loading || catalogUnavailable || !recommendedEventId}
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--theme-color-action-secondary-border)] bg-[var(--theme-color-action-secondary-background)] text-[var(--theme-color-action-secondary-foreground)] shadow-xs transition-all hover:bg-[var(--theme-color-action-secondary-background-hover)] disabled:cursor-not-allowed disabled:border-[var(--theme-color-control-border-disabled)] disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 disabled:hover:bg-[var(--theme-color-control-background-disabled)]"
+                className="hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
                 title={t("recommendedLabel")}
                 aria-label={t("recommendedLabel")}
               >
-                <History size={22} className="transition-transform duration-500 hover:-rotate-45" />
+                <History size={22} />
               </button>
 
               <Dialog.Root open={isPickerOpen} onOpenChange={setIsPickerOpen}>
@@ -179,7 +179,7 @@ export default memo(function BandoriEventSwitcher({
                   <button
                     type="button"
                     disabled={loading || catalogUnavailable}
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] shadow-xs transition-all hover:border-[var(--theme-color-action-secondary-border)] hover:text-[var(--theme-color-action-secondary-foreground)]"
+                    className="hhwx-control flex h-11 w-11 items-center justify-center rounded-xl border shadow-xs"
                     title={t("searchAction")}
                     aria-label={t("searchAction")}
                   >
@@ -188,7 +188,7 @@ export default memo(function BandoriEventSwitcher({
                 </Dialog.Trigger>
 
                 <Dialog.Portal>
-                  <Dialog.Overlay className="fixed inset-0 z-100 bg-black/50 animate-in fade-in duration-200" />
+                  <Dialog.Overlay className="fixed inset-0 z-100 bg-black/50 motion-safe:animate-in fade-in duration-200" />
                   <Dialog.Content className="event-search-dialog fixed left-1/2 top-1/2 z-101 flex max-h-[82vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-[var(--theme-color-floating-background)] shadow-[var(--theme-shadow-floating)]">
                     <div className="flex items-center justify-between border-b border-[var(--theme-color-border-subtle)] p-5">
                       <Dialog.Title className="text-xl font-bold text-[var(--theme-color-text-default)]">{t("pickerTitle")}</Dialog.Title>
@@ -208,7 +208,7 @@ export default memo(function BandoriEventSwitcher({
                           type="text"
                           aria-label={t("searchPlaceholder")}
                           placeholder={t("searchPlaceholder")}
-                          className="hhwx-control h-11 w-full rounded-lg border px-10 text-base font-normal"
+                          className="hhwx-field hhwx-control h-11 w-full px-10 text-base"
                           value={searchQuery}
                           onChange={(event) => setSearchQuery(event.target.value)}
                         />
@@ -231,7 +231,7 @@ export default memo(function BandoriEventSwitcher({
                         <button
                           type="button"
                           onClick={() => handleSelect("none")}
-                          className="flex w-full items-center justify-between px-6 py-3.5 text-left text-sm font-bold text-[var(--theme-color-text-muted)] transition-colors hover:bg-[var(--theme-color-control-background-hover)]"
+                          className="flex w-full items-center justify-between px-6 py-3.5 text-left text-sm font-bold text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
                         >
                           {t("noEvent")}
                         </button>
@@ -245,7 +245,7 @@ export default memo(function BandoriEventSwitcher({
                           onClick={() => handleSelect(String(event.id))}
                           aria-current={isCurrentEvent ? "true" : undefined}
                           className={cn(
-                            "event-picker-item group flex w-full items-center justify-between gap-3 px-6 py-3.5 text-left transition-colors",
+                            "event-picker-item group flex w-full items-center justify-between gap-3 px-6 py-3.5 text-left",
                             isCurrentEvent
                               ? "bg-[var(--theme-color-menu-item-background-current)]"
                               : "hover:bg-[var(--theme-color-control-background-hover)]",
@@ -255,8 +255,8 @@ export default memo(function BandoriEventSwitcher({
                             {t("eventOption", { eventId: event.id, eventName: event.name })}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
-                            {event.hasCn ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] transition-colors group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">CN</span> : null}
-                            {event.hasJp ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] transition-colors group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">JP</span> : null}
+                            {event.hasCn ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">CN</span> : null}
+                            {event.hasJp ? <span className="rounded-sm border border-[var(--theme-color-border-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--theme-color-text-muted)] group-hover:border-[var(--theme-color-action-secondary-border)] group-hover:text-[var(--theme-color-action-secondary-foreground)]">JP</span> : null}
                           </span>
                         </button>
                         );
@@ -333,7 +333,7 @@ export function EventSwitcherBanner({ bannerUrl, loading, bannerError }: {
             revealBeforeHydration
             decoding="async"
             onError={() => setFailedBannerUrl(bannerUrl ?? null)}
-            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+            className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:hover:scale-105"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-[var(--theme-color-text-muted)]">

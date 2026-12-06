@@ -37,7 +37,7 @@ export default function EventStatusSummary({
 
   return (
     <span className="inline-flex flex-col items-end gap-1">
-      <span className={cn("inline-flex rounded-full px-3 py-1", EVENT_STATUS_TONES[status])}>
+      <span className={cn("hhwx-event-badge", EVENT_STATUS_TONES[status])}>
         {t(status)}
       </span>
       {status === "upcoming" && startAt !== null ? (

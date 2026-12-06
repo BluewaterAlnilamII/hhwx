@@ -76,7 +76,7 @@ function DegreeOption({
       onBlur={() => setInteractive(false)}
       aria-pressed={selected}
       className={cn(
-        "inline-flex h-9 w-[127px] shrink-0 items-center justify-center rounded border bg-[var(--theme-color-control-background)] px-1.5 text-[var(--theme-color-text-muted)] outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
+        "inline-flex h-9 w-[127px] shrink-0 items-center justify-center rounded border bg-[var(--theme-color-control-background)] px-1.5 text-[var(--theme-color-text-muted)] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
         selected
           ? "border-[var(--theme-color-selection-subtle-ring)] ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]"
           : "border-[var(--theme-color-border-subtle)] hover:border-[var(--theme-color-action-secondary-border)]",
@@ -262,7 +262,7 @@ export default function AccountDisplayDegreeControl({
                 </Dialog.Title>
               </div>
               <Dialog.Close asChild>
-                <button type="button" title={t("close")} aria-label={t("close")} className="hhwx-control inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition">
+                <button type="button" title={t("close")} aria-label={t("close")} className="hhwx-control inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border">
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </Dialog.Close>
@@ -287,7 +287,7 @@ export default function AccountDisplayDegreeControl({
                               onClick={() => setSelectedAccountKey(accountKey)}
                               aria-pressed={selected}
                               className={cn(
-                                "inline-flex min-h-9 items-center gap-2 rounded border bg-[var(--theme-color-control-background)] px-2 py-1 text-left outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
+                                "inline-flex min-h-9 items-center gap-2 rounded border bg-[var(--theme-color-control-background)] px-2 py-1 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
                                 selected ? "border-[var(--theme-color-selection-subtle-ring)] ring-1 ring-inset ring-[var(--theme-color-selection-subtle-ring)]" : "border-[var(--theme-color-border-subtle)] hover:border-[var(--theme-color-action-secondary-border)]",
                                 empty && "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)]",
                               )}
@@ -342,9 +342,9 @@ export default function AccountDisplayDegreeControl({
               <ActionFeedback feedback={options && message ? { type: "error", message } : null} className="right-4 bottom-full mb-1" />
               <div className="flex justify-end gap-2">
                 <Dialog.Close asChild>
-                  <button type="button" className="hhwx-control inline-flex h-8 items-center rounded border px-3 text-sm font-semibold transition">{t("cancel")}</button>
+                  <button type="button" className="hhwx-control inline-flex h-8 items-center rounded border px-3 text-sm font-semibold">{t("cancel")}</button>
                 </Dialog.Close>
-                <button type="button" disabled={saving || !hasChanges} onClick={saveDegree} className="hhwx-action-accent inline-flex h-8 items-center gap-2 rounded px-3 text-sm font-semibold transition ">
+                <button type="button" disabled={saving || !hasChanges} onClick={saveDegree} className="hhwx-action-accent inline-flex h-8 items-center gap-2 rounded px-3 text-sm font-semibold">
                   {saving ? <LoadingSpinner className="text-current" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                   {saving ? t("saving") : t("save")}
                 </button>

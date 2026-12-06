@@ -89,7 +89,7 @@ export default function BandoriCardThumbnailTile({
       onFocus={onFocus}
       onBlur={onBlur}
       className={cn(
-        "relative h-[56px] w-[56px] overflow-visible rounded-[5px] outline-solid outline-1 outline-white/80 transition hover:z-40 hover:outline-2 hover:outline-[color:var(--theme-color-focus-ring)] has-[:focus-visible]:z-40 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[color:var(--theme-color-focus-ring)] sm:h-[76px] sm:w-[76px]",
+        "relative h-[56px] w-[56px] overflow-visible rounded-[5px] outline-solid outline-1 outline-white/80 hover:z-40 hover:outline-2 hover:outline-[color:var(--theme-color-focus-ring)] has-[:focus-visible]:z-40 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[color:var(--theme-color-focus-ring)] sm:h-[76px] sm:w-[76px]",
         isSelected && "z-30 outline-2 outline-[color:var(--theme-color-selection-subtle-ring)] ring-2 ring-[var(--theme-color-selection-subtle-ring)]",
         className,
       )}

@@ -50,7 +50,7 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
             && areaItems.selectedAreaItemIds.join(",") === previous.areaItems.selectedAreaItemIds.join(",");
           return (
             <li key={index}>
-              <TeamResultCard kind="step" indexLabel={t("step", { number: index + 1 })}
+              <TeamResultCard indexLabel={t("step", { number: index + 1 })}
                 title={t.rich("play", {
                   method: t(isAuto ? "autoLive" : "manualLive"), count: segment.plays, boost: segment.boost,
                   factor: (content) => <span className="inline-block">{content}</span>,

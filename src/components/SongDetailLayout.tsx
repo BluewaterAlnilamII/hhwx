@@ -46,7 +46,7 @@ export function SongDetailTabs({ value, onChange, simulatorDisabled = false, lab
         onChange?.(next);
         document.getElementById(`song-tab-${next}`)?.focus();
       }}
-      className={cn("relative h-14 text-base font-black outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60",
+      className={cn("relative h-14 text-base font-black outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60",
         view === value ? "text-[var(--theme-color-tab-foreground-selected)]" : "text-[var(--theme-color-tab-foreground)] enabled:hover:bg-[var(--theme-color-tab-background-hover)] enabled:hover:text-[var(--theme-color-tab-foreground-hover)]",
         view === "info" && "border-r border-[var(--theme-color-border-subtle)]")}>
       {labels[view]}{view === value ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--theme-color-tab-indicator-selected)]" /> : null}
@@ -81,7 +81,7 @@ export function SongDifficultyControls<D extends string>({ label, options, value
 }) {
   return <div role="group" aria-label={label} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
     {options.map((option) => <button key={option.difficulty} type="button" aria-pressed={value === option.difficulty} onClick={() => onChange(option.difficulty)}
-      className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${value === option.difficulty ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"}`}>
+      className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${value === option.difficulty ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]" : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"}`}>
       {option.label}
     </button>)}
   </div>;

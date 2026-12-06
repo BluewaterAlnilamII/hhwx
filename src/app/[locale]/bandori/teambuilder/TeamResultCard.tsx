@@ -1,6 +1,5 @@
 import Heading from "@/components/Heading";
 import { DetailFieldLabel, DetailRow } from "@/components/DetailLayout";
-import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
@@ -12,17 +11,16 @@ export function formatPointBonus(rate: number): string {
 }
 
 type ResultHeadingProps = {
-  kind: "score" | "step";
   indexLabel: string;
   title: ReactNode;
   caption: TeamResultCaption;
 };
 
-export function ResultHeading({ kind, indexLabel, title, caption }: ResultHeadingProps) {
+export function ResultHeading({ indexLabel, title, caption }: ResultHeadingProps) {
   return (
     <header className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
       <span className="text-base font-semibold text-[var(--theme-color-text-muted)]">{indexLabel}</span>
-      <Heading as="h3" visualRole="subsection" className={cn("min-w-0 tabular-nums", kind === "score" && "text-xl leading-tight sm:text-2xl")}>{title}</Heading>
+      <Heading as="h3" visualRole="subsection" className="min-w-0 tabular-nums">{title}</Heading>
       <p className="col-start-2 flex flex-wrap gap-x-1 text-[13px] leading-5 text-[var(--theme-color-text-muted)]">
         <span>{caption.mode}</span>{" "}
         <span>/ {caption.eventType}</span>{" "}
@@ -97,7 +95,7 @@ export function SupportBandDetails({ power, children }: { power: number; childre
   const t = useTranslations("bandori.teamBuilder.labels");
   return (
     <details className="mt-2 text-sm">
-      <summary className="w-fit cursor-pointer font-semibold">
+      <summary className="w-fit font-semibold">
         {t("supportBandSummary", { power: Math.floor(power), points: Math.floor(power / 3000) })}
       </summary>
       <div className="mt-2 flex flex-wrap items-start gap-2">{children}</div>

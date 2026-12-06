@@ -232,7 +232,7 @@ export default function CardsPageClient() {
             <button
               type="button"
               onClick={showMore}
-              className="hhwx-panel hhwx-catalog-action h-12 w-full border text-sm font-black transition"
+              className="hhwx-panel hhwx-catalog-action h-12 w-full border text-sm font-black"
             >
               {t("page.showMore", { count: Math.min(CATALOG_PAGE_SIZE, remainingCount) })}
             </button>

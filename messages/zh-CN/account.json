@@ -151,7 +151,6 @@
     "editSongs": "编辑歌单",
     "finishSongEdit": "完成歌单编辑",
     "editEvents": "编辑收藏活动",
-    "collectionTitle": "{name}（{count, number}）",
     "expandCollection": "展开{name}",
     "collapseCollection": "收起{name}",
     "previewDivider": "以上展示在首页，当前 {count} 张",

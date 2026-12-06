@@ -279,7 +279,7 @@ test("event overview integrates bonuses into a responsive two-column layout", ()
   assert.match(eventInfoPanelSource, /<BandoriEventBonusPanel[\s\S]*variant="embedded"/u);
   assert.match(eventBonusPanelSource, /variant === "card" \? \([\s\S]*labelsT\("eventBonus"\)/u);
   assert.match(eventBonusPanelSource, /variant === "card" \? \([\s\S]*labelsT\("type"\)/u);
-  assert.match(eventBonusPanelSource, /<BandoriDetailRow label=\{label\} mobileLayout=\{mobileLayout\} divided=\{variant === "embedded"\}/u);
+  assert.match(eventBonusPanelSource, /mobileLayout=\{mobileLayout\}\s+divided=\{variant === "embedded"\}/u);
   assert.match(eventBonusPanelSource, /<Heading as="h2" visualRole="subsection">\{labelsT\("eventBonus"\)\}<\/Heading>/u);
   assert.match(eventBonusPanelSource, /variant === "card" \? "text-left" : "justify-end"/u);
   assert.match(detailLayoutSource, /divided && "border-b[^"]*py-3 last:border-b-0"/u);

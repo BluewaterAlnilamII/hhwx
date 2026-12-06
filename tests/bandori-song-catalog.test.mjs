@@ -112,6 +112,52 @@ test("song catalog keeps historical and future songs while preserving regional s
   assert.equal(cnTextCatalog.some((entry) => entry.songId === 4), true);
 });
 
+test("song title search uses the official Japanese reading independently of the display server", () => {
+  const catalog = buildBandoriSongCatalog({
+    "1": { ...music["1"], musicTitle: ["空色デイズ", null, null, "空色时光"], ruby: ["そらいろでいず", null, null, null] },
+    "2": { ...music["2"], musicTitle: regional("1000回潤んだ空"), ruby: ["1000かいうるんだひとみ", null, null, null] },
+    "3": { ...music["3"], musicTitle: regional("夏空 SUN! SUN! SEVEN!"), ruby: ["なつぞらsunsunseven", null, null, null] },
+    "4": { ...music["4"], ruby: ["どりーむぱれーど", null, null, null] },
+    "5": { ...music["1"], ruby: [null, "anotherreading", null, null] },
+    "6": music["2"],
+  }, 3, buildOptions);
+  const filter = parseBandoriSongsPageFilter(new URLSearchParams());
+  const find = (query) => filterBandoriSongCatalog(catalog, { ...filter, query }).map((entry) => entry.songId);
+  for (const [query, expected] of [
+    ["ＳＯＲＡＩＲＯ", [1]], ["sorairo deizu ex", [1]], ["/sorairodeizu", [1]],
+    ['"sorairo deizu"', [1]], ["空色时光", [1]], ["sorairo cover", []],
+    ["1000kaiurundahitomi", [2]], ["urundasora", []], ["natsuzorasunsunseven", [3]],
+    ["doriimupareedo", [4]], ["anotherreading", []], ["/alpha", [5]], ["/beta", [6]],
+  ]) assert.deepEqual(find(query), expected, query);
+});
+
+test("song readings accept optional n apostrophes and different long-vowel spellings", () => {
+  const withReading = (title, reading) => ({ ...music["1"], musicTitle: regional(title), ruby: [reading, null, null, null] });
+  const catalog = buildBandoriSongCatalog({
+    "136": withReading("夏祭り", "なつまつり"),
+    "201": withReading("恋愛裁判", "れんあいさいばん"),
+    "496": withReading("少女レイ", "しょうじょれい"),
+    "779": withReading("金曜日のおはよう", "きんようびのおはよう"),
+    "4": withReading("ドリームパレード", "どりーむぱれーど"),
+    "5": withReading("きゅ～まい＊flower", "きゅーまいflower"),
+    "6": withReading("テスト", "しょうじょballoon"),
+    "43": withReading("前へススメ！", "まえへすすめ"),
+    "35": withReading("えがおのオーケストラっ！", "えがおのおーけすとらっ"),
+  }, 3, buildOptions);
+  const filter = parseBandoriSongsPageFilter(new URLSearchParams());
+  const find = (query) => filterBandoriSongCatalog(catalog, { ...filter, query }).map((entry) => entry.songId);
+  for (const [query, expected] of [
+    ["ren'ai", [201]], ["/renai", [201]], ['"ren’ai saiban"', [201]],
+    ["/natsumatsuri", [136]], ["/n'atsumatsuri", []], ["/n’atsumatsuri", []],
+    ["shoujo rei", [496]], ["shōjo rei", [496]], ['"shojo rei"', [496]], ["/ＳＨＯＪＯＲＥＩ", [496]],
+    ["kin'youbinoohayou", [779]], ['"kinyōbi no ohayo"', [779]],
+    ["doriimupareedo", [4]], ["dorīmuparedo", [4]], ["dorimuparēdo", [4]],
+    ['"egao no ōkesutora"', [35]], ["egaonookesutora", [35]],
+    ["kyūmaiflower", [5]], ['"shojo balloon"', [6]], ['"shojo balon"', []],
+    ['"mae e susume"', []], ["/.*", []],
+  ]) assert.deepEqual(find(query), expected, query);
+});
+
 test("song filtering combines band, type, difficulty, and level without regional levels", () => {
   const catalog = buildBandoriSongCatalog(music, 3, buildOptions);
   const result = filterBandoriSongCatalog(catalog, {

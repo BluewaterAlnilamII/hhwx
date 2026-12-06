@@ -202,6 +202,7 @@
     --theme-color-control-background-muted: #22313f;
     --theme-color-table-header-background: var(--theme-color-control-background);
     --theme-color-control-background-hover: #304250;
+    --theme-color-choice-background-hover: color-mix(in srgb, var(--theme-color-text-muted) 14%, var(--theme-color-control-background));
     --theme-color-control-background-pressed: var(--theme-color-control-background-hover);
     --theme-color-control-placeholder: var(--theme-color-text-muted);
     --theme-color-floating-background: #304250;
@@ -275,7 +276,7 @@
     --theme-color-action-accent-background: #0070a0;
     --theme-color-range-track-background: #08111a;
     --theme-color-focus-ring-on-dark: var(--theme-color-focus-ring);
-    --theme-color-control-border-accent: var(--theme-color-action-secondary-border);
+    --theme-color-control-border-accent: color-mix(in srgb, var(--theme-seed-brand-emphasis) 85%, white);
     /* Pure white keeps small labels readable on the saturated status action fills. */
     --theme-color-action-success-foreground: #ffffff;
     --theme-color-action-danger-foreground: #ffffff;

@@ -44,6 +44,7 @@ import SimulatorSkinControls, {
 } from "./SimulatorSkinControls";
 import {
   MUSIC_PLAYER_PLAYBACK_BUTTON_CLASS_NAME,
+  MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME,
   MUSIC_PLAYER_SEEK_BUTTON_CLASS_NAME,
 } from "@/components/music-player/transport-control-styles";
 import {
@@ -208,7 +209,7 @@ const FULLSCREEN_STAGE_HEIGHT_DVW = BANDORI_NATIVE_STAGE_SIZE.height
 const FULLSCREEN_OVERLAY_BUTTON_CLASS_NAME =
   "pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-slate-950/65 text-white shadow-lg outline-hidden backdrop-blur-sm transition hover:bg-slate-950/80 focus-visible:ring-2 focus-visible:ring-white/85 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950/65";
 const FULLSCREEN_OVERLAY_ACTIVE_BUTTON_CLASS_NAME =
-  "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] hover:bg-[var(--theme-color-selection-strong-background)]";
+  "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] hover:bg-[var(--theme-color-action-accent-background-hover)]";
 // Frame stepping follows a stable simulator clock instead of the display's
 // variable refresh rate, while hold repetition stays slow enough for inspection.
 const FRAME_STEP_HOLD_DELAY_MS = 350;
@@ -515,7 +516,7 @@ function SimulatorVolumeControl({
         onClick={onMuteToggle}
         aria-label={isMuted ? unmuteLabel : muteLabel}
         aria-pressed={isMuted}
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${isMuted ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-action-secondary-foreground)] hover:bg-[var(--theme-color-control-background-pressed)]"}`}
+        className={MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME}
       >
         {isMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
       </button>
@@ -3073,11 +3074,8 @@ export default function ChartSimulatorRuntime({
                 shortcut: "[",
               })}
               className={cn(
-                MUSIC_PLAYER_SEEK_BUTTON_CLASS_NAME,
+                MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME,
                 "touch-manipulation select-none text-sm font-black",
-                loopPoints.startTimeSeconds !== null
-                  ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)]"
-                  : null,
               )}
               onPointerDown={(event) => startLoopPointClearPointerHold(event, "start")}
               onPointerUp={stopLoopPointClearPointerHold}
@@ -3099,11 +3097,8 @@ export default function ChartSimulatorRuntime({
                 shortcut: "]",
               })}
               className={cn(
-                MUSIC_PLAYER_SEEK_BUTTON_CLASS_NAME,
+                MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME,
                 "touch-manipulation select-none text-sm font-black",
-                loopPoints.endTimeSeconds !== null
-                  ? "bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)]"
-                  : null,
               )}
               onPointerDown={(event) => startLoopPointClearPointerHold(event, "end")}
               onPointerUp={stopLoopPointClearPointerHold}

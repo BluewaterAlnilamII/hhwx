@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Text } from "recharts";
 
+import { TRACKER_SAMPLE_TIME_TOLERANCE_MS } from "@/lib/bandori/event-tracker/time";
 import { BANDORI_TOPDATA_MAX_SAMPLE_SIZE } from "@/lib/bandori/event-tracker/topdata-contract";
 import type { ActiveChartMarker } from "./useTrackerHoverTooltip";
 
@@ -40,32 +41,63 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-// Keep dense samples in the curve; reveal individual dots only when their neighbours fit.
-export function selectChartSampleMarkers(points: ActiveChartMarker[], start: number, end: number, width: number): ActiveChartMarker[] {
+type ChartSample = ActiveChartMarker & { originalTime?: number };
+const HALF_HOUR_MS = 30 * 60_000;
+
+export function buildChartSampleSeries(points: ChartSample[]) {
+  const primaryBySlot = new Map<number, { distance: number; points: ChartSample[] }>();
+  for (const point of points) {
+    const time = point.originalTime ?? point.x;
+    const slot = Math.floor(time / HALF_HOUR_MS) * HALF_HOUR_MS + HALF_HOUR_MS / 2;
+    const distance = Math.abs(time - slot);
+    if (distance > TRACKER_SAMPLE_TIME_TOLERANCE_MS) continue;
+    const closest = primaryBySlot.get(slot);
+    if (!closest || distance < closest.distance) {
+      primaryBySlot.set(slot, { distance, points: [point] });
+    } else if (distance === closest.distance) {
+      closest.points.push(point);
+    }
+  }
+  return { points, primaryPoints: [...primaryBySlot.values()].flatMap(slot => slot.points) };
+}
+
+function lowerBound(points: ChartSample[], time: number) {
+  let low = 0, high = points.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (points[middle].x < time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+export function selectChartSampleMarkers(
+  { points, primaryPoints }: ReturnType<typeof buildChartSampleSeries>,
+  start: number, end: number, width: number,
+): ActiveChartMarker[] {
   if (width <= 0 || end <= start) return [];
   const spacing = (end - start) * 8 / width;
-  const lowerBound = (time: number) => {
-    let low = 0, high = points.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (points[middle].x < time) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  };
-  const visible: ActiveChartMarker[] = [];
-  for (let index = lowerBound(start); index < points.length && points[index].x <= end;) {
-    const point = points[index];
-    const previous = points[index - 1], next = points[index + 1];
-    if ((!previous || point.x - previous.x >= spacing) && (!next || next.x - point.x >= spacing)) visible.push(point);
-    index = Math.max(index + 1, lowerBound(point.x + spacing));
-  }
+  const visible = new Set<ChartSample>();
   const latest = points.at(-1);
-  if (latest && latest.x >= start && latest.x <= end && visible.at(-1) !== latest) {
-    if (visible.length && latest.x - visible[visible.length - 1].x < spacing) visible.pop();
-    visible.push(latest);
+  let lastAllowed = end;
+  if (latest && latest.x >= start && latest.x <= end) {
+    visible.add(latest);
+    lastAllowed = latest.x - spacing;
   }
-  return visible;
+
+  // Primary dots need room among primary neighbours; ordinary dots need room among all samples.
+  for (const candidates of [primaryPoints, points]) {
+    for (let index = lowerBound(candidates, start); index < candidates.length;) {
+      const point = candidates[index];
+      if (point.x > lastAllowed) break;
+      const previous = candidates[index - 1], next = candidates[index + 1];
+      if ((!previous || point.x - previous.x >= spacing) && (!next || next.x - point.x >= spacing)) {
+        visible.add(point);
+      }
+      index = Math.max(index + 1, lowerBound(candidates, point.x + spacing));
+    }
+  }
+  return [...visible].sort((left, right) => left.x - right.x);
 }
 
 function toAxisPosition(

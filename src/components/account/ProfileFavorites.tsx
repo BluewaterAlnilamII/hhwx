@@ -101,7 +101,7 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
   }, [groups, feedbackHost, root]);
   if (groups?.length === 0 && !feedback) return null;
   const collectionTitle = (kind: FavoriteGroup["kind"], count?: number) =>
-    count === undefined ? t(kind) : action("collectionTitle", { name: t(kind), count });
+    count === undefined ? t(kind) : common("collectionTitle", { name: t(kind), count });
   const privacy = <EyeOff size={14} aria-label={t("private")} />;
   const privateModule = (kind: string) => profile.preferences?.modules.find(module => module.id === kind)?.public === false;
   function removeFavorite(kind: FavoriteGroup["kind"], target: string, keyboardMenu = false) {

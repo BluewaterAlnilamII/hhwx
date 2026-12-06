@@ -2,10 +2,11 @@
 
 import Heading from "@/components/Heading";
 import { BandoriParameterSelect } from "@/components/bandori/BandoriParameterControls";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import BandoriCardFilterControls, { BandoriCardFilterToggle } from "@/components/bandori/BandoriCardFilterControls";
+import { FilterToggle } from "@/components/FilterControls";
+import { BandoriCardFilterContent } from "@/components/bandori/BandoriCardFilterControls";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import VirtualizedBandoriCardGrid, { BandoriCardGridActions, compactMobileCardGridStyle } from "@/components/bandori/VirtualizedBandoriCardGrid";
 import type { BandoriProfileCardEntryCollection } from "@/hooks/useBandoriProfileCardEntries";
@@ -73,6 +74,8 @@ export default function TeamBuilderCardPreferencesPanel({
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
   const t = useTranslations("bandori.teamBuilder.preferences");
+  const common = useTranslations("common");
+  const preferenceId = useId();
   const filterT = useTranslations("bandori.cardFilters");
   const termsT = useTranslations("bandori.terms");
   const excludedCardIdSet = useMemo(
@@ -162,6 +165,7 @@ export default function TeamBuilderCardPreferencesPanel({
     () => filteredProfileCardEntries.map((entry) => entry.card.cardId),
     [filteredProfileCardEntries],
   );
+  const isFilteredSubset = filteredProfileCardIds.length < profileCardEntries.length;
   const visibleExcludedProfileCardCount = visibleExcludedProfileCardState.key === excludedCardFilterKey
     ? visibleExcludedProfileCardState.count
     : EXCLUDED_PROFILE_CARD_INITIAL_VISIBLE_COUNT;
@@ -171,100 +175,63 @@ export default function TeamBuilderCardPreferencesPanel({
   const isProfileCardEntryCollectionRefreshing = !isProfileCardEntryCollectionReady && profileCardEntries.length > 0;
 
   return (
-    <div className="space-y-4">
-      <div className="team-builder-content-inset">
-        <Heading as="h2" visualRole="section">{t("title")}</Heading>
-        <p className="mt-1 text-sm font-semibold text-[var(--theme-color-text-muted)]">
-          {t("summary", {
-            temporaryCount: preferences.temporaryCards.length,
-            excludedCount: preferences.excludedCardIds.length,
-          })}
-        </p>
-      </div>
+    <div className="team-builder-content-inset divide-y divide-[var(--theme-color-border-subtle)]">
+      <Heading as="h2" visualRole="section" className="pb-3">{t("title")}</Heading>
 
-      <div className="team-builder-owned gap-x-3 gap-y-1 team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)] [&_label]:text-setting-label">
-        <div>
-          <Heading as="h3" visualRole="subsection">{t("ownedNormalization")}</Heading>
-          <div className="mt-1 text-sm leading-5 text-[var(--theme-color-text-muted)]">{t("ownedNormalizationDescription")}</div>
-        </div>
-        <label className="flex w-fit max-w-full items-start gap-2 py-1">
+      <section className="team-builder-owned gap-x-3 gap-y-1 py-4">
+        <Heading as="h3" visualRole="subsection" className="col-span-full">{t("ownedNormalization")}</Heading>
+        <label className="team-builder-card-option text-setting-label">
           <input
             type="checkbox"
             checked={preferences.ownedCardParameters.maxLevelEpisodeTraining}
             onChange={(event) => onUpdateOwnedCardParameters({ maxLevelEpisodeTraining: event.target.checked })}
-            className="h-4 w-4 rounded-sm border-[var(--theme-color-border-subtle)] accent-[var(--theme-color-selection-strong-background)] focus:ring-[var(--theme-color-focus-ring)]"
           />
-          <span className="min-w-0">
-            {t("maxOwnedCards")}
-          </span>
+          <span>{t("maxOwnedCards")}</span>
         </label>
-        <div className="flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 py-1 ps-6">
-          <label className="inline-flex items-start gap-2 -ms-6">
-            <input
-              type="checkbox"
-              checked={preferences.ownedCardParameters.maxMasterRank}
-              onChange={(event) => onUpdateOwnedCardParameters({ maxMasterRank: event.target.checked })}
-              className="h-4 w-4 rounded-sm border-[var(--theme-color-border-subtle)] accent-[var(--theme-color-selection-strong-background)] focus:ring-[var(--theme-color-focus-ring)]"
-            />
-            <span>{t("maxMasterRank")}</span>
-          </label>
-          <BandoriParameterSelect
-            aria-label={t("maxMasterRank")}
-            value={preferences.ownedCardParameters.maxMasterRankRarityThreshold}
-            onChange={(event) => onUpdateOwnedCardParameters({
-              maxMasterRankRarityThreshold: normalizeRarityThreshold(event.target.value, 4),
-            })}
-            disabled={!preferences.ownedCardParameters.maxMasterRank}
-          >
-            {CARD_PARAMETER_RARITY_THRESHOLD_OPTIONS.map((rarity) => (
-              <option key={rarity} value={rarity}>{t("rarityAndBelow", { rarity })}</option>
-            ))}
-          </BandoriParameterSelect>
-        </div>
-        <div className="flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 py-1 ps-6">
-          <label className="inline-flex items-start gap-2 -ms-6">
-            <input
-              type="checkbox"
-              checked={preferences.ownedCardParameters.maxSkillLevel}
-              onChange={(event) => onUpdateOwnedCardParameters({ maxSkillLevel: event.target.checked })}
-              className="h-4 w-4 rounded-sm border-[var(--theme-color-border-subtle)] accent-[var(--theme-color-selection-strong-background)] focus:ring-[var(--theme-color-focus-ring)]"
-            />
-            <span>{t("maxSkillLevel")}</span>
-          </label>
-          <BandoriParameterSelect
-            aria-label={t("maxSkillLevel")}
-            value={preferences.ownedCardParameters.maxSkillLevelRarityThreshold}
-            onChange={(event) => onUpdateOwnedCardParameters({
-              maxSkillLevelRarityThreshold: normalizeRarityThreshold(
-                event.target.value,
-                DEFAULT_OWNED_CARD_PARAMETER_PREFERENCES.maxSkillLevelRarityThreshold,
-              ),
-            })}
-            disabled={!preferences.ownedCardParameters.maxSkillLevel}
-          >
-            {CARD_PARAMETER_RARITY_THRESHOLD_OPTIONS.map((rarity) => (
-              <option key={rarity} value={rarity}>{t("rarityAndBelow", { rarity })}</option>
-            ))}
-          </BandoriParameterSelect>
-        </div>
-        <label className="flex w-fit max-w-full items-start gap-2 py-1">
+        {(["maxMasterRank", "maxSkillLevel"] as const).map((setting) => {
+          const threshold = `${setting}RarityThreshold` as const;
+          const checkboxId = `${preferenceId}-${setting}`;
+          const sentenceId = `${checkboxId}-label`;
+          const parameters = preferences.ownedCardParameters;
+          return (
+            <div key={setting} className="team-builder-card-option text-setting-label">
+              <input id={checkboxId} type="checkbox" aria-labelledby={sentenceId}
+                checked={parameters[setting]}
+                onChange={(event) => onUpdateOwnedCardParameters({ [setting]: event.target.checked })} />
+              <span id={sentenceId}>
+                {t.rich(setting, {
+                  label: (text) => <label htmlFor={checkboxId}>{text}</label>,
+                  rarity: () => (
+                    <BandoriParameterSelect aria-label={t(threshold)} className="mx-1 align-middle"
+                      disabled={!parameters[setting]} value={parameters[threshold]}
+                      onChange={(event) => onUpdateOwnedCardParameters({
+                        [threshold]: normalizeRarityThreshold(event.target.value, DEFAULT_OWNED_CARD_PARAMETER_PREFERENCES[threshold]),
+                      })}>
+                      {CARD_PARAMETER_RARITY_THRESHOLD_OPTIONS.map((rarity) => (
+                        <option key={rarity} value={rarity}>{t("rarityAndBelow", { rarity })}</option>
+                      ))}
+                    </BandoriParameterSelect>
+                  ),
+                })}
+              </span>
+            </div>
+          );
+        })}
+        <label className="team-builder-card-option text-setting-label">
           <input
             type="checkbox"
             checked={preferences.ownedCardParameters.zeroMasterRankToOne}
             onChange={(event) => onUpdateOwnedCardParameters({ zeroMasterRankToOne: event.target.checked })}
-            className="h-4 w-4 rounded-sm border-[var(--theme-color-border-subtle)] accent-[var(--theme-color-selection-strong-background)] focus:ring-[var(--theme-color-focus-ring)]"
           />
-          <span className="min-w-0">
-            {t("zeroMasterRankToOne")}
-          </span>
+          <span>{t("zeroMasterRankToOne")}</span>
         </label>
-      </div>
+      </section>
 
-      <div className="space-y-2 team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
+      <section className="space-y-2 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Heading as="h3" visualRole="subsection">{t("temporaryCards")}</Heading>
+          <Heading as="h3" visualRole="subsection">{common("collectionTitle", { name: t("temporaryCards"), count: preferences.temporaryCards.length })}</Heading>
           <div className="flex min-w-0 flex-wrap gap-2">
-            <button type="button" onClick={onAddTemporary} className="hhwx-action-accent inline-flex min-h-9 items-center gap-2 rounded-xl px-2.5 text-[13px] font-semibold transition ">
+            <button type="button" onClick={onAddTemporary} className="hhwx-action-accent inline-flex min-h-9 items-center gap-2 rounded-xl px-2.5 text-[13px] font-semibold">
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t("addTemporary")}
             </button>
@@ -272,12 +239,12 @@ export default function TeamBuilderCardPreferencesPanel({
               type="button"
               onClick={onAddCurrentEventCards}
               disabled={currentEventBonusCardCount === 0}
-              className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-control-background)] px-2.5 text-[13px] font-semibold text-[var(--theme-color-semantic-warning-foreground)] transition hover:bg-[var(--theme-color-semantic-warning-background)] disabled:cursor-not-allowed disabled:opacity-50"
+              data-tone="warning" className="hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {t("addCurrentEventCards")}
             </button>
-            <button type="button" onClick={onClearTemporaryCards} disabled={preferences.temporaryCards.length === 0} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-2.5 text-[13px] font-semibold text-[var(--theme-color-semantic-danger-foreground)] transition hover:bg-[var(--theme-color-semantic-danger-background)] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" onClick={onClearTemporaryCards} disabled={preferences.temporaryCards.length === 0} data-tone="danger" className="hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50">
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t("clearTemporary")}
             </button>
@@ -308,41 +275,42 @@ export default function TeamBuilderCardPreferencesPanel({
             ))}
           </div>
         ) : (
-          <div className="py-1 text-sm font-semibold text-[var(--theme-color-text-muted)]">{t("emptyTemporary")}</div>
+          <p className="py-3 text-center text-sm font-normal text-[var(--theme-color-text-muted)]">{t("emptyTemporary")}</p>
         )}
-      </div>
+      </section>
 
-      <div className="team-builder-exclusions space-y-2 team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
+      <section className="team-builder-exclusions space-y-2 pt-4">
         <div className="team-builder-card-toolbar flex flex-wrap items-center gap-2">
-          <Heading as="h3" visualRole="subsection" className="me-auto">{t("excludedCards")}</Heading>
+          <Heading as="h3" visualRole="subsection" className="me-auto">{common("collectionTitle", { name: t("excludedCards"), count: preferences.excludedCardIds.length })}</Heading>
           <div className="team-builder-card-bulk contents" style={compactMobileCardGridStyle}>
             <div className="col-span-full grid grid-cols-2 gap-2 sm:contents">
               <button
                 type="button"
                 onClick={() => onBulkSetExcludedCards(filteredProfileCardIds, false)}
                 disabled={filteredProfileCardIds.length === 0}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-control-background)] px-2.5 text-[13px] font-semibold text-[var(--theme-color-semantic-success-foreground)] transition hover:bg-[var(--theme-color-semantic-success-background)] disabled:cursor-not-allowed disabled:opacity-50"
+                data-tone="success" className="hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
               >
-                {t("keepAll")}
+                {isFilteredSubset ? t("keepMatched", { count: filteredProfileCardIds.length }) : t("keepAll")}
               </button>
               <button
                 type="button"
                 onClick={() => onBulkSetExcludedCards(filteredProfileCardIds, true)}
                 disabled={filteredProfileCardIds.length === 0}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-2.5 text-[13px] font-semibold text-[var(--theme-color-semantic-danger-foreground)] transition hover:bg-[var(--theme-color-semantic-danger-background)] disabled:cursor-not-allowed disabled:opacity-50"
+                data-tone="danger" className="hhwx-control inline-flex min-h-9 items-center justify-center rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
               >
-                {t("excludeAll")}
+                {isFilteredSubset ? t("excludeMatched", { count: filteredProfileCardIds.length }) : t("excludeAll")}
               </button>
             </div>
           </div>
-          <BandoriCardFilterToggle compact
+          <FilterToggle compact
             expanded={isExcludedFilterPanelOpen}
-            label={isExcludedFilterPanelOpen ? t("closeFilters") : t("openFilters")}
+            label={t("openFilters")}
+            expandedLabel={t("closeFilters")}
             onToggle={() => setIsExcludedFilterPanelOpen((open) => !open)}
           />
         </div>
         {isExcludedFilterPanelOpen ? (
-          <BandoriCardFilterControls
+          <BandoriCardFilterContent
             filter={effectiveExcludedCardFilter}
             resultCountLabel={
               isProfileCardEntryCollectionReady
@@ -418,7 +386,7 @@ export default function TeamBuilderCardPreferencesPanel({
         ) : (
           <div className="py-1 text-sm font-semibold text-[var(--theme-color-text-muted)]">{t("profileCardsNotLoaded")}</div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

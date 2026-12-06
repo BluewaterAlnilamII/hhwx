@@ -1,5 +1,5 @@
 .control { position: relative; display: inline-flex; z-index: 1; flex: none; vertical-align: middle; }
-.star { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; border-radius: 10px; color: var(--theme-color-text-muted); }
+.star { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--theme-color-text-muted); }
 .star:focus-visible { outline: 2px solid var(--theme-color-focus-ring); outline-offset: -2px; }
 .star[aria-busy=true] { cursor: progress; }
 .star svg { width: 22px; height: 22px; stroke-width: 1.6; }
@@ -9,9 +9,9 @@
 .star[data-compact] svg { width: 17px; height: 17px; }
 .star[data-detail=true][aria-pressed=true] { background-color: var(--theme-color-favorite-background); }
 @media (hover: hover) {
-  .star:not([aria-disabled=true]):hover { background-color: var(--theme-color-control-background-hover); }
+  .star[aria-pressed=false]:not([aria-disabled=true]):hover { background-color: var(--theme-color-choice-background-hover); }
+  .star[aria-pressed=true]:not([aria-disabled=true]):hover { background-color: var(--theme-color-favorite-background-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .star { transition: background-color 140ms ease-out; }
   .star:not([aria-disabled=true]):active svg { scale: 0.92; }
 }

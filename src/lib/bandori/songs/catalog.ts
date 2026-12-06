@@ -1,3 +1,4 @@
+import { toKatakana, toRomaji } from "wanakana";
 import { SONG_DIFFICULTY_ALIASES as DIFFICULTY_ALIASES, parseSongPositiveInteger as parsePositiveInteger } from "@/lib/song-search";
 import { BANDORI_CHARACTER_GROUPS } from "@/lib/bandori-character-groups";
 import {
@@ -68,6 +69,7 @@ export type BandoriSongCatalogEntry = {
   difficultyLevels: Partial<Record<BandoriChartDifficulty, number>>;
   searchText: string;
   searchNames: readonly string[];
+  romanizedTitles: readonly string[];
 };
 
 export type BandoriSongsPageFilter = {
@@ -143,6 +145,33 @@ function collectSearchText(record: BandoriMusicMasterRecord): string {
     ...(Array.isArray(record.bandName) ? record.bandName : []),
   ].filter((value): value is string => typeof value === "string")
     .map(normalizeBandoriSearchText).join("\n");
+}
+
+// The Meta view rebuilds catalog entries when its filters change. Reuse the
+// transliteration for the lifetime of the source record.
+const romanizedTitleCache = new WeakMap<BandoriMusicMasterRecord, readonly string[]>();
+const longVowels: Record<string, string> = { a: "ā", i: "ī", u: "ū", e: "ē", o: "ō" };
+
+function romanizeReading(reading: string): string {
+  // Katakana makes WanaKana expand ー to a vowel even in hiragana readings.
+  return toRomaji(toKatakana(reading, { passRomaji: true })).replace(/\s+/gu, "");
+}
+
+function getRomanizedTitles(record: BandoriMusicMasterRecord): readonly string[] {
+  const cached = romanizedTitleCache.get(record);
+  if (cached !== undefined) return cached;
+  const reading = record.ruby?.[0];
+  const normalized = typeof reading === "string" ? normalizeBandoriSearchText(reading) : "";
+  const full = romanizeReading(normalized);
+  // Mark long vowels only in kana. Latin words in a mixed reading keep their spelling.
+  const marked = normalized.replace(/[\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu, (kana) =>
+    toRomaji(kana, { convertLongVowelMark: false })
+      .replace(/([aiueo])-+/gu, (_, vowel: string) => longVowels[vowel])
+      .replace(/([aiueo])\1|ou|ei/gu, (pair) => longVowels[pair[0]]),
+  ).replace(/\s+/gu, "");
+  const titles = full === marked ? [full] : [full, marked];
+  romanizedTitleCache.set(record, titles);
+  return titles;
 }
 
 function resolveSongType(tag: unknown): BandoriSongCatalogType {
@@ -229,6 +258,7 @@ export function buildBandoriSongCatalog(
       publishedAtByServer,
       difficultyLevels,
       searchText: collectSearchText(record),
+      romanizedTitles: getRomanizedTitles(record),
       searchNames: (Array.isArray(record.musicTitle) ? record.musicTitle : [])
         .filter((value): value is string => typeof value === "string")
         .map(normalizeBandoriSearchText),
@@ -292,10 +322,27 @@ function matchesSearchRange(value: number, target: number, operator: string): bo
   }
 }
 
+function songTextCondition(token: string, nameOnly: boolean): SongKeywordCondition {
+  if (!token) return () => false;
+  const compact = token.replace(/\s+/gu, "");
+  const escaped = compact.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = escaped
+    .replace(/n(['’]?)(?=[aiueoyāīūēō])/gu, (_, apostrophe: string) => apostrophe ? "n['’]" : "n['’]?")
+    .replace(/([aiueo])\1|ou|ei|[aiueo]/gu, (vowels) => {
+      const letters = [...vowels].map((vowel) => `[${vowel}${longVowels[vowel]}]`).join("");
+      return vowels.length === 1 ? letters : `(?:${letters}|${longVowels[vowels[0]]})`;
+    });
+  const romanized = new RegExp(pattern, "u");
+  return (entry) => (
+    (nameOnly ? entry.searchNames.some((name) => name.includes(token)) : entry.searchText.includes(token))
+    || entry.romanizedTitles.some((title) => romanized.test(title))
+  );
+}
+
 function compileSongSearch(query: string) {
   type Condition = (entry: BandoriSongCatalogEntry, difficulty: BandoriChartDifficulty, level: number) => boolean;
   const conditions: Condition[] = tokenizeBandoriSearch(query).map(({ value: token, nameOnly }): Condition => {
-    if (nameOnly) return (entry) => token !== "" && entry.searchNames.some((name) => name.includes(token));
+    if (nameOnly) return songTextCondition(token, true);
     const explicitId = /^#(\d+)$/u.exec(token);
     if (explicitId) {
       const id = parsePositiveInteger(explicitId[1]);
@@ -319,7 +366,7 @@ function compileSongSearch(query: string) {
     const keywords = keywordConditions.get(token);
     if (keywords) return (entry) => keywords.some((condition) => condition(entry));
     if (/^[#<>]|^\d+$|^\d.*[+-]$/u.test(token)) return () => false;
-    return (entry) => entry.searchText.includes(token);
+    return songTextCondition(token, false);
   });
   return (entry: BandoriSongCatalogEntry, difficulty: BandoriChartDifficulty, level: number) => (
     conditions.every((condition) => condition(entry, difficulty, level))

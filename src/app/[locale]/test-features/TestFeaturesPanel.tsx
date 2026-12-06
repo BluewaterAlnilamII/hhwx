@@ -117,7 +117,7 @@ export default function TestFeaturesPanel() {
                   playQueueFromStart(TRACKS, index);
                 }}
                 aria-label={playerT("playSong", { title: track.title })}
-                className="hhwx-action-accent inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm transition hover:scale-105"
+                className="hhwx-action-accent inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm motion-safe:transition-transform motion-safe:hover:scale-105"
               >
                 <Play className="ml-px h-4 w-4" aria-hidden="true" />
               </button>

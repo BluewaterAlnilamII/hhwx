@@ -28,7 +28,7 @@ export function BandoriChoiceGroup({ className, ...props }: ComponentProps<"div"
   return (
     <MoveChoiceIndicator.Provider value={moveIndicator}>
       <div {...props} className={cn(
-        "isolate inline-flex w-fit max-w-full flex-wrap items-stretch rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)]",
+        "hhwx-choice-frame isolate inline-flex w-fit max-w-full flex-wrap items-stretch",
         className,
       )} />
     </MoveChoiceIndicator.Provider>
@@ -45,11 +45,11 @@ export function BandoriChoiceButton({ className, children, ...props }: Component
   }, [moveIndicator, selected]);
 
   return <button type="button" {...props} className={cn(
-    "relative inline-flex min-h-[calc(var(--spacing-control)-2px)] min-w-8 items-center justify-center rounded-full px-2.5 hhwx-compact-choice whitespace-nowrap transition-colors sm:min-w-10 sm:px-3",
+    "relative inline-flex min-h-[calc(var(--spacing-control)-2px)] min-w-8 items-center justify-center rounded-full px-2.5 hhwx-compact-choice whitespace-nowrap sm:min-w-10 sm:px-3",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
     selected
       ? "text-[var(--theme-color-selection-subtle-foreground)]"
-      : "text-[var(--theme-color-text-muted)] before:pointer-events-none before:absolute before:inset-0 before:-z-20 before:rounded-[inherit] before:transition-colors hover:before:bg-[var(--theme-color-control-background-hover)]",
+      : "text-[var(--theme-color-text-muted)] before:pointer-events-none before:absolute before:inset-0 before:-z-20 before:rounded-[inherit] enabled:hover:before:bg-[var(--theme-color-control-background-hover)]",
     className,
   )}>
     <span ref={indicator} aria-hidden="true" className={cn(
@@ -60,7 +60,7 @@ export function BandoriChoiceButton({ className, children, ...props }: Component
   </button>;
 }
 
-const fieldClassName = "hhwx-field hhwx-control min-w-0 max-w-full rounded-xl border px-3 text-sm leading-5";
+const fieldClassName = "hhwx-field hhwx-control min-w-0 max-w-full";
 
 export function BandoriParameterInput({ className, ...props }: ComponentProps<"input">) {
   return <input {...props} className={cn(fieldClassName,"w-full", className)} />;

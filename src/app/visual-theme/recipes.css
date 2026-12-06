@@ -60,6 +60,7 @@
   --theme-color-panel-border: var(--theme-color-border-default);
   --theme-shadow-panel: var(--theme-shadow-surface-raised);
   --theme-color-text-default: var(--theme-seed-text-primary);
+  --theme-color-favorite-background-hover: color-mix(in srgb, var(--theme-color-stamp-favorite) 28%, var(--theme-color-panel-background));
   --theme-color-favorite-background: color-mix(in srgb, var(--theme-color-stamp-favorite) 11%, var(--theme-color-panel-background));
   --theme-color-text-muted: var(--theme-seed-text-secondary);
   --theme-color-text-muted-on-dark: var(--theme-seed-neutral);
@@ -178,9 +179,11 @@
   --theme-color-menu-item-foreground-current: var(--theme-color-control-foreground-pressed);
   --theme-color-menu-item-indicator-background-current: var(--theme-color-selection-strong-background);
   --theme-color-menu-item-indicator-foreground-current: var(--theme-color-selection-strong-foreground);
-  --theme-color-selection-subtle-background: var(--theme-color-control-background);
+  --theme-color-selection-subtle-background: var(--theme-color-semantic-info-background);
   --theme-color-selection-subtle-foreground: var(--theme-color-semantic-info-foreground);
   --theme-color-selection-subtle-ring: var(--theme-color-semantic-info-border);
+  --theme-color-choice-background-hover: color-mix(in srgb, var(--theme-color-text-muted) 10%, var(--theme-color-panel-background));
+  --theme-color-selection-subtle-background-hover: color-mix(in srgb, var(--theme-color-selection-subtle-ring) 18%, var(--theme-color-selection-subtle-background));
   --theme-color-selection-strong-background: var(--theme-seed-semantic-info);
   --theme-color-selection-strong-foreground: var(--theme-color-text-on-emphasis);
   --theme-color-selection-strong-ring: var(--theme-color-semantic-info-border);

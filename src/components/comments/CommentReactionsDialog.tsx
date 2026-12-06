@@ -145,12 +145,7 @@ export function CommentReactionsDialog({
                         count: reaction.count,
                       })}
                       onClick={() => handleSelectEmoji(reaction.emojiKey)}
-                      className={cn(
-                        "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] sm:w-full sm:justify-between sm:gap-1.5 sm:px-2",
-                        isSelected
-                          ? "bg-[var(--theme-color-control-background-hover)] text-[var(--theme-color-text-default)]"
-                          : "text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]",
-                      )}
+                      className="hhwx-toggle inline-flex h-10 cursor-default items-center justify-center gap-2 rounded-lg px-3 text-sm font-bold [--toggle-rest-background:transparent] sm:w-full sm:justify-between sm:gap-1.5 sm:px-2"
                     >
                       <CommentReactionEmoji emojiKey={reaction.emojiKey} size={21} />
                       <span className="pr-1 tabular-nums sm:min-w-[4ch] sm:text-right">

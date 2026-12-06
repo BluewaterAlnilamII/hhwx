@@ -218,7 +218,7 @@ export default function GameProfileCardEditorDialog({
             <Dialog.Title className="text-lg font-bold text-[var(--theme-color-text-default)] sm:text-xl">{effectiveTitle}</Dialog.Title>
             <Dialog.Description className="mt-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">{cardIdLabel}</Dialog.Description>
           </div>
-          <button type="button" onClick={onClose} className="hhwx-control inline-flex h-10 w-10 items-center justify-center rounded-2xl border transition" aria-label={t("actions.close")}>
+          <button type="button" onClick={onClose} className="hhwx-control inline-flex h-10 w-10 items-center justify-center rounded-2xl border" aria-label={t("actions.close")}>
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
@@ -287,12 +287,12 @@ export default function GameProfileCardEditorDialog({
           showDeleteButton ? "grid-cols-3" : "grid-cols-2",
         )}>
           {showDeleteButton ? (
-            <button type="button" onClick={onDelete} disabled={isBusy} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-2xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-2 text-sm font-bold text-[var(--theme-color-semantic-danger-foreground)] transition hover:bg-[var(--theme-color-semantic-danger-background)] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-4">
+            <button type="button" onClick={onDelete} disabled={isBusy} data-tone="danger" className="hhwx-control inline-flex h-10 items-center justify-center gap-1.5 rounded-2xl border px-2 text-sm font-bold disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-4">
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {effectiveDeleteLabel}
             </button>
           ) : null}
-          <button type="button" onClick={onClose} disabled={isBusy} className="hhwx-control inline-flex h-10 items-center justify-center gap-1.5 rounded-2xl border px-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-4">
+          <button type="button" onClick={onClose} disabled={isBusy} className="hhwx-control inline-flex h-10 items-center justify-center gap-1.5 rounded-2xl border px-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:gap-2 sm:px-4">
             <X className="h-4 w-4" aria-hidden="true" />
             {t("actions.cancel")}
           </button>
@@ -307,7 +307,7 @@ export default function GameProfileCardEditorDialog({
               type="button"
               onClick={() => onApply(draft)}
               disabled={isApplyDisabled}
-              className="hhwx-action-accent inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl px-2 text-sm font-bold transition disabled:pointer-events-none sm:h-11 sm:gap-2 sm:px-5"
+              className="hhwx-action-accent inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl px-2 text-sm font-bold disabled:pointer-events-none sm:h-11 sm:gap-2 sm:px-5"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {isBusy ? t("actions.applying") : applyLabel}

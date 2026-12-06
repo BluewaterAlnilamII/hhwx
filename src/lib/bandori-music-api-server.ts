@@ -6,6 +6,7 @@ import {
   MAX_MUSIC_DETAILS_SHARD_DECOMPRESSED_BYTES,
   MUSIC_API_POINTER_KEY,
   MUSIC_DETAIL_RANGE_SIZE,
+  isBandoriMusicReadingSlots,
   isMusicApiDetailIdSupported,
   musicApiDetailShardKey,
   parseMusicApiPointer,
@@ -28,6 +29,7 @@ const SUMMARY_FIELDS = new Set([
   "bandName",
   "jacketImage",
   "musicTitle",
+  "ruby",
   "publishedAt",
   "closedAt",
   "difficulty",
@@ -216,6 +218,9 @@ function validateCommonRecord(
   for (const field of ["bandName", "musicTitle", "publishedAt", "closedAt"]) {
     validateRegionalArray(record[field], `Bandori Music API ${musicId}.${field}`);
   }
+  if ((options.detail || Object.hasOwn(record, "ruby")) && !isBandoriMusicReadingSlots(record.ruby)) {
+    throw new Error(`Bandori Music API ${musicId}.ruby must contain four regional text or null slots`);
+  }
   validateDifficulty(record.difficulty, `Bandori Music API ${musicId}.difficulty`, options);
   if (Object.hasOwn(record, "musicVideos")) {
     validateMusicVideos(
@@ -258,7 +263,6 @@ function validateMusicDetailRecord(
     throw new Error(`Bandori Music API detail has invalid identity fields: ${musicId}`);
   }
   for (const field of [
-    "ruby",
     "phonetic",
     "lyricist",
     "composer",

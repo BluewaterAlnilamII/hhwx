@@ -76,7 +76,7 @@ const StampPickerOption = memo(function StampPickerOption({
         onPointerLeave={() => setPreviewActive(false)}
         onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) { setPreviewActive(true); onPreview?.(stamp); } }}
         onBlur={() => setPreviewActive(false)}
-        className="relative flex h-20 w-full min-w-0 items-center justify-center rounded-lg p-1 transition hover:bg-[var(--theme-color-control-background-hover)] focus-visible:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+        className="relative flex h-20 w-full min-w-0 cursor-default items-center justify-center rounded-lg p-1 hover:bg-[var(--theme-color-control-background-hover)] focus-visible:bg-[var(--theme-color-control-background-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
         aria-label={shortcode}
         title={shortcode}
       >
@@ -91,13 +91,13 @@ const StampPickerOption = memo(function StampPickerOption({
         title={t(favorite ? "pickers.stampRemoveFavorite" : "pickers.stampAddFavorite", { stamp: shortcode })}
         onClick={() => setSaved(onFavorite(stamp) && window.matchMedia("(prefers-reduced-motion: no-preference)").matches)}
         className={cn(
-          "group/favorite absolute right-0 top-0 inline-flex size-8 items-center justify-center rounded-full transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] sm:size-7",
+          "group/favorite absolute right-0 top-0 inline-flex size-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] sm:size-7",
           favorite
             ? "text-[var(--theme-color-stamp-favorite)]"
             : "text-[var(--theme-color-text-muted)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100",
         )}
       >
-        <span data-saved={saved && favorite || undefined} className="hhwx-favorite-motion relative inline-flex size-5 items-center justify-center rounded-full bg-[var(--theme-color-floating-background)] shadow-xs [--favorite-ring-size:20px] group-hover/favorite:bg-[var(--theme-color-control-background-hover)]">
+        <span data-saved={saved && favorite || undefined} className="hhwx-favorite-motion relative inline-flex size-5 items-center justify-center rounded-full bg-[var(--theme-color-floating-background)] shadow-xs [--favorite-ring-size:20px] group-hover/favorite:bg-[var(--theme-color-choice-background-hover)] group-aria-pressed/favorite:group-hover/favorite:bg-[var(--theme-color-favorite-background-hover)]">
           <Star size={14} fill={favorite ? "currentColor" : "none"} aria-hidden="true" onAnimationEnd={() => setSaved(false)} />
         </span>
       </button>
@@ -287,7 +287,7 @@ export const StampPickerButton = memo(function StampPickerButton({
   const categoryButton = (key: string, label: string, icon: ReactNode) => (
     <button key={key} type="button" data-stamp-category={key} aria-label={label} title={label} aria-pressed={category === key}
       onClick={() => useStampPickerStore.getState().setCategory(key)}
-      className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl border-2 transition focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)]",
+      className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl border-2 focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)]",
         category === key
           ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)]"
           : "border-transparent text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]")}>{icon}</button>
@@ -301,7 +301,7 @@ export const StampPickerButton = memo(function StampPickerButton({
         disabled={disabled}
         onClick={() => onOpenChange(!open)}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] transition hover:bg-[var(--theme-color-action-secondary-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:opacity-40",
+          "inline-flex shrink-0 items-center justify-center rounded-full text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-action-secondary-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:opacity-40",
           variant === "composer" ? "size-11" : "h-8 w-8 border",
           open
             ? "border-[var(--theme-color-selection-subtle-ring)] bg-[var(--theme-color-selection-subtle-background)] text-[var(--theme-color-selection-subtle-foreground)] hover:bg-[var(--theme-color-selection-subtle-background)] hover:text-[var(--theme-color-selection-subtle-foreground)]"
@@ -331,7 +331,7 @@ export const StampPickerButton = memo(function StampPickerButton({
                 onClick={() => useStampPickerStore.getState().setRegion(region)}
                 aria-pressed={selectedRegion === region}
                 className={cn(
-                  "h-7 rounded-full text-xs font-bold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]",
+                  "h-7 rounded-full text-xs font-bold focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]",
                   selectedRegion === region
                     ? "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] shadow-xs"
                     : "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-text-default)]",

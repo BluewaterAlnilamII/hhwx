@@ -151,7 +151,6 @@
     "editSongs": "Edit playlist",
     "finishSongEdit": "Finish editing playlist",
     "editEvents": "Edit favorite events",
-    "collectionTitle": "{name} ({count, number})",
     "expandCollection": "Expand {name}",
     "collapseCollection": "Collapse {name}",
     "previewDivider": "Cards above appear on the profile home, currently {count}",

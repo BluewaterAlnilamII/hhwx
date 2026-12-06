@@ -35,7 +35,7 @@ export default function SongsPageClient() {
     }}>
       <Tabs.List aria-label={t("view.label")} className="hhwx-panel grid grid-cols-2 overflow-hidden border border-b-0">
         {(["info", "meta"] as const).map((value) => <Tabs.Trigger key={value} value={value}
-          className="relative h-11 text-sm font-black sm:h-14 sm:text-base text-[var(--theme-color-tab-foreground)] outline-hidden transition first:border-r first:border-[var(--theme-color-border-subtle)] hover:bg-[var(--theme-color-tab-background-hover)] hover:text-[var(--theme-color-tab-foreground-hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] data-[state=active]:text-[var(--theme-color-tab-foreground-selected)] data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-[var(--theme-color-tab-indicator-selected)]">
+          className="relative h-11 text-sm font-black sm:h-14 sm:text-base text-[var(--theme-color-tab-foreground)] outline-hidden first:border-r first:border-[var(--theme-color-border-subtle)] hover:bg-[var(--theme-color-tab-background-hover)] hover:text-[var(--theme-color-tab-foreground-hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)] data-[state=active]:text-[var(--theme-color-tab-foreground-selected)] data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-[var(--theme-color-tab-indicator-selected)]">
           {t(`view.${value}`)}
         </Tabs.Trigger>)}
       </Tabs.List>
@@ -106,7 +106,7 @@ function SongInformation() {
             labels={{ artwork: t("artworkAlt", { title }), unavailable: commonT("states.imageUnavailable"), loading: t("states.loading") }}
             difficulties={entry.charts.map((chart) => ({ difficulty: chart.difficulty, label: t(`difficulties.${chart.difficulty}`), level: chart.level }))} />;
         })}
-        {count < results.length ? <button type="button" className="hhwx-panel hhwx-catalog-action h-12 w-full border text-sm font-black transition"
+        {count < results.length ? <button type="button" className="hhwx-panel hhwx-catalog-action h-12 w-full border text-sm font-black"
           onClick={showMore}>{t("page.showMore", { count: Math.min(CATALOG_PAGE_SIZE, results.length - count) })}</button> : null}
       </div>
     </> : null}

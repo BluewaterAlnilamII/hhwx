@@ -60,13 +60,13 @@ export default function ResultPanel({
                     </button>
                     <button
                         onClick={onReviewBoard}
-                        className="hhwx-control w-full px-6 py-2.5 border font-medium rounded-xl transition text-sm"
+                        className="hhwx-control w-full px-6 py-2.5 border font-medium rounded-xl text-sm"
                     >
                         {t("review")}
                     </button>
                     <button
                         onClick={onReturnToSelect}
-                        className="hhwx-control w-full px-6 py-2.5 border font-medium rounded-xl transition text-sm"
+                        className="hhwx-control w-full px-6 py-2.5 border font-medium rounded-xl text-sm"
                     >
                         {t("reselect")}
                     </button>

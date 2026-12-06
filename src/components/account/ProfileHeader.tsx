@@ -181,8 +181,8 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
         onValueChange={value => setPickerValue(value ? { ...value, x: 50, y: 50 } : null)}
         onCloseAutoFocus={e => { e.preventDefault(); if (draft) focusCover(); else menuRef.current?.querySelector("summary")?.focus(); }}
         footer={<div className="flex flex-wrap justify-end gap-2">
-          <Dialog.Close asChild><button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold transition">{t("cancel")}</button></Dialog.Close>
-          <button type="button" disabled={!pickerValue} className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition" onClick={() => { setDraft(pickerValue); setPickerOpen(false); focusCover(); }}><Check className="h-4 w-4" aria-hidden="true" />{t("useCover")}</button>
+          <Dialog.Close asChild><button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">{t("cancel")}</button></Dialog.Close>
+          <button type="button" disabled={!pickerValue} className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold" onClick={() => { setDraft(pickerValue); setPickerOpen(false); focusCover(); }}><Check className="h-4 w-4" aria-hidden="true" />{t("useCover")}</button>
         </div>} />
     </Dialog.Root>
   </header>;

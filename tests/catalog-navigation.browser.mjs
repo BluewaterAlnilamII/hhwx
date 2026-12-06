@@ -356,7 +356,7 @@ try {
         const titleLink = row.getByRole("link").first();
         await titleLink.press("Enter");
         await page.waitForURL(origin + "/bandori/songs/46");
-        await page.getByRole("heading", { name: "Song 46", exact: true }).first().waitFor();
+        await page.getByText("歌曲 #46", { exact: true }).waitFor();
         await page.goBack();
         await row.waitFor();
         assert.equal(await titleLink.evaluate(el => el === document.activeElement), true, "Back returns keyboard focus to the song link");

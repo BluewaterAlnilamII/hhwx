@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { checkEventStampRewards } from "../scripts/check-bandori-event-stamp-rewards.mjs";
 
 import {
   EVENT_API_PACK_PREFIX,
@@ -12,6 +13,21 @@ import {
 
 const semanticSha256 = "a".repeat(64);
 const compressedSha256 = "b".repeat(64);
+
+test("regional event rewards can differ while each reference and the preferred character stay verifiable", () => {
+  const stamps = { 560: {
+    imageName: ["stamp_013015", "stamp_013015", "stamp_013015", "stamp_015014"],
+    characterId: [13, 13, 13, 15],
+  } };
+  const event = { stampRewardId: [560, 560, 560, 560], stampCharacterId: 13 };
+  checkEventStampRewards("324", event, stamps);
+  checkEventStampRewards("324", { stampRewardId: [null, null, null, 560], stampCharacterId: 15 }, stamps);
+  checkEventStampRewards("324", { stampRewardId: [null, null, null, null], stampCharacterId: null }, {});
+  assert.throws(() => checkEventStampRewards("324", { ...event, stampCharacterId: 15 }, stamps), /scalar stamp character/u);
+  assert.throws(() => checkEventStampRewards("324", { ...event, stampRewardId: [560, null, null, 999] }, stamps), /cn stamp 999 is missing/u);
+  stamps[560].imageName[3] = null;
+  assert.throws(() => checkEventStampRewards("324", event, stamps), /cn stamp 560 image is missing/u);
+});
 
 function pointer() {
   return {

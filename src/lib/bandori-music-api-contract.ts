@@ -36,6 +36,10 @@ export type MusicApiPointer = {
   };
 };
 
+export function isBandoriMusicReadingSlots(value: unknown): value is (string | null)[] {
+  return Array.isArray(value) && value.length === 4 && value.every(slot => slot === null || typeof slot === "string");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

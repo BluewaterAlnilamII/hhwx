@@ -366,7 +366,7 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
           <button
             onClick={goToPrevMonth}
             disabled={isPrevDisabled}
-            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
+            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
           >
             ◀
           </button>
@@ -376,7 +376,7 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
           <button
             onClick={goToNextMonth}
             disabled={isNextDisabled}
-            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
+            className="hhwx-control rounded-xl border px-2.5 py-1.5 text-sm font-semibold shadow-xs disabled:cursor-not-allowed disabled:opacity-35 md:px-4 md:py-2"
           >
             ▶
           </button>

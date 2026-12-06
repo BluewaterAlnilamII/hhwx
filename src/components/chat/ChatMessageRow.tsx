@@ -27,7 +27,7 @@ import { resolveStoredAccountAvatarCardIdentity } from "@/lib/account-avatar-car
 
 export const chatBubbleClass = "max-w-full rounded-2xl px-3 py-2 text-sm leading-[22px] wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-color-focus-ring)]";
 export const menuClass = "hhwx-floating-surface z-1010 min-w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--theme-color-border-subtle)] p-1.5 shadow-lg";
-export const itemClass = "flex min-h-10 cursor-default select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-hidden data-highlighted:bg-[var(--theme-color-control-background-hover)] data-disabled:opacity-40";
+export const itemClass = "flex min-h-10 select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-hidden data-highlighted:bg-[var(--theme-color-control-background-hover)] data-disabled:opacity-40";
 
 function hasIndependentAction(target: EventTarget) {
   if (!(target instanceof Element)) return false;
@@ -175,7 +175,7 @@ export function ChatMessageRow({ message, online = null, quickReactions, own, me
         <ContextMenu.Group data-chat-quick-reactions className="flex gap-1 p-1">
           {quickReactions.map(key => <ContextMenu.Item key={key} aria-label={t("reactWith", { emoji: key })}
             disabled={reacting || (muted && !selected(key))} onSelect={() => void toggle(key, selected(key), { remember: true })}
-            className={cn(itemClass, "justify-center px-2", selected(key) && "bg-[var(--theme-color-selection-subtle-background)]")}>
+            className={cn(itemClass, "cursor-default justify-center px-2", selected(key) && "bg-[var(--theme-color-selection-subtle-background)]")}>
             <CommentReactionEmoji emojiKey={key} size={24} />
           </ContextMenu.Item>)}
           <ContextMenu.Item className={itemClass} disabled={muted || reacting} aria-label={t("addReaction")} onSelect={showPicker}><SmilePlus size={20} /></ContextMenu.Item>

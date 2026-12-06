@@ -78,7 +78,7 @@ export default function OurNotesSongMeta() {
     return <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-2">
       <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:pt-2 sm:text-sm">{label}</div>
       <select aria-label={label} value={selected} onChange={(event) => update({ [`${kind}Skill`]: event.target.value })}
-        className="hhwx-field hhwx-control col-span-2 row-start-2 w-full min-w-0 rounded-xl border px-3 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1">
+        className="hhwx-field hhwx-control col-span-2 row-start-2 w-full min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         {kind === "support" ? <option value="none">{t("none")}</option> : null}
         {choices.map(([id, skill]) => <option key={id} value={id}>{description(skill, level)}</option>)}
       </select>
@@ -90,7 +90,7 @@ export default function OurNotesSongMeta() {
   }
   function numberInput(key: "perfect" | "downtime", value: number, max: number) {
     return <input key={value} type="number" inputMode="decimal" min={0} max={max} step="any" defaultValue={value} aria-label={t(key)}
-      className="hhwx-field hhwx-control w-20 rounded-xl border px-3 text-sm sm:w-24" onBlur={(event) => {
+      className="hhwx-field hhwx-control w-20 sm:w-24" onBlur={(event) => {
         const next = event.currentTarget.valueAsNumber;
         if (Number.isFinite(next) && next >= 0 && next <= max) { if (next !== value) update({ [key]: next }); }
         else event.currentTarget.value = String(value);

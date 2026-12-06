@@ -85,8 +85,8 @@ export default function HelpPopover({
         aria-controls={id}
         aria-haspopup="dialog"
         popoverTarget={id}
-        className={`inline-flex shrink-0 items-center justify-center transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--theme-color-focus-ring)] ${variant === "search"
-          ? "size-control rounded-xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-lg font-semibold text-[var(--theme-color-text-default)] hover:border-[var(--theme-color-action-secondary-border)]"
+        className={`inline-flex shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--theme-color-focus-ring)] ${variant === "search"
+          ? "hhwx-control size-control rounded-xl border text-lg font-semibold"
           : "-my-0.5 h-6 w-6 rounded-full text-[var(--theme-color-semantic-info-foreground)]"}`}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") setOpen(true);

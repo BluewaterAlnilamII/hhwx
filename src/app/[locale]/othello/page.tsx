@@ -118,7 +118,7 @@ export default function OthelloPage() {
               </button>
               <button
                 onClick={handleDecline}
-                className="hhwx-control rounded-xl border px-6 py-2.5 text-sm font-medium transition "
+                className="hhwx-control rounded-xl border px-6 py-2.5 text-sm font-medium"
               >
                 {t("decline")}
               </button>

@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { EMAIL_OTP_LENGTH } from "@/lib/account-registration";
 
 export const accountFormStyles = {
-  input: "hhwx-control mt-2 min-h-12 w-full rounded-xl border px-4 py-3 text-base disabled:opacity-60",
+  input: "hhwx-field hhwx-control mt-2 min-h-12 w-full px-4 text-base disabled:opacity-60",
   primary: "hhwx-accent-button min-h-12 w-full gap-2",
   secondary: "hhwx-text-link inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
   hint: "text-sm leading-6 text-[var(--theme-color-text-muted)]",

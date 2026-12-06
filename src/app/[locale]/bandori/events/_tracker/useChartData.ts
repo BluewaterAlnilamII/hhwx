@@ -6,6 +6,7 @@ import {
   type BandoriEventStatus,
 } from "@/lib/bandori/events/status";
 import { calculateBandoriTrackerSpeeds } from "@/lib/bandori/event-tracker/projection";
+import { TRACKER_SAMPLE_TIME_TOLERANCE_MS } from "@/lib/bandori/event-tracker/time";
 import {
   BANDORI_MONTHLY_RANKING_EPOCHS,
   bandoriMonthlyRankingPeriodToId,
@@ -334,7 +335,7 @@ export function generateYTicks(data: TrackerData[]): { ticks: number[] | undefin
 export function getScoreAtTime(
   data: TrackerData[],
   targetTime: number,
-  toleranceMs = 5 * 60 * 1000,
+  toleranceMs = TRACKER_SAMPLE_TIME_TOLERANCE_MS,
 ): number | null {
   let best = null;
   let minDiff = Infinity;

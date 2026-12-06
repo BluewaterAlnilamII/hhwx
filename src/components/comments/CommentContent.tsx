@@ -171,7 +171,7 @@ function CommentContentEmoji({ token, variant }: { token: CommentContentEmojiTok
       title={token.raw}
       style={{ width: size, height: size }}
       className={cn(
-        "relative inline-block shrink-0 overflow-hidden",
+        "relative inline-block shrink-0 cursor-default overflow-hidden",
         isJumbo ? "align-middle" : "mx-0.5 align-[-0.25em]",
       )}
     >

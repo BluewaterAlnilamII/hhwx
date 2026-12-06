@@ -134,7 +134,7 @@ export default function GuestbookCommentSection() {
                                 value={newComment}
                                 onChange={(e) => setNewComment(e.target.value)}
                                 placeholder={t("placeholder")}
-                                className="hhwx-control w-full px-4 py-3 rounded-xl border transition resize-none text-sm"
+                                className="hhwx-control w-full px-4 py-3 rounded-xl border resize-none text-sm"
                                 rows={2}
                             />
                             <div className="flex justify-end mt-2">
