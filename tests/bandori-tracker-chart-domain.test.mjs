@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generateYTicks } from "../src/app/[locale]/bandori/events/_tracker/useChartData.ts";
+import { buildNonWorkingDayBands } from "../src/app/[locale]/bandori/events/_tracker/tracker-model.ts";
+
+test("CN rest-day bands use Shanghai midnight in every viewer timezone and clip to the chart", () => {
+  const initialTimezone = process.env.TZ;
+  const saturday = Date.parse("2026-12-05T00:00:00+08:00");
+  const sunday = Date.parse("2026-12-06T00:00:00+08:00");
+  const monday = Date.parse("2026-12-07T00:00:00+08:00");
+  const end = monday + 3_600_000;
+  const holidays = { makeupWorkDays: new Set(["2026-12-06"]), restDays: new Set(["2026-12-07"]) };
+  try {
+    for (const zone of ["Asia/Shanghai", "UTC", "America/Los_Angeles"]) {
+      process.env.TZ = zone;
+      const bands = buildNonWorkingDayBands(saturday - 3_600_000, end, holidays);
+      assert.deepEqual(bands, [
+        { key: "2026-12-05", start: saturday, end: sunday },
+        { key: "2026-12-07", start: monday, end },
+      ], zone);
+      assert.deepEqual(buildNonWorkingDayBands(saturday + 1, sunday, null), [
+        { key: "2026-12-05", start: saturday + 1, end: sunday },
+      ]);
+      assert.deepEqual(buildNonWorkingDayBands(saturday + 1, saturday + 1, null), []);
+    }
+  } finally {
+    if (initialTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = initialTimezone;
+  }
+});
 
 test("empty tracker data has a finite nonzero domain and grid ticks without adding score records", () => {
   const points = [];

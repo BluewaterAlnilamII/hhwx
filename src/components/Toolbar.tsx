@@ -114,7 +114,7 @@ function LanguageMenuContent({ pathname, currentLocale, onSelect }: LanguageMenu
                             key={targetLocale}
                             href={languageHref}
                             onClick={onSelect}
-                            className="flex items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)]"
+                            className="flex items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
                             aria-label={t("switchLanguage", { language: label })}
                         >
                             <span>{label}</span>
@@ -136,7 +136,7 @@ function LanguageMenuContent({ pathname, currentLocale, onSelect }: LanguageMenu
                                 type="button"
                                 onClick={() => setPreferredServer(server)}
                                 aria-pressed={selected}
-                                className={`rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                                className={`rounded-lg px-2 py-1.5 text-xs font-bold ${
                                     selected
                                         ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                                         : "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
@@ -156,7 +156,7 @@ function LanguageMenuContent({ pathname, currentLocale, onSelect }: LanguageMenu
                     {OURNOTES_SERVERS.map((server) => (
                         <button key={server} type="button" onClick={() => setOurNotesPreferredServer(server)}
                             aria-pressed={server === ourNotesPreferredServer}
-                            className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-bold transition ${
+                            className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-bold ${
                                 server === ourNotesPreferredServer
                                     ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
                                     : "bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]"
@@ -462,10 +462,10 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                     <button
                         type="button"
                         onClick={onToggleSidebar}
-                        className="group relative flex h-8 w-8 items-center justify-center rounded-[14px] border border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-left shadow-[var(--theme-shadow-toolbar-control)] transition duration-200 hover:-translate-y-0.5 hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
+                        className="group relative flex h-8 w-8 items-center justify-center rounded-[14px] border border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-left shadow-[var(--theme-shadow-toolbar-control)] motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
                         aria-label={isSidebarOpen ? t("closeNavigation") : t("openNavigation")}
                     >
-                        <span className="relative flex h-6 w-6 items-center justify-center rounded-[12px] bg-[var(--theme-color-toolbar-control-icon-background)] text-[var(--theme-color-toolbar-control-icon-foreground)] transition duration-200 group-hover:scale-105 group-hover:bg-[var(--theme-color-toolbar-control-icon-background-hover)]">
+                        <span className="relative flex h-6 w-6 items-center justify-center rounded-[12px] bg-[var(--theme-color-toolbar-control-icon-background)] text-[var(--theme-color-toolbar-control-icon-foreground)] motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 group-hover:bg-[var(--theme-color-toolbar-control-icon-background-hover)]">
                             {isSidebarOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
                         </span>
                     </button>
@@ -475,7 +475,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                     {shouldShowDebugButton && (
                         <button
                             onClick={toggleDebugMode}
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded-[14px] border transition duration-200 ${debugMode
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-[14px] border ${debugMode
                                     ? "border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-icon-background)] text-[var(--theme-color-toolbar-control-icon-foreground)] shadow-[var(--theme-shadow-toolbar-control-selected)]"
                                     : "border-[var(--theme-color-toolbar-control-border)] bg-[var(--theme-color-toolbar-control-background)] text-[var(--theme-color-toolbar-control-foreground)] shadow-[var(--theme-shadow-toolbar-control)] hover:-translate-y-0.5 hover:scale-[1.03] hover:bg-[var(--theme-color-toolbar-control-background-hover)] hover:shadow-[var(--theme-shadow-toolbar-control-hover)]"
                                 }`}
@@ -569,7 +569,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                                             <Link
                                                 href={`/user/${toolbarProfile.publicUid}`}
                                                 onNavigate={() => setOpenToolbarMenu(null)}
-                                                className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)]"
+                                                className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
                                             >
                                                 {t("personalHomepage")}
                                             </Link>
@@ -577,14 +577,14 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                                         <Link
                                             href="/account"
                                             onClick={() => setOpenToolbarMenu(null)}
-                                            className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)]"
+                                            className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
                                         >
                                             {emailVerified ? t("accountCenter") : t("accountCenterUnverified")}
                                         </Link>
                                         <Link
                                             href="/account/notifications"
                                             onClick={() => setOpenToolbarMenu(null)}
-                                            className="flex items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)]"
+                                            className="flex items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
                                         >
                                             <span>{t("notifications")}</span>
                                             {notificationBadgeLabel ? (
@@ -596,7 +596,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                                         <button
                                             type="button"
                                             onClick={handleLogout}
-                                            className="block w-full px-5 py-3 text-left text-sm font-medium text-[var(--theme-color-action-destructive-foreground)] transition hover:bg-[var(--theme-color-action-destructive-background-hover)]"
+                                            className="block w-full px-5 py-3 text-left text-sm font-medium text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)]"
                                         >
                                             {t("logout")}
                                         </button>
@@ -606,7 +606,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
                                         <Link
                                             href={loginHref}
                                             onClick={() => setOpenToolbarMenu(null)}
-                                            className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)]"
+                                            className="block px-5 py-3 text-sm font-medium text-[var(--theme-color-text-default)] hover:bg-[var(--theme-color-control-background-hover)]"
                                         >
                                             {t("login")}
                                         </Link>

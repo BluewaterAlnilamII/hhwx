@@ -88,7 +88,8 @@ const common = {
   notes: { "0": 63 },
   bpm: { "0": [{ bpm: 185, start: 0, end: 120.048 }] },
 };
-const summary = { "1": common };
+const ruby = ["いえすばんぐどりーむ", null, null, null];
+const summary = { "1": { ...common, ruby } };
 const detail = {
   "1": {
     bgmId: "bgm001",
@@ -96,7 +97,7 @@ const detail = {
     ...common,
     achievements: [],
     seq: 3,
-    ruby: ["ruby", "ruby", null, "ruby"],
+    ruby,
     phonetic: ["phonetic", "phonetic", null, "phonetic"],
     lyricist: ["lyricist", "lyricist", null, "lyricist"],
     composer: ["composer", "composer", null, "composer"],
@@ -116,9 +117,7 @@ const detail = {
   },
 };
 
-const candidateStoreRoot = process.env.BANDORI_MUSIC_API_CANDIDATE_STORE_ROOT;
-if (candidateStoreRoot) {
-  process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT = candidateStoreRoot;
+async function checkCandidateStore() {
   const candidateSummary = await readBandoriMusicApiDataset();
   let detailCount = 0;
   let serverExtensionCount = 0;
@@ -126,20 +125,54 @@ if (candidateStoreRoot) {
   for (const musicId of Object.keys(candidateSummary)) {
     const candidateDetail = await readBandoriMusicApiDetail(musicId);
     assert.ok(candidateDetail, `Missing Music detail: ${musicId}`);
+    assert.deepEqual(candidateSummary[musicId].ruby, candidateDetail.ruby, `Music ${musicId} summary and detail title readings diverged`);
     detailCount += 1;
     serverExtensionCount += Object.hasOwn(candidateDetail, "serverExtensions") ? 1 : 0;
     musicVideoRecordCount += Object.hasOwn(candidateDetail, "musicVideos") ? 1 : 0;
   }
-  console.log(JSON.stringify({
+  return {
     summaryCount: Object.keys(candidateSummary).length,
     detailCount,
     serverExtensionCount,
     musicVideoRecordCount,
-  }));
+  };
+}
+
+const candidateStoreRoot = process.env.BANDORI_MUSIC_API_CANDIDATE_STORE_ROOT;
+if (candidateStoreRoot) {
+  process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT = candidateStoreRoot;
+  console.log(JSON.stringify(await checkCandidateStore()));
 } else {
+  const legacy = { "1": common };
+  const legacyRoot = await createStore(legacy, detail);
+  process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT = legacyRoot;
+  try {
+    assert.deepEqual(await readBandoriMusicApiDataset(), legacy);
+    await assert.rejects(checkCandidateStore(), /summary and detail title readings diverged/u);
+  } finally {
+    delete process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT;
+    await rm(legacyRoot, { recursive: true, force: true });
+  }
+  const missingReadings = [null, null, null, null];
+  for (const [summaryRuby, detailRuby, expectedError] of [
+    [missingReadings, ruby, /summary and detail title readings diverged/u],
+    [missingReadings, missingReadings, null],
+    [[123, null, null, null], ruby, /four regional text or null slots/u],
+  ]) {
+    const testStore = await createStore({ "1": { ...common, ruby: summaryRuby } }, { "1": { ...detail["1"], ruby: detailRuby } });
+    process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT = testStore;
+    try {
+      if (expectedError) await assert.rejects(checkCandidateStore(), expectedError);
+      else assert.equal((await checkCandidateStore()).detailCount, 1);
+    } finally {
+      delete process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT;
+      await rm(testStore, { recursive: true, force: true });
+    }
+  }
   const root = await createStore(summary, detail);
   process.env.BANDORI_MUSIC_API_LOCAL_STORE_ROOT = root;
   try {
+    assert.equal((await checkCandidateStore()).detailCount, 1);
     assert.deepEqual(await readBandoriMusicApiDataset(), summary);
     assert.deepEqual(await readBandoriMusicApiDetail("1"), detail["1"]);
 

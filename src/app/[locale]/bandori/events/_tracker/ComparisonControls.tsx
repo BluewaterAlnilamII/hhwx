@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useLayoutEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type Dispatch, type SetStateAction } from "react";
 import { useTranslations } from "next-intl";
 import { AlignEndVertical, AlignStartVertical, Plus, Trash2, X } from "lucide-react";
+import { BandoriChoiceButton, BandoriChoiceGroup } from "@/components/bandori/BandoriParameterControls";
 
 import type { BandoriEventStatus } from "@/lib/bandori/events/status";
 import {
@@ -108,11 +109,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showInstantProjection}
               onClick={() => setShowInstantProjection((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
-                showInstantProjection
-                  ? "border-red-300 bg-[var(--theme-color-control-background)] text-red-600 shadow-xs dark:text-red-300"
-                  : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
-              }`}
+              className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-red-300)] [--toggle-foreground:var(--color-red-600)] dark:[--toggle-foreground:var(--color-red-300)]"
             >
               <span className={`h-2.5 w-2.5 rounded-full ${showInstantProjection ? "bg-red-500" : "bg-[var(--theme-color-border-subtle)]"}`} />
               {t("instantProjection")}
@@ -122,11 +119,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               type="button"
               aria-pressed={showDayProjection}
               onClick={() => setShowDayProjection((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
-                showDayProjection
-                  ? "border-blue-300 bg-[var(--theme-color-control-background)] text-blue-600 shadow-xs dark:text-blue-300"
-                  : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
-              }`}
+              className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--color-blue-300)] [--toggle-foreground:var(--color-blue-600)] dark:[--toggle-foreground:var(--color-blue-300)]"
             >
               <span className={`h-2.5 w-2.5 rounded-full ${showDayProjection ? "bg-blue-500" : "bg-[var(--theme-color-border-subtle)]"}`} />
               {t("dayProjection")}
@@ -137,11 +130,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                 type="button"
                 aria-pressed={showBestdoriPrediction}
                 onClick={() => setShowBestdoriPrediction((prev) => !prev)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
-                  showBestdoriPrediction
-                    ? "border-[var(--eventtracker-bestdori-color)] bg-[var(--theme-color-control-background)] text-[var(--eventtracker-bestdori-color)] shadow-xs"
-                    : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)]"
-                }`}
+                className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice aria-pressed:shadow-xs [--toggle-ring:var(--eventtracker-bestdori-color)] [--toggle-foreground:var(--eventtracker-bestdori-color)]"
                 title={showBestdoriPrediction && bestdoriPrediction.status === "no-data"
                   ? t("predictionUnavailable")
                   : t("showPrediction")}
@@ -175,15 +164,8 @@ export const ComparisonControls = memo(function ComparisonControls({
                   type="button"
                   aria-pressed={config.enabled}
                   onClick={() => onToggleComparison(config.id)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice transition-all ${
-                    config.enabled
-                      ? "text-[var(--theme-color-text-default)]"
-                      : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-muted)] border-dashed"
-                  }`}
-                  style={config.enabled ? {
-                    borderColor: `${color}66`,
-                    backgroundColor: `${color}14`,
-                  } : undefined}
+                  className="hhwx-toggle inline-flex items-center gap-2 rounded-full border px-3 py-1.5 hhwx-compact-choice"
+                  style={{ "--line-color": color } as CSSProperties}
                   title={label}
                 >
                   <span
@@ -196,26 +178,24 @@ export const ComparisonControls = memo(function ComparisonControls({
             })}
 
           </div>
-            <div className="event-comparison-alignment inline-flex items-center gap-1 rounded-xl bg-[var(--theme-color-control-background-muted)] p-0.5">
-              <button
-                type="button"
+            <BandoriChoiceGroup className="event-comparison-alignment">
+              <BandoriChoiceButton
                 aria-pressed={comparisonAlignment === "start"}
                 onClick={() => onAlignmentChange("start")}
-                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 hhwx-compact-choice"
+                className="gap-1.5"
               >
                 <AlignStartVertical size={16} strokeWidth={1.75} aria-hidden />
                 {t("alignLeft")}
-              </button>
-              <button
-                type="button"
+              </BandoriChoiceButton>
+              <BandoriChoiceButton
                 aria-pressed={comparisonAlignment === "end"}
                 onClick={() => onAlignmentChange("end")}
-                className="hhwx-control inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 hhwx-compact-choice"
+                className="gap-1.5"
               >
                 <AlignEndVertical size={16} strokeWidth={1.75} aria-hidden />
                 {t("alignRight")}
-              </button>
-            </div>
+              </BandoriChoiceButton>
+            </BandoriChoiceGroup>
           </>
         )}
 
@@ -230,7 +210,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               <span className="event-comparison-field event-comparison-target">
               <select
                 aria-label={t("selectTarget")}
-                className={`hhwx-field max-w-full rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-action-secondary-border)] sm:text-sm ${
+                className={`hhwx-field hhwx-control max-w-full ${
                   comparisonTargetType === "monthly" ? "w-30" : "min-w-52"
                 }`}
                 value={config.targetId ?? ""}
@@ -246,7 +226,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               <span className="event-comparison-field event-comparison-tier">
               <select
                 aria-label={t("selectTier")}
-                className="hhwx-field rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 text-xs font-semibold text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-action-secondary-border)] sm:text-sm"
+                className="hhwx-field hhwx-control"
                 value={config.tier ?? ""}
                 onChange={(event) => {
                   const nextTier = event.target.value ? Number(event.target.value) : null;
@@ -267,7 +247,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = index;
                   onRemoveComparison(config.id);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] px-3 hhwx-compact-choice text-[var(--theme-color-text-muted)] transition-colors hover:border-[var(--theme-color-semantic-danger-border)] hover:bg-[var(--theme-color-semantic-danger-background)] hover:text-[var(--theme-color-semantic-danger-foreground)] sm:h-9"
+                data-tone="danger" className="hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice sm:h-9"
                 aria-label={t("removeLine")}
               >
                 <X size={13} />
@@ -286,7 +266,7 @@ export const ComparisonControls = memo(function ComparisonControls({
               title={comparisonConfigs.length >= MAX_COMPARISON_LINES
                 ? t("maxLines", { count: MAX_COMPARISON_LINES })
                 : t("addLine")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-semantic-success-border)] bg-[var(--theme-color-control-background)] px-3 hhwx-compact-choice text-[var(--theme-color-semantic-success-foreground)] transition-colors hover:bg-[var(--theme-color-semantic-success-background)] disabled:cursor-not-allowed disabled:border-[var(--theme-color-control-border-disabled)] disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] disabled:opacity-60 disabled:hover:bg-[var(--theme-color-control-background-disabled)] sm:h-9"
+              data-tone="success" className="hhwx-control inline-flex h-8 items-center gap-1.5 rounded-full border px-3 hhwx-compact-choice disabled:opacity-60 sm:h-9"
             >
               <Plus size={15} />
               {t("addComparison")}
@@ -298,7 +278,7 @@ export const ComparisonControls = memo(function ComparisonControls({
                   if (event.detail === 0) focusRowAfterRemoval.current = 0;
                   onRemoveAllComparisons();
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 hhwx-compact-choice text-[var(--theme-color-action-destructive-foreground)] transition-colors hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--theme-color-action-destructive-border)] bg-[var(--theme-color-action-destructive-background)] px-3 hhwx-compact-choice text-[var(--theme-color-action-destructive-foreground)] hover:bg-[var(--theme-color-action-destructive-background-hover)] sm:h-9"
                 aria-label={t("removeAllLines")}
                 title={t("removeAllLines")}
               >

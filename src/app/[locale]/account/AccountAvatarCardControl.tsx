@@ -157,12 +157,12 @@ export default function AccountAvatarCardControl({
               entityServer: null,
               trainType: DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
             })}
-            className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold transition"
+            className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold"
           >
             {t("useDefault")}
           </button>
           <Dialog.Close asChild>
-            <button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold transition">
+            <button type="button" className="hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">
               {t("cancel")}
             </button>
           </Dialog.Close>
@@ -172,7 +172,7 @@ export default function AccountAvatarCardControl({
               type="button"
               disabled={saving || !hasChanges}
               onClick={saveAvatar}
-              className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition"
+              className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold"
             >
               {saving ? <LoadingSpinner className="text-current" /> : <Save className="h-4 w-4" aria-hidden="true" />}
               {t("save")}

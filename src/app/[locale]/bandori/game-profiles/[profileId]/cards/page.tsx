@@ -19,7 +19,8 @@ import AccountShell, {
   AccountSignInState,
 } from "@/app/[locale]/account/AccountShell";
 import { getAccessToken, useLocalizedAccountProfile } from "@/app/[locale]/account/useAccountProfile";
-import BandoriCardFilterControls, { BandoriCardFilterToggle } from "@/components/bandori/BandoriCardFilterControls";
+import { FilterToggle } from "@/components/FilterControls";
+import BandoriCardFilterControls from "@/components/bandori/BandoriCardFilterControls";
 import { type BandoriCardPickerDialogProps } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import { type GameProfileCardEditorDialogProps } from "@/components/bandori/GameProfileCardEditorDialog";
@@ -606,13 +607,13 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
                     type="button"
                     onClick={openCardPicker}
                     disabled={isSavingChanges}
-                    className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition disabled:opacity-50"
+                    className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     {t("draftActions.addCard")}
                   </button>
                 ) : null}
-                <BandoriCardFilterToggle
+                <FilterToggle
                   expanded={isFilterPanelOpen}
                   label={isFilterPanelOpen ? t("draftActions.closeFilters") : t("draftActions.openFilters")}
                   onToggle={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
@@ -640,7 +641,7 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
                     type="button"
                     onClick={handleDiscardChanges}
                     disabled={isSavingChanges}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-control-background)] px-3 text-sm font-bold text-[var(--theme-color-semantic-warning-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+                    data-tone="warning" className="hhwx-control inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold disabled:opacity-50"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {t("draftActions.discardChanges")}
@@ -649,7 +650,7 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
                     type="button"
                     onClick={() => void handleSaveChanges()}
                     disabled={isSavingChanges || saveState === "conflict"}
-                    className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold "
+                    className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold"
                   >
                     {isSavingChanges ? <LoadingSpinner className="text-current" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                     {isSavingChanges ? t("draftActions.saving") : t("draftActions.saveAll")}
@@ -668,7 +669,7 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
               <div className="rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-semantic-danger-background)] p-3 text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)]">
                 <div role="alert">{saveError}</div>
                 {saveState === "conflict" ? (
-                  <button type="button" onClick={handleReloadLatest} className="mt-2 rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-3 py-2 font-bold text-[var(--theme-color-semantic-danger-foreground)]">
+                  <button type="button" onClick={handleReloadLatest} data-tone="danger" className="hhwx-control mt-2 rounded-xl border px-3 py-2 font-bold">
                     {t("draftActions.reloadLatest")}
                   </button>
                 ) : null}

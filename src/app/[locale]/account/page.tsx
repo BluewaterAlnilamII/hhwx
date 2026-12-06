@@ -42,7 +42,7 @@ function AccountEntryLink({ href, titleKey, descriptionKey }: AccountEntry) {
   return (
     <Link
       href={href}
-      className="hhwx-control group flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-xs transition hover:shadow-[var(--theme-shadow-surface-raised)] sm:gap-4 sm:rounded-3xl sm:p-6"
+      className="hhwx-control group flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-xs hover:shadow-[var(--theme-shadow-surface-raised)] sm:gap-4 sm:rounded-3xl sm:p-6"
     >
       <div className="min-w-0">
         <h2 className="text-lg font-semibold text-[var(--theme-color-text-default)] sm:text-xl">{t(titleKey)}</h2>

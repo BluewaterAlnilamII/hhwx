@@ -9,7 +9,7 @@ const catalog = {success:true,data:{328:{eventType:'challenge',eventName:['Fixtu
   musics:[[{musicId:1}],[],[],[{musicId:1}]],
   startAt:[now-86400000,null,null,now-86400000],endAt:[now+86400000,null,null,now+86400000]},
   327:{eventType:'challenge',eventName:['Earlier','','','Earlier'],
-    startAt:[now-5*86400000,null,null,now-5*86400000],endAt:[now-2*86400000,null,null,now-2*86400000]}}};
+    startAt:[now-5*86400000,null,null,now-5*86400000],endAt:[now-2.5*86400000,null,null,now-2.5*86400000]}}};
 const typography = element => {
   const { fontSize, fontWeight } = getComputedStyle(element);
   return [fontSize, fontWeight];
@@ -18,6 +18,39 @@ function modeFrameMatchesTab() {
   const frame = document.querySelector('.event-mode-indicator').getBoundingClientRect();
   const selected = document.querySelector('.event-mode-controls [role=tab][aria-selected=true]').getBoundingClientRect();
   return ['left', 'top', 'width', 'height'].every(key => Math.abs(frame[key] - selected[key]) < 1);
+}
+async function checkProjectionLegend(page, scheme) {
+  await page.emulateMedia({colorScheme:scheme});
+  const options = page.locator('.event-projection-options button');
+  assert.equal(await options.count(), 3);
+  const neutralFill = await page.getByRole('combobox', {name:'活动选择', exact:true})
+    .evaluate(el => getComputedStyle(el).backgroundColor);
+  const appearance = el => ({
+    fill:getComputedStyle(el).backgroundColor, ink:getComputedStyle(el).color,
+    dot:getComputedStyle(el.querySelector('span')).backgroundColor, edge:getComputedStyle(el).borderTopColor,
+  });
+  const enabled = [];
+  for (const option of await options.all()) {
+    const initiallyOn = await option.getAttribute('aria-pressed') === 'true';
+    if (!initiallyOn) await option.click();
+    await page.mouse.move(0, 0);
+    const on = await option.evaluate(appearance);
+    assert.equal(on.fill, neutralFill, 'enabled predictions use the neutral control surface');
+    await option.hover();
+    const hover = await option.evaluate(appearance);
+    assert.notEqual(hover.fill, on.fill);
+    assert.equal(hover.ink, on.ink);
+    await option.click();
+    await page.mouse.move(0, 0);
+    const off = await option.evaluate(appearance);
+    assert.equal(off.fill, neutralFill);
+    assert.notEqual(off.dot, on.dot, 'turning a prediction off mutes its marker');
+    assert.notEqual(off.edge, on.edge);
+    if (initiallyOn) await option.click();
+    enabled.push(on);
+  }
+  assert.equal(new Set(enabled.map(option => option.ink)).size, 3, 'each series has its own text color');
+  assert.equal(enabled[2].ink, enabled[2].dot, 'Bestdori text and its chart marker use the same gray');
 }
 const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'chrome',headless:true});
 try {
@@ -33,12 +66,38 @@ try {
     await page.route('**/api/bandori/tracker/data?*',route=>route.fulfill(trackerFails
       ? {status:503,json:{error:'Fixture unavailable'}}
       : {json:{result:true,cutoffs:[{time:now-3600000,ep:100000},{time:now,ep:200000}]}}));
+    await page.route('**/api/bandori/tracker/data?*event=327&*', route=>route.fulfill({json:{
+      result:true, cutoffs:[{time:now-4*86400000-6*3600000,ep:100000},{time:now-4*86400000-3*3600000,ep:200000}],
+    }}));
     await page.goto(`${base}/bandori/events/328?server=cn&tier=1000`,{waitUntil:'domcontentloaded'});
     const title=page.locator('.event-chart-title'),chart=page.locator('.event-chart-surface');
     await page.waitForFunction(()=>document.querySelector('.event-chart-title')?.textContent==='CN 328期 活动排行 T1000');
     assert.deepEqual(await title.evaluate(typography), ['17px', '700']);
     await page.waitForFunction(modeFrameMatchesTab);
     if (width >= 640) {
+      const eventSelect = page.getByRole('combobox', {name:'活动选择', exact:true});
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({colorScheme});
+        const appearance = () => eventSelect.evaluate(el => {
+          const style = getComputedStyle(el);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.fillStyle = style.borderTopColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return {edge: Array.from(ctx.getImageData(0, 0, 1, 1).data), fill: style.backgroundColor,
+            shadow: style.boxShadow, bounds: el.getBoundingClientRect().toJSON()};
+        });
+        await page.mouse.move(0, 0);
+        const idle = await appearance();
+        const [red, green, blue] = idle.edge;
+        assert.ok(red > green && red > blue, 'the event selector keeps its red accent in both themes');
+        await eventSelect.hover();
+        const hovered = await appearance();
+        assert.notEqual(hovered.shadow, idle.shadow, 'hover visibly reinforces the edge');
+        assert.deepEqual(hovered, {...idle, shadow:hovered.shadow}, 'hover keeps the same colors and geometry');
+        await page.mouse.move(0, 0);
+        assert.deepEqual(await appearance(), idle);
+      }
+      await page.emulateMedia({colorScheme:null});
       for (const name of ['活动信息', '月度排行']) {
         const tab = page.getByRole('tab', {name, exact:true});
         await tab.hover();
@@ -103,24 +162,40 @@ try {
     await wastedFlames.waitFor();
     const heights = await planner.locator('input, select').evaluateAll(fields =>
       fields.map(field => field.getBoundingClientRect().height));
-    assert.ok(heights.every(height => height === 32), `planner fields at ${width}px: ${heights}`);
+    assert.ok(heights.every(height => Math.abs(height - 32) < 0.001), `planner fields at ${width}px: ${heights}`);
     await wastedFlames.fill('4');
     await planner.locator('[id$="-wastedFlames-label"]').click();
     assert.equal(await wastedFlames.evaluate(field => field === document.activeElement), false);
     if (width < 640) await planner.getByRole('button', {name:'关闭', exact:true}).click();
 
     await page.getByRole('button', {name:'添加对比', exact:true}).click();
+    await page.locator('.event-comparison-target select').first().selectOption('327');
+    const lineColor = await page.locator('.event-comparison-legend button').first().evaluate(el =>
+      el.style.getPropertyValue('--line-color'));
+    const comparisonCurve = chart.locator(`path.recharts-line-curve[stroke="${lineColor}"]`).first();
+    await comparisonCurve.waitFor();
     const projection = page.getByRole('button', {name:'线性投影（瞬时）', exact:true});
     const leftAlign = page.getByRole('button', {name:'左对齐', exact:true});
     const rightAlign = page.getByRole('button', {name:'右对齐', exact:true});
+    if (width >= 640) {
+      for (const scheme of ['light', 'dark']) await checkProjectionLegend(page, scheme);
+      await page.emulateMedia({colorScheme:null});
+    }
     const pressed = await projection.getAttribute('aria-pressed');
     assert.deepEqual(await projection.evaluate(typography), ['13px', '600']);
     await projection.click();
     assert.notEqual(await projection.getAttribute('aria-pressed'), pressed);
     assert.deepEqual(await projection.evaluate(typography), ['13px', '600']);
+    const leftX = await comparisonCurve.evaluate(path => path.getPointAtLength(0).x);
     for (const option of [rightAlign, leftAlign]) {
-      await option.click();
+      if (width >= 640) await option.press('Space');
+      else await option.click();
       assert.equal(await option.getAttribute('aria-pressed'), 'true');
+      assert.equal(await (option === leftAlign ? rightAlign : leftAlign).getAttribute('aria-pressed'), 'false');
+      await page.waitForFunction(({color, leftX, atStart}) => {
+        const curve = document.querySelector(`path.recharts-line-curve[stroke="${color}"]`);
+        return curve && (Math.abs(curve.getPointAtLength(0).x - leftX) < 1) === atStart;
+      }, {color:lineColor, leftX, atStart:option === leftAlign});
       assert.deepEqual(await leftAlign.evaluate(typography), ['13px', '600']);
       assert.deepEqual(await rightAlign.evaluate(typography), ['13px', '600']);
     }
@@ -210,6 +285,10 @@ try {
   const emptySelection=overview.getByRole('combobox',{name:'活动选择',exact:true});
   assert.equal(await emptySelection.inputValue(),'');
   assert.equal(await emptySelection.isDisabled(),true);
+  const disabledEdge = () => emptySelection.evaluate(el => getComputedStyle(el).boxShadow);
+  const idleDisabledEdge = await disabledEdge();
+  await emptySelection.hover();
+  assert.equal(await disabledEdge(), idleDisabledEdge, 'disabled selection does not acquire a hover edge');
   assert.equal(await emptySelection.locator('option').innerText(),'');
   assert.equal(await overview.getByRole('button',{name:'搜索活动',exact:true}).isDisabled(),true);
   assert.equal(await overview.getByRole('button',{name:'最新活动',exact:true}).isDisabled(),true);

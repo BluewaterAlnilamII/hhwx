@@ -326,6 +326,8 @@ try{
   const target=page.locator('[data-message-id="00000000-0000-4000-8000-000000000159"]');
   await target.locator('[data-chat-bubble]').click({button:'right'});await page.getByRole('menuitem',{name:t.reactWith.replace('{emoji}','KokoroYay'),exact:true}).click();
   const chip=target.getByRole('button',{name:':KokoroYay: 1',exact:true});await chip.waitFor();assert.equal(await chip.getAttribute('aria-pressed'),'true');
+  assert.equal(await chip.evaluate(el => getComputedStyle(el).cursor), 'default');
+  assert.doesNotMatch(await chip.evaluate(el => getComputedStyle(el).transitionProperty), /\b(all|color|background-color|opacity)\b/);
   await page.evaluate(()=>{window.participantGate=new Promise(resolve=>{window.releaseParticipants=resolve;});});
   await holdTouch(page,chip);await target.locator('[popover="manual"][role="dialog"]').waitFor();
   assert.equal(await page.getByRole('menu').count(),0,'Reaction long press must not open the row menu');assert.equal(await chip.getAttribute('aria-pressed'),'true');

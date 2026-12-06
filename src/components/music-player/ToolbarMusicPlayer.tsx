@@ -24,6 +24,7 @@ import MusicPlayerRepeatButton from "@/components/music-player/MusicPlayerRepeat
 import OverflowMarqueeText from "@/components/music-player/OverflowMarqueeText";
 import {
   MUSIC_PLAYER_PLAYBACK_BUTTON_CLASS_NAME,
+  MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME,
   MUSIC_PLAYER_PLAYBACK_ERROR_BUTTON_CLASS_NAME,
   MUSIC_PLAYER_TRANSPORT_BUTTON_CLASS_NAME,
 } from "@/components/music-player/transport-control-styles";
@@ -343,7 +344,7 @@ function MusicPlayerPanel({ onRequestClose }: Pick<ToolbarMusicPlayerProps, "onR
             onClick={toggleMuted}
             aria-label={muted ? t("unmute") : t("mute")}
             aria-pressed={muted}
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] ${muted ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-selection-subtle-foreground)]" : "text-[var(--theme-color-action-secondary-foreground)] hover:bg-[var(--theme-color-control-background-pressed)]"}`}
+            className={MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME}
           >
             {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
           </button>

@@ -59,7 +59,7 @@ const mocks = {
   "@/hooks/useBandoriPublicAssetIndex": `import {assetIndex, noop} from 'picker-test-data';
     export const useBandoriCardsAssetIndex = () => ({value: assetIndex, loading: false, refresh: noop});`,
   "@/store/useBandoriPreferencesStore": "export const useBandoriPreferredServer = () => 0;",
-  "@/hooks/useBandoriFavorites": `import {useState} from 'react';
+  "./useBandoriFavorites": `import {useState} from 'react';
     export function useBandoriFavorite() {
       const [selected, setSelected] = useState(false);
       return {viewer:'test', ready:true, selected, toggle:async () => setSelected(!selected)};

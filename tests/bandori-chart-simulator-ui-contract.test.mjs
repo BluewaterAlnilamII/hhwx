@@ -144,7 +144,7 @@ test("simulator seek controls share the music player spacing, color, and borderl
   assert.match(runtime, /className="w-full min-w-0 accent-\[var\(--theme-color-action-accent-background\)\]"/u);
   assert.match(
     runtime,
-    /isMuted \? "bg-\[var\(--theme-color-control-background-pressed\)\][\s\S]*hover:bg-\[var\(--theme-color-control-background-pressed\)\]"/u,
+    /aria-pressed=\{isMuted\}\s+className=\{MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME\}/u,
   );
   assert.doesNotMatch(runtime, /<output htmlFor=\{inputId\}/u);
   assert.match(

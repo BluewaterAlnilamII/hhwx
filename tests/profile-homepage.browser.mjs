@@ -63,6 +63,21 @@ const page = await context.newPage(); page.on("pageerror",e=>errors.push(e.messa
 const go = async()=>{await page.goto(`${origin}/zh-CN/user/${publicUid}`,{waitUntil:"domcontentloaded",timeout:120000});await page.getByRole("heading",{name:username,exact:true}).waitFor({timeout:60000});await page.getByAltText("展示卡面",{exact:true}).waitFor({timeout:60000});await page.waitForFunction(()=>{const i=document.querySelector('img[alt="展示卡面"]');return i?.complete&&i.naturalWidth>0;},null,{timeout:60000});};
 const shot=async name=>{if(out){await page.waitForTimeout(2200);await page.waitForFunction(()=>Array.from(document.querySelectorAll('main img')).every(i=>i.complete),null,{timeout:30000});await mkdir(out,{recursive:true});await page.screenshot({path:`${out}/integrated-${name}.png`,fullPage:true});}};
 const check=async(name,fn)=>{await fn();console.log(`PASS ${name}`);};
+async function chooseCoverOption(name) {
+  const trigger = page.getByLabel("封面选项", {exact: true});
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const item = page.getByRole("button", {name, exact: true});
+  await item.waitFor();
+  // Scrolling dismisses this menu. Click its visible hit area without the driver's automatic scroll.
+  const point = await item.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    return button.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+  });
+  assert.ok(point, `The cover menu item ${name} must be reachable with the pointer`);
+  await page.mouse.click(point.x, point.y);
+}
 const feedbackNear=async(control,side="left",type="success")=>{
   const feedback=control.locator("..").locator(`[data-action-feedback="${type}"]`);await feedback.waitFor();
   const state=control.locator("xpath=preceding-sibling::span[@aria-hidden='true']");
@@ -232,8 +247,7 @@ try {
       const pending = other.waitForRequest(req => req.url().includes("favorites?profile="));
       await other.goto(origin + "/user/" + publicUid, {waitUntil:"domcontentloaded"});
       await pending;
-      await page.getByLabel("封面选项",{exact:true}).click();
-      await page.getByRole("button",{name:"选择卡面",exact:true}).click();
+      await chooseCoverOption("选择卡面");
       const tile = page.getByRole("dialog").locator("[data-card-id]").first();
       await tile.hover();
       const add = page.locator('button[data-compact=true][aria-pressed=false]').last();
@@ -593,17 +607,17 @@ try {
     await page.setViewportSize({width:1440,height:1000});
   });
   await check("cover position cancel and save",async()=>{
-    await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"调整位置",exact:true}).click();
+    await chooseCoverOption("调整位置");
     const area=page.getByRole("group",{name:"调整位置",exact:true}); const before=structuredClone(preferences.cover);
     const box=await area.boundingBox();const image=page.getByAltText("展示卡面",{exact:true});const position=await image.evaluate(el=>el.style.objectPosition);
     const imageRect=await image.boundingBox();const aim=await page.locator("main .lucide-crosshair").boundingBox();assert.ok(Math.abs(aim.y+aim.height/2-imageRect.y-imageRect.height/2)<1,"reticle uses the actual image rectangle");
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2,box.y+box.height/2+25,{steps:5});await page.mouse.up();
     assert.notEqual(await image.evaluate(el=>el.style.objectPosition),position);
-    await area.press("Escape");await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"调整位置",exact:true}).click();
+    await area.press("Escape");await chooseCoverOption("调整位置");
     await area.press("ArrowDown");await page.getByRole("button",{name:"取消",exact:true}).click(); assert.deepEqual(preferences.cover,before);
-    await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"调整位置",exact:true}).click();
+    await chooseCoverOption("调整位置");
     await area.press("ArrowDown");await page.getByRole("button",{name:"保存",exact:true}).click();await area.waitFor({state:"detached"});assert.equal(preferences.cover.y,before.y+2);
-    await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"选择卡面",exact:true}).click();
+    await chooseCoverOption("选择卡面");
     await page.getByRole("dialog").waitFor();await page.getByRole("dialog").getByRole("button",{name:"取消",exact:true}).click();await page.getByRole("dialog").waitFor({state:"detached"});
     await page.getByLabel("封面选项",{exact:true}).and(page.locator(":focus")).waitFor({timeout:3000});
     await page.getByRole("button",{name:"选择展示称号",exact:true}).click();await page.getByRole("dialog").waitFor();
@@ -611,7 +625,6 @@ try {
     await page.getByRole("button",{name:"选择头像",exact:true}).click();await page.getByRole("dialog").waitFor();await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});
   });
   await check("avatar and cover share dialog geometry, scrolling and action styles",async()=>{
-    const openCover=async()=>{await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"选择卡面",exact:true}).click();};
     const measure=async()=>{
       const dialog=page.getByRole("dialog");await dialog.locator("[data-card-id]").first().waitFor({timeout:60000});
       await dialog.locator("[data-card-id]").first().click();
@@ -634,7 +647,7 @@ try {
       await page.getByRole("button",{name:"选择头像",exact:true}).click();const a=await measure();await shot(`avatar-picker-${width}`);
       await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});
       await page.getByRole("button",{name:"选择头像",exact:true}).and(page.locator(":focus")).waitFor({timeout:3000});
-      await openCover();const c=await measure();await shot(`cover-picker-${width}`);
+      await chooseCoverOption("选择卡面");const c=await measure();await shot(`cover-picker-${width}`);
       for(const key of ["width","headerHeight","padding","buttonHeight","buttonBackground","buttonColor","buttonRadius"]) assert.equal(c[key],a[key],`shared enabled-control ${key} at ${width}px`);
       for(const metrics of [a,c]) {
         assert.ok(metrics.x>=0&&metrics.x+metrics.width<=width&&metrics.y>=0&&metrics.bottom<=900,"dialog fits viewport");
@@ -684,7 +697,7 @@ try {
     username="Bluewater Alnilam Player";preferences=structuredClone(initial);await page.emulateMedia({colorScheme:"dark"});await go();
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:900});await page.getByRole("tab",{name:"资料",exact:true}).click();await shot(`dark-details-${width}`);
-      await page.getByLabel("封面选项",{exact:true}).click();await page.getByRole("button",{name:"选择卡面",exact:true}).click();
+      await chooseCoverOption("选择卡面");
       await page.getByRole("dialog").locator("[data-card-id]").first().waitFor();await shot(`dark-cover-picker-${width}`);await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});
     }
     await page.emulateMedia({colorScheme:"light"});

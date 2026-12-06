@@ -12,7 +12,14 @@
   .editCollection[aria-pressed=true] svg { animation: edit-icon-in 150ms ease-out; }
   @keyframes edit-icon-in { from { opacity: 0; transform: scale(.9); } }
 }
-.editCollection:hover { color: var(--theme-color-action-secondary-foreground); background: var(--theme-color-control-background-muted); }
+@media (hover: hover) {
+  .editCollection[aria-pressed=false]:hover { background: var(--theme-color-choice-background-hover); }
+  .editCollection[aria-pressed=true]:hover { background: var(--theme-color-selection-subtle-background-hover); }
+  .cardActions button[aria-pressed]:not([aria-disabled=true]):hover > span,
+  .eventActions button[aria-pressed]:not([aria-disabled=true]):hover::before { background-color: #101522e0; }
+  .cardActions button[aria-pressed=true]:not([aria-disabled=true]):hover > span,
+  .eventActions button[aria-pressed=true]:not([aria-disabled=true]):hover::before { background-color: #101522; }
+}
 .editorRow { display: flex; position: relative; align-items: center; min-width: 0; min-height: 48px; background: var(--theme-color-panel-background); }
 .editorRow + .editorRow { border-top: 1px solid var(--theme-color-border-subtle); }
 .editorRow[data-dragging=true] { z-index: 2; background: var(--theme-color-control-background-muted); }
@@ -21,7 +28,8 @@
   .editorRow[data-draggable] { cursor: grab; }
   .editorRow[data-draggable][data-dragging=true] { cursor: grabbing; }
 }
-.dragHandle, .dividerHandle { touch-action: none; cursor: grab; }
+.dragHandle, .dividerHandle { touch-action: none; }
+:is(.dragHandle, .dividerHandle):not([aria-disabled=true]) { cursor: grab; }
 .dragHandle { flex: 0 0 40px; height: 44px; margin-inline-end: 10px; }
 .editorLink { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
 .editorLink:hover .editorTitle, .editorLink:focus-visible .editorTitle { text-decoration: underline; }
@@ -79,7 +87,7 @@
   .headingFeedback { inset-inline-end: var(--heading-inset); top: 100%; transform: none; }
 }
 .disclosure { display: inline-grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 4px; color: var(--theme-color-text-muted); }
-button.disclosure::after { content: ""; position: absolute; inset: 0; z-index: 1; cursor: pointer; }
+button.disclosure::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
 button.disclosure:focus-visible { background: var(--theme-color-control-background-muted); color: var(--theme-color-text-default); }
 @media (hover: hover) {

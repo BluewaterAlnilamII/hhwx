@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setDefaultAutoSelectFamily } from "node:net";
+import { isBandoriMusicReadingSlots } from "../src/lib/bandori-music-api-contract.ts";
 import { parseBandoriSongMetaArtifact } from "../src/lib/bandori-song-meta-server.ts";
+import { checkEventStampRewards } from "./check-bandori-event-stamp-rewards.mjs";
 
 setDefaultAutoSelectFamily(true);
 
@@ -107,32 +109,7 @@ assert.deepEqual(Object.keys(stampsIndex.changedStampGroups), serverOrder);
 
 for (const [eventId, event] of Object.entries(events)) {
   assert.equal(isRecord(event), true, `event ${eventId} must be an object`);
-  requireFourSlots(event.stampRewardId, `event ${eventId} stampRewardId`);
-  const resolvedImageNames = new Set();
-  const resolvedCharacterIds = new Set();
-  for (let slot = 0; slot < serverOrder.length; slot += 1) {
-    const stampId = event.stampRewardId[slot];
-    if (stampId === null) {
-      continue;
-    }
-    assert.equal(Number.isInteger(stampId) && stampId > 0, true, `event ${eventId} has an invalid stamp ID`);
-    const stamp = stamps[String(stampId)];
-    assert.equal(isRecord(stamp), true, `event ${eventId} stamp ${stampId} is missing from the Stamps API`);
-    requireFourSlots(stamp.imageName, `stamp ${stampId} imageName`);
-    requireFourSlots(stamp.characterId, `stamp ${stampId} characterId`);
-    const imageName = stamp.imageName[slot];
-    const characterId = stamp.characterId[slot];
-    assert.equal(typeof imageName === "string" && imageName.length > 0, true, `event ${eventId} stamp image is missing`);
-    assert.equal(Number.isInteger(characterId) && characterId > 0, true, `event ${eventId} stamp character is missing`);
-    resolvedImageNames.add(imageName);
-    resolvedCharacterIds.add(characterId);
-  }
-  assert.equal(resolvedImageNames.size <= 1, true, `event ${eventId} stamp images disagree across servers`);
-  assert.equal(resolvedCharacterIds.size <= 1, true, `event ${eventId} stamp characters disagree across servers`);
-  const expectedCharacterId = resolvedCharacterIds.size === 1
-    ? resolvedCharacterIds.values().next().value
-    : null;
-  assert.equal(event.stampCharacterId, expectedCharacterId, `event ${eventId} scalar stamp character changed`);
+  checkEventStampRewards(eventId, event, stamps);
   const asset = eventsIndex.events[eventId];
   assert.equal(isRecord(asset), true, `event ${eventId} is missing from the asset index`);
   requireFourSlots(asset.banners, `event ${eventId} banners`);
@@ -305,6 +282,7 @@ for (const [musicId, record] of Object.entries(music)) {
   assert.equal(isRecord(record), true, `music ${musicId} must be an object`);
   requireFourSlots(record.bandName, `music ${musicId} bandName`);
   requireFourSlots(record.musicTitle, `music ${musicId} musicTitle`);
+  assert.ok(isBandoriMusicReadingSlots(record.ruby), `music ${musicId} ruby must contain four regional text or null slots`);
   requireFourSlots(record.publishedAt, `music ${musicId} publishedAt`);
   requireFourSlots(record.closedAt, `music ${musicId} closedAt`);
   assert.equal(isRecord(record.difficulty), true, `music ${musicId} difficulty is invalid`);
@@ -321,6 +299,7 @@ for (const [musicId, record] of Object.entries(music)) {
   assert.deepEqual(record.bpm, indexed.bpm, `music ${musicId} bpm diverged from the asset index`);
   assert.equal(record.length, indexed.length, `music ${musicId} length diverged from the asset index`);
 }
+assert.deepEqual(music["181"].ruby, musicDetail.ruby, "music 181 summary and detail title readings diverged");
 assert.deepEqual(musicDetail.notes, music["181"].notes);
 assert.deepEqual(musicDetail.bpm, music["181"].bpm);
 assert.equal(musicDetail.length, music["181"].length);

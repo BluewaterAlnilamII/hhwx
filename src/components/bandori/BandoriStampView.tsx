@@ -41,7 +41,7 @@ export default function BandoriStampView({
     onAnimationError={handleAnimationError} onImageError={handleImageError} />;
 
   const className = cn(
-    "relative mx-0.5 inline-flex shrink-0 items-center justify-center align-[-1.35em]",
+    "relative mx-0.5 inline-flex shrink-0 cursor-default items-center justify-center align-[-1.35em]",
     variant === "reward"
       ? "h-[74px] w-[111px] sm:h-[76px] sm:w-[114px]"
       : COMMENT_STAMP_SIZE,

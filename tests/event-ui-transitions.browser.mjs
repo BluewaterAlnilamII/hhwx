@@ -259,11 +259,25 @@ try {
     assert.ok(await page.getByRole('heading', {name: '分数追踪'}).isVisible());
     assert.equal(await page.getByRole('textbox', {name: 'comment draft'}).inputValue(), 'keep this draft');
     await page.evaluate(() => { window.releaseStampModule(); });
-    await page.getByRole('img', {name: ':stamp-cn-1:', exact: true}).waitFor();
+    const stampArtwork = page.getByRole('img', {name: ':stamp-cn-1:', exact: true});
+    await stampArtwork.waitFor();
+    assert.equal(await stampArtwork.evaluate(image => getComputedStyle(image).cursor), 'default');
     assert.equal(await page.locator('[data-page-loading]').count(), 0);
     assert.equal(await page.getByRole('textbox', {name: 'comment draft'}).inputValue(), 'keep this draft');
     await page.goto(`${base}/tabs`);
     await page.getByRole("tab", {name: "活动信息"}).waitFor();
+    const tabBar = page.locator('.event-view-tabs-bar');
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme});
+      const paints = await tabBar.locator('[role=tab], .event-view-indicator').evaluateAll(nodes =>
+        nodes.map(node => {
+          const style = getComputedStyle(node);
+          return [style.backgroundColor, style.backgroundImage];
+        }));
+      assert.deepEqual(paints, Array(3).fill(['rgba(0, 0, 0, 0)', 'none']),
+        `${width}px ${colorScheme}: main tabs show their selection with the underline and text color only`);
+    }
+    await page.emulateMedia({colorScheme:null});
     await page.getByRole("textbox", {name: "tracker draft"}).fill("retained planner draft");
     await page.locator('[data-chart-probe] .recharts-line-curve').waitFor();
     await page.evaluate(() => { window.retainedCurve = document.querySelector('[data-chart-probe] .recharts-line-curve'); });

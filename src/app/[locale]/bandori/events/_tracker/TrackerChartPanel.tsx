@@ -39,6 +39,7 @@ import {
 import FixedYAxis from "./FixedYAxis";
 import {
   TrackerActiveMarkerOverlay,
+  buildChartSampleSeries,
   selectChartSampleMarkers,
   type TrackerActiveMarkerOverlayHandle,
 } from "./TrackerActiveMarkerOverlay";
@@ -476,12 +477,13 @@ export const TrackerChartPanel = memo(function TrackerChartPanel({
         ? [{ key: `${series.dataKey}-${point.time}`, x: point.time, y: score, color: series.color, radius: 3 }] : [];
     }));
     for (const line of comparisonLines) samples.push(line.points.map(point => ({
-      key: `${line.dataKey}-${point.shiftedTime}`, x: point.shiftedTime, y: point.ep, color: line.color, radius: 3,
+      key: `${line.dataKey}-${point.shiftedTime}`, x: point.shiftedTime, originalTime: point.originalTime,
+      y: point.ep, color: line.color, radius: 3,
     })));
-    return samples;
+    return samples.map(buildChartSampleSeries);
   }, [comparisonLines, displayedChartData, hasScoreData, lineSeries]);
   const sampleMarkers = useMemo(() => typeof domainStart === "number" && typeof domainEnd === "number"
-    ? sampleSeries.flatMap(points => selectChartSampleMarkers(points, domainStart, domainEnd, plotWidth)) : [],
+    ? sampleSeries.flatMap(series => selectChartSampleMarkers(series, domainStart, domainEnd, plotWidth)) : [],
   [domainEnd, domainStart, plotWidth, sampleSeries]);
   const selectedTimeRef = useRef<number | null>(null);
   const zoomControlsRef = useRef<HTMLDivElement>(null);

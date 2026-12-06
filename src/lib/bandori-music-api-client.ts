@@ -11,6 +11,7 @@ export type BandoriMusicMasterRecord = Record<string, unknown> & {
   closedAt?: Array<string | number | null>;
   difficulty?: Record<string, BandoriMusicDifficulty>;
   musicTitle?: Array<string | null>;
+  ruby?: Array<string | null>;
   publishedAt?: Array<string | number | null>;
   tag?: string;
   length?: number;

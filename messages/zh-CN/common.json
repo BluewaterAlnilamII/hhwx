@@ -1,4 +1,5 @@
 {
+  "collectionTitle": "{name}（{count, number}）",
   "actions": {
     "retry": "重试",
     "enter": "进入",

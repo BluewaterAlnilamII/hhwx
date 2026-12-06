@@ -480,7 +480,7 @@ export default function AccountNotificationsPage() {
                 type="button"
                 onClick={() => void loadMoreNotifications(activeNotificationType)}
                 disabled={activeColumn.loadingMore}
-                className="hhwx-control inline-flex h-10 items-center rounded-full border px-5 text-sm font-semibold shadow-xs transition disabled:opacity-60"
+                className="hhwx-control inline-flex h-10 items-center rounded-full border px-5 text-sm font-semibold shadow-xs disabled:opacity-60"
               >
                 {activeColumn.loadingMore ? <LoadingSpinner className="mr-2 text-current" /> : null}
                 {activeColumn.loadingMore ? commonT("actions.loading") : commonT("actions.loadMore")}
@@ -522,7 +522,7 @@ export default function AccountNotificationsPage() {
               type="button"
               onClick={() => void markAllRead().catch((err) => setError(err instanceof Error ? err.message : t("updateFailed")))}
               disabled={!hasUnreadNotifications}
-              className="hhwx-control inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+              className="hhwx-control inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               {commonT("actions.markAllRead")}
             </button>

@@ -2,7 +2,7 @@
 import RetryButton from "@/components/RetryButton";
 
 import Heading from "@/components/Heading";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import { useCalendarData, useCalendarPermission, BAND_COLORS } from "./useCalendarData";
 import CalendarGrid from "./CalendarGrid";
@@ -96,7 +96,7 @@ function TimeSelector({
       <select
         value={hour}
         onChange={(event) => onChange(`${event.target.value}:${minute}`)}
-        className="hhwx-field hhwx-control w-full rounded-lg border px-3 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
+        className="hhwx-field hhwx-control w-full"
         disabled={disabled}
       >
         {REMINDER_HOURS.map((option) => (
@@ -109,7 +109,7 @@ function TimeSelector({
       <select
         value={minute}
         onChange={(event) => onChange(`${hour}:${event.target.value}`)}
-        className="hhwx-field hhwx-control w-full rounded-lg border px-3 text-sm disabled:bg-[var(--theme-color-control-background-muted)]"
+        className="hhwx-field hhwx-control w-full"
         disabled={disabled}
       >
         {REMINDER_MINUTES.map((option) => (
@@ -439,7 +439,7 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     onClick={handleClearBands}
-                    className="hhwx-control rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
+                    className="hhwx-control rounded-full border px-3 py-1 text-xs font-semibold"
                   >
                     全部取消
                   </button>
@@ -452,16 +452,13 @@ export default function CalendarPage() {
                   return (
                     <label
                       key={option.value}
-                      className={`px-3 py-1.5 rounded-full text-xs md:text-sm cursor-pointer transition-colors border ${
-                        checked
-                          ? "shadow-xs"
-                          : "bg-[var(--theme-color-panel-background)] text-[var(--theme-color-text-default)] border-[var(--theme-color-border-subtle)] hover:bg-[var(--theme-color-control-background-muted)]"
-                      }`}
-                      style={checked ? {
-                        backgroundColor: bandColor,
-                        borderColor: bandColor,
-                        color: getReadableTextColor(bandColor),
-                      } : undefined}
+                      className="hhwx-toggle rounded-full border px-3 py-1.5 text-xs md:text-sm"
+                      style={{
+                        "--toggle-ring": bandColor,
+                        "--toggle-background": bandColor,
+                        "--toggle-foreground": getReadableTextColor(bandColor),
+                        "--toggle-background-hover": "color-mix(in srgb, var(--toggle-background) 85%, black)",
+                      } as CSSProperties}
                     >
                       <input
                         type="checkbox"
@@ -492,16 +489,12 @@ export default function CalendarPage() {
                           key={character.id}
                           type="button"
                           onClick={() => toggleCharacter(character.id, character.bandType)}
-                          className={`hhwx-control flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border transition-all ${
-                            checked
-                              ? "scale-[1.05] shadow-lg"
-                              : "border-[var(--theme-color-border-subtle)] hover:-translate-y-0.5 hover:border-[var(--theme-color-border-subtle)] hover:shadow-xs"
-                          }`}
+                          className="hhwx-toggle group/character relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border"
                           style={checked ? {
-                            borderColor: bandColor,
+                            "--toggle-ring": bandColor,
                             background: `linear-gradient(180deg, ${bandColor}18 0%, #ffffff 55%)`,
                             boxShadow: `0 0 0 3px ${bandColor}55, 0 0 0 6px ${bandColor}22, 0 14px 26px rgba(15, 23, 42, 0.18)`,
-                          } : undefined}
+                          } as CSSProperties : undefined}
                           aria-pressed={checked}
                         >
                           {character.iconUrl ? (
@@ -511,9 +504,10 @@ export default function CalendarPage() {
                               alt={character.name}
                               loading="lazy"
                               decoding="async"
-                              className={`h-full w-full object-cover transition-opacity ${checked ? "opacity-100" : "opacity-80 hover:opacity-100"}`}
+                              className="h-full w-full object-cover group-aria-[pressed=false]/character:opacity-80"
                             />
                           ) : null}
+                          <span aria-hidden="true" className="pointer-events-none absolute inset-0 group-hover/character:bg-black/10 group-aria-pressed/character:group-hover/character:bg-black/20" />
                         </button>
                       );
                     })}
@@ -601,7 +595,7 @@ export default function CalendarPage() {
                 type="text"
                 value={icsUrl}
                 readOnly
-                className="hhwx-field hhwx-control flex-1 text-xs md:text-sm border rounded-xl px-3"
+                className="hhwx-field hhwx-control flex-1"
               />
               <button
                 onClick={handleCopyIcs}

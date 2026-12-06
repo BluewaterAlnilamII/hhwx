@@ -414,7 +414,7 @@ export const CommentItem = memo(function CommentItem({
                     <button
                       type="button"
                       onClick={handleEdit}
-                      className="rounded-full bg-[var(--theme-color-action-accent-background)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-color-action-accent-foreground)] hover:bg-[var(--theme-color-action-accent-background-hover)]"
+                      className="hhwx-action-accent rounded-full px-3 py-1.5 text-xs font-semibold"
                     >
                       {t("actions.save")}
                     </button>

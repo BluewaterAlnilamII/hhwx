@@ -3,8 +3,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { CatalogSearchToolbar, FilterRow, SelectionButton, ToggleAllButton } from "@/components/FilterControls";
-import ServerIcon from "@/components/ServerIcon";
+import { CatalogSearchToolbar, FilterRow, SelectionButton, ServerFilterRow, ToggleAllButton } from "@/components/FilterControls";
 import SearchHelp from "@/components/SearchHelp";
 import { OURNOTES_SLOTS, type OurNotesServer } from "@/lib/ournotes/master-contract";
 import { pickOurNotesRegionalText } from "@/lib/ournotes/server";
@@ -17,14 +16,15 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
   server: OurNotesServer; count: number; onChange: (patch: Partial<OurNotesCardFilter>) => void; onClear: () => void;
 }) {
   const t = useTranslations("ournotes.cards");
-  const icon = (src: string | null, className = "h-6 w-6") => src
+  const icon = (src: string | null, className = "size-pill-icon") => src
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={src} alt="" className={`${className} object-contain`} loading="lazy" /> : null;
-  function row(field: "servers" | "bandIds" | "attributes" | "rarities" | "characterIds", values: readonly number[], label: string, name: (id: number) => string, content: (id: number) => ReactNode) {
+  const serverLabel = t("filters.servers");
+  function row(field: "bandIds" | "attributes" | "rarities" | "characterIds", values: readonly number[], label: string, name: (id: number) => string, content: (id: number) => ReactNode) {
     const selected = filter[field];
     const all = values.every((id) => selected.includes(id));
     return <FilterRow label={label}>
-      {values.map((id) => <SelectionButton key={id} title={name(id)} ariaLabel={name(id)} className={field === "servers" ? "gap-1 px-2 sm:gap-1.5 sm:px-2.5" : undefined} isSelected={selected.includes(id)}
+      {values.map((id) => <SelectionButton filterOption key={id} title={name(id)} ariaLabel={name(id)} isSelected={selected.includes(id)}
         onClick={() => onChange({ [field]: selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id] })}>
         {content(id)}
       </SelectionButton>)}
@@ -36,13 +36,16 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
     <CatalogSearchToolbar query={filter.query} placeholder={t("searchPlaceholder")} searchLabel={t("actions.search")} clearLabel={t("actions.clear")}
       resultCountLabel={t("resultCount", { count })} help={<SearchHelp kind="ournotesCards" />} onQueryChange={(query) => onChange({ query })} onClear={onClear} />
     <div className="mt-3 space-y-3 sm:mt-4">
-      {row("servers", OURNOTES_SERVERS, t("filters.servers"), (id) => t(`servers.${OURNOTES_SLOTS[id]}`), (id) => <><ServerIcon code={OURNOTES_SLOTS[id]} size={22} isDecorative /><span className="text-xs font-black">{t(`servers.${OURNOTES_SLOTS[id]}`)}</span></>)}
+      <ServerFilterRow label={serverLabel} servers={OURNOTES_SERVERS} selected={filter.servers}
+        getCode={(id) => OURNOTES_SLOTS[id]} getLabel={(id) => t(`servers.${OURNOTES_SLOTS[id]}`)}
+        onChange={(servers) => onChange({ servers })} allLabel={t("actions.all")}
+        selectAllLabel={t("actions.selectAll", { group: serverLabel })} clearAllLabel={t("actions.clearAll", { group: serverLabel })} />
       {row("bandIds", options.bandIds, t("filters.bands"), (id) => pickOurNotesRegionalText(bands[id]?.bandName, server) || `#${id}`, (id) => icon(ourNotesBandIcon(id)))}
       {row("attributes", OURNOTES_ATTRIBUTES, t("filters.attributes"), (id) => t(`attributes.${id}`), (id) => icon(ourNotesAttributeIcon(id)))}
-      {row("rarities", options.rarities, t("filters.rarities"), (id) => OURNOTES_RARITY_NAMES[id] ?? `#${id}`, (id) => <span className="px-1 text-xs font-black">{OURNOTES_RARITY_NAMES[id] ?? `#${id}`}</span>)}
-      {row("characterIds", options.characterIds, t("filters.characters"), (id) => pickOurNotesRegionalText(characters[id]?.characterName, server) || `#${id}`, (id) => icon(ourNotesCharacterIcon(id), "h-6 w-6 rounded-full"))}
+      {row("rarities", options.rarities, t("filters.rarities"), (id) => OURNOTES_RARITY_NAMES[id] ?? `#${id}`, (id) => <span className="px-1">{OURNOTES_RARITY_NAMES[id] ?? `#${id}`}</span>)}
+      {row("characterIds", options.characterIds, t("filters.characters"), (id) => pickOurNotesRegionalText(characters[id]?.characterName, server) || `#${id}`, (id) => icon(ourNotesCharacterIcon(id), "size-pill-icon rounded-full"))}
       <FilterRow label={t("filters.sort")} inlineOnMobile>
-        <select aria-label={t("filters.sort")} value={filter.sortBy} onChange={(event) => onChange({ sortBy: event.target.value as OurNotesCardFilter["sortBy"] })} className="hhwx-field hhwx-control min-w-0 flex-1 rounded-xl border px-3 text-sm transition sm:min-w-64 sm:flex-none">
+        <select aria-label={t("filters.sort")} value={filter.sortBy} onChange={(event) => onChange({ sortBy: event.target.value as OurNotesCardFilter["sortBy"] })} className="hhwx-field hhwx-control min-w-0 flex-1 sm:min-w-64 sm:flex-none">
           {OURNOTES_SORTS.map((sort) => <option value={sort} key={sort}>{t(`sort.${sort}`)}</option>)}
         </select>
         <button type="button" className="hhwx-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-xl border px-2 text-sm font-semibold sm:gap-2 sm:px-3" onClick={() => onChange({ direction: filter.direction === "desc" ? "asc" : "desc" })}>

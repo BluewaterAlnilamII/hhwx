@@ -171,25 +171,22 @@ function readMasterRankBonusGroups(eventBonus: BandoriEventBonus | null) {
 export const eventInfoPanelClassName = "hhwx-panel border p-5 sm:p-6 [&_dd]:leading-[1.6]";
 
 export function EventTypeBadge({ children }: { children: React.ReactNode }) {
-  return <span className="inline-flex rounded-full border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] px-3 py-1 text-[var(--theme-color-semantic-info-foreground)]">{children}</span>;
+  return <span className="hhwx-event-badge border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] text-[var(--theme-color-semantic-info-foreground)]">{children}</span>;
 }
 
 function BonusChip({
   children,
   tone = "default",
-  compact = false,
 }: {
   children: React.ReactNode;
   tone?: "default" | "muted";
-  compact?: boolean;
 }) {
   const toneClassName = tone === "muted"
     ? "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-muted)]"
     : "border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-text-default)]";
   return (
     <span className={cn(
-      "inline-flex items-center rounded-full border text-sm font-semibold shadow-xs",
-      compact ? "min-h-8 gap-1.5 px-2.5 py-1" : "min-h-9 gap-2 px-3 py-1.5",
+      "hhwx-event-badge gap-1.5 shadow-xs",
       toneClassName,
     )}>
       {children}
@@ -202,7 +199,7 @@ function AttributeIcon({ attribute }: { attribute: BandoriCardAttribute }) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full",
+        "inline-flex size-pill-icon shrink-0 items-center justify-center overflow-hidden rounded-full",
         ATTRIBUTE_SWATCH_CLASSES[attribute],
       )}
       title={t(attribute)}
@@ -221,7 +218,7 @@ function AttributeIcon({ attribute }: { attribute: BandoriCardAttribute }) {
 
 function CharacterIcon({ characterId, label }: { characterId: number; label: string }) {
   return (
-    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--theme-color-control-background-muted)] ring-1 ring-[var(--theme-color-border-subtle)]" title={label}>
+    <span className="inline-flex size-pill-icon shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--theme-color-control-background-muted)] ring-1 ring-[var(--theme-color-border-subtle)]" title={label}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={buildBandoriCharacterIconUrl(characterId) ?? undefined}
@@ -245,14 +242,14 @@ function CharacterBonusChip({ items, noneLabel }: {
   const allSamePercent = items.every((item) => item.percent === firstPercent);
   if (!allSamePercent) {
     return items.map((item) => (
-      <BonusChip key={item.characterId} compact>
+      <BonusChip key={item.characterId}>
         <CharacterIcon characterId={item.characterId} label={item.label} />
         {formatPercent(item.percent)}
       </BonusChip>
     ));
   }
   return (
-    <BonusChip compact>
+    <BonusChip>
       <span className="flex items-center -space-x-1">
         {items.map((item) => (
           <CharacterIcon key={item.characterId} characterId={item.characterId} label={item.label} />
@@ -277,7 +274,7 @@ function EventBonusInfoRow({
   alignToFirstChip?: boolean;
 }) {
   return (
-    <BandoriDetailRow label={alignToFirstChip ? <span className="flex min-h-9 items-center">{label}</span> : label}
+    <BandoriDetailRow label={alignToFirstChip ? <span className="flex h-control items-center">{label}</span> : label}
       mobileLayout={mobileLayout} divided={variant === "embedded"}
       alignment={alignToFirstChip || mobileLayout === "stacked" ? "start" : "center"}
       className={variant === "card" ? "grid-cols-[4.25rem_minmax(0,1fr)] gap-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-2" : undefined}>
@@ -448,7 +445,7 @@ export default function BandoriEventBonusPanel({
 
         <EventBonusInfoRow label={attributeLabel} variant={variant}>
           {attributeItems.length > 0 ? attributeItems.map((item) => (
-            <BonusChip key={item.attribute} compact>
+            <BonusChip key={item.attribute}>
               <AttributeIcon attribute={item.attribute} />
               {formatPercent(item.percent)}
             </BonusChip>
@@ -461,14 +458,14 @@ export default function BandoriEventBonusPanel({
 
         {showMatch ? (
           <EventBonusInfoRow label={labelsT("match")} variant={variant}>
-            <BonusChip compact>{formatPercent(matchBonusPercent)}</BonusChip>
+            <BonusChip>{formatPercent(matchBonusPercent)}</BonusChip>
           </EventBonusInfoRow>
         ) : null}
 
         {showParameter && parameterItems.length > 0 ? (
           <EventBonusInfoRow label={parameterLabel} variant={variant}>
             {parameterItems.map((item) => (
-              <BonusChip key={item.label} compact>{item.label} {formatPercent(item.percent)}</BonusChip>
+              <BonusChip key={item.label}>{item.label} {formatPercent(item.percent)}</BonusChip>
             ))}
           </EventBonusInfoRow>
         ) : null}
@@ -481,7 +478,7 @@ export default function BandoriEventBonusPanel({
                 <img
                   src={buildBandoriLegacyRarityCompositeUrl(group.rarity) ?? undefined}
                   alt=""
-                  className="h-5 w-5 shrink-0 object-contain"
+                  className="size-pill-icon shrink-0 object-contain"
                   loading="lazy"
                   decoding="async"
                 />
@@ -501,7 +498,7 @@ export default function BandoriEventBonusPanel({
 
         {scoreFormulaLabel ? (
           <EventBonusInfoRow label={labelsT("scoreFormula")} variant={variant}>
-            <BonusChip compact>{scoreFormulaLabel}</BonusChip>
+            <BonusChip>{scoreFormulaLabel}</BonusChip>
           </EventBonusInfoRow>
         ) : null}
       </dl>

@@ -1,7 +1,6 @@
 .profile{container:profile-shell / inline-size;color:var(--theme-color-text-default)}
 .loading{display:grid;min-height:50vh;place-items:center}
-.profile button,.profile summary{cursor:pointer}
-.profile button:disabled{cursor:not-allowed;opacity:.5}
+.profile button:disabled{opacity:.5}
 .settings button[aria-disabled=true]:enabled{cursor:progress}
 .profile button:not([role=tab]):focus-visible,.profile summary:focus-visible,.coverWindow:focus-visible{outline:2px solid var(--theme-color-focus-ring);outline-offset:-2px}
 .header{position:relative;isolation:isolate;background:var(--theme-color-panel-background)}

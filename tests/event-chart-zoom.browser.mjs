@@ -117,6 +117,7 @@ try {
     const zoomOut=page.getByRole('button',{name:'缩小',exact:true});
     const pressZoom=async button=>{if(width<640)await button.tap();else await button.click();};
     const checkFooter=async()=>{
+      await chart.locator('.event-chart-time-tick').first().waitFor({state:'visible'});
       const geometry=await chart.evaluate(el=>{
         const plot=el.querySelector('[data-testid=tracker-chart-pointer-layer]').getBoundingClientRect();
         const controls=el.querySelector('[data-tracker-zoom-controls]');
@@ -152,6 +153,11 @@ try {
       assert.ok(bounds.labels.every((label,i)=>Math.abs(label.center-bounds.grid[i])<1),'all horizontal lines align with their score labels');
     };
     await checkYAxis();
+    const sampleDot = index => chart.locator(`[data-tracker-sample-marker="ep-${start+index*span/1000}"]`);
+    assert.equal(await sampleDot(2).count(), 0, 'the first :15 primary hides when it crowds the :45 primary');
+    assert.equal(await sampleDot(5).count(), 0, 'the :45 primary also hides in that collision');
+    assert.equal(await sampleDot(1).count(), 0, 'the ordinary sample beside it waits for sufficient space');
+    assert.ok(await sampleDot(600).isVisible(), 'the latest actual point remains visible');
     if(process.env.CHART_ZOOM_SCREENSHOT_DIR)await chart.screenshot({path:resolve(process.env.CHART_ZOOM_SCREENSHOT_DIR,`tracker-overview-${width}.png`)});
     const overlapOrder=await chart.evaluate(el=>{
       const axis=el.querySelector('[data-testid=tracker-y-axis] > div');
@@ -442,8 +448,27 @@ try {
     await settle();
     assert.equal(await page.getByTestId('tracker-hover-tooltip').isVisible(),false,'axis labels remain outside point selection');
     assert.deepEqual(await range(),beforeAxis,'endpoint reading does not change zoom');
-    for(let i=0;i<5;i++){await pressZoom(zoomIn);await settle();}
+    let checkedSeparatedPrimary = false;
+    for(let i=0;i<5;i++){
+      await pressZoom(zoomIn);await settle();
+      const view = await range();
+      const sampleGap = box.width * span / 1000 / (view.end - view.start);
+      if (!checkedSeparatedPrimary && sampleGap * 3 >= 8 && sampleGap < 8) {
+        // Sample 991 is closest to :45. Its nearest primary is three samples away.
+        assert.ok(await sampleDot(991).isVisible(), 'the primary returns once peer primaries fit');
+        assert.equal(await sampleDot(990).count(), 0, 'the adjacent ordinary sample is still too close');
+        checkedSeparatedPrimary = true;
+      }
+    }
+    assert.ok(checkedSeparatedPrimary, 'zoom exercised a level where only primary dots fit');
     await plot.scrollIntoViewIfNeeded();box=await plot.boundingBox();
+    const zoomedView=await range();
+    if (box.width*span/1000/(zoomedView.end-zoomedView.start)>=8) {
+      const first=Math.ceil((zoomedView.start-start)/span*1000);
+      const last=Math.min(1000,Math.floor((zoomedView.end-start)/span*1000));
+      assert.equal(await chart.locator('[data-tracker-sample-marker^="ep-"]').count(),last-first+1,'zoom reveals every visible real sample once its neighbours fit');
+    }
+    if(process.env.CHART_ZOOM_SCREENSHOT_DIR)await chart.screenshot({path:resolve(process.env.CHART_ZOOM_SCREENSHOT_DIR,`tracker-detail-${width}.png`)});
     const edgeSession=width<640?await page.context().newCDPSession(page):null;
     for(const sampleShift of [1.2,0.5]) {
       const view=await range(),x=box.x+box.width/2,y=box.y+80;

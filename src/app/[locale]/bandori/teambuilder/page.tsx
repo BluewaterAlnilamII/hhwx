@@ -24,6 +24,8 @@ import {
 import LoadingIndicator, { LoadingSpinner } from "@/components/LoadingIndicator";
 import * as Tabs from "@radix-ui/react-tabs";
 import LoadingError from "@/components/LoadingError";
+import TeamBuilderSongPicker from "./TeamBuilderSongPicker";
+import { parseBandoriSongsPageFilter } from "@/lib/bandori/songs/catalog";
 import BandoriPageShell from "../BandoriPageShell";
 import { useEventKeyboardViewport } from "../events/useEventKeyboardViewport";
 import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
@@ -1084,7 +1086,7 @@ function SongDifficultyPicker({
         const label = `${DIFFICULTY_LABELS[option]} ${getSongDifficulty(song, option)?.playLevel ?? "-"}`;
 
         return (
-          <label className="relative inline-grid shrink-0 cursor-pointer overflow-hidden rounded-lg"
+          <label className="relative inline-grid shrink-0 overflow-hidden rounded-lg"
             onTouchEnd={event => {
               // Touch targeting can dispatch to a nearby radio even when contact is in the gutter.
               const touch = event.changedTouches[0];
@@ -1093,7 +1095,7 @@ function SongDifficultyPicker({
               }
             }}>
             <input type="radio" name={groupName} value={option} checked={selected} onChange={() => onChange(option)}
-              title={label} aria-label={label} className="absolute inset-0 z-10 m-0 size-full cursor-pointer rounded-[inherit] opacity-0" />
+              title={label} aria-label={label} className="absolute inset-0 z-10 m-0 size-full rounded-[inherit] opacity-0" />
             <SongDifficultyLevelBadge difficulty={option} song={song} />
           </label>
         );
@@ -1124,66 +1126,17 @@ function IntegerInput({ value, onChange, invalid, errorId = INTEGER_ERROR_ID, ..
   required?: boolean;
 }) {
   return <TextInput {...props} {...groupedIntegerInputProps(value, onChange)}
-    aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
-    className="aria-invalid:border-[var(--theme-color-semantic-danger-border)]" />;
+    aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} />;
 }
 
-function SongOptionList({
-  options,
-  selectedSongId,
-  onSelect,
-}: {
-  options: Array<{ id: string; title: string }>;
-  selectedSongId: string;
-  onSelect: (songId: string) => void;
-}) {
-  const t = useTranslations("bandori.teamBuilder.labels");
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    const selectedOption = container?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-    if (!container || !selectedOption) {
-      return;
-    }
-
-    const containerRect = container.getBoundingClientRect();
-    const selectedOptionRect = selectedOption.getBoundingClientRect();
-    const selectedOptionCenter = selectedOptionRect.top - containerRect.top + container.scrollTop + selectedOptionRect.height / 2;
-    const nextScrollTop = selectedOptionCenter - container.clientHeight / 2;
-    container.scrollTop = Math.max(0, nextScrollTop);
-  }, [selectedSongId, options]);
-
-  if (options.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-panel-background)] px-4 py-6 text-sm font-semibold text-[var(--theme-color-text-muted)]">
-        {t("noMatchingSongs")}
-      </div>
-    );
-  }
-
-  return (
-    <div ref={containerRef} className="max-h-72 overflow-y-auto rounded-2xl border border-[var(--theme-color-border-subtle)] p-1">
-      {options.map((option) => {
-        const selected = option.id === selectedSongId;
-        return (
-          <SelectionButton
-            key={option.id}
-            title={option.title === `#${option.id}` ? option.title : `${option.title} #${option.id}`}
-            isSelected={selected}
-            onClick={() => onSelect(option.id)}
-            className="flex h-auto w-full justify-between gap-3 rounded-xl px-3 py-1.5 text-left aria-[pressed=false]:not-hover:border-transparent aria-[pressed=false]:not-hover:bg-transparent sm:h-auto sm:px-3"
-          >
-            <span className="min-w-0 truncate font-semibold">{option.title}</span>
-            {option.title !== `#${option.id}` && <span className="shrink-0 text-xs font-semibold text-[var(--theme-color-text-muted)]">#{option.id}</span>}
-          </SelectionButton>
-        );
-      })}
-    </div>
-  );
+function EventSongOptions({ children }: { children: ReactNode }) {
+  const label = useTranslations("bandori.teamBuilder.labels")("eventSongs");
+  return <FieldRow label={label} group className="team-builder-event-songs">
+    <div className="team-builder-quick-picks">{children}</div>
+  </FieldRow>;
 }
 
-function QuickPickerPanel({
+function QuickPickButtons({
   options,
   selectedId,
   onSelect,
@@ -1192,31 +1145,18 @@ function QuickPickerPanel({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  if (options.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => {
-          const selected = option.id === selectedId;
-          return (
-            <SelectionButton
-              key={option.id}
-              title={[option.title, ...(option.badges ?? [])].join(" ")}
-              isSelected={selected}
-              onClick={() => onSelect(option.id)}
-              className="h-auto min-h-8 max-w-full items-baseline gap-2 px-3 py-1.5 text-start sm:h-auto sm:px-3"
-            >
-              <span className="min-w-0 wrap-anywhere">{option.title}</span>
-              {!!option.badges?.length && <span className="shrink-0 text-xs font-normal text-[var(--theme-color-text-muted)]">{option.badges.join(" / ")}</span>}
-            </SelectionButton>
-          );
-        })}
-      </div>
-    </div>
-  );
+  return options.map(option => (
+    <SelectionButton
+      key={option.id}
+      title={[option.title, ...(option.badges ?? [])].join(" ")}
+      isSelected={option.id === selectedId}
+      onClick={() => onSelect(option.id)}
+      className="h-auto min-h-8 max-w-full items-baseline gap-2 px-3 py-1.5 text-start sm:h-auto sm:px-3"
+    >
+      <span className="min-w-0 wrap-anywhere">{option.title}</span>
+      {!!option.badges?.length && <span className="shrink-0 text-xs font-normal text-[var(--theme-color-text-muted)]">{option.badges.join(" / ")}</span>}
+    </SelectionButton>
+  ));
 }
 
 function EventSongQuickPicker({
@@ -1229,7 +1169,7 @@ function EventSongQuickPicker({
   onSelect: (songId: string) => void;
 }) {
   return (
-    <QuickPickerPanel
+    <QuickPickButtons
       options={songs.map((song) => ({ id: song.id, title: song.title, badges: song.sourceLabels }))}
       selectedId={selectedSongId}
       onSelect={onSelect}
@@ -1247,7 +1187,7 @@ function MedleyEventSongQuickPicker({
   onSelect: (source: MedleySongSource) => void;
 }) {
   return (
-    <QuickPickerPanel
+    <QuickPickButtons
       options={options}
       selectedId={selectedSource === "custom" ? null : selectedSource}
       onSelect={(id) => onSelect(id as MedleySongSource)}
@@ -1359,58 +1299,61 @@ function MultiLiveSettingsPanel({
 
   return (
     <div className="team-builder-live-settings team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
-      <FieldRow label={labelsT("averagePower")}>
-        <TextInput
-          aria-label={labelsT("averagePower")}
-          value={averagePower}
-          onChange={(event) => onAveragePowerChange(event.target.value)}
-          inputMode="numeric"
-        />
-      </FieldRow>
+      <div className="team-builder-live-group team-builder-room" role="group" aria-label={labelsT("roomSettings")}>
+        <FieldRow label={labelsT("averagePower")}>
+          <TextInput
+            aria-label={labelsT("averagePower")}
+            value={averagePower}
+            onChange={(event) => onAveragePowerChange(event.target.value)}
+            inputMode="numeric"
+          />
+        </FieldRow>
 
-      <FieldRow label={labelsT("skill6")}>
-        <SelectInput className="w-full" aria-label={labelsT("skill6")} value={encoreSkillSource} onChange={(event) => onEncoreSkillSourceChange(event.target.value as EncoreSkillSource)}>
-          {ENCORE_SKILL_SOURCE_OPTIONS.map((option) => (
-            <option key={option} value={option}>{encoreT(option)}</option>
-          ))}
-        </SelectInput>
-      </FieldRow>
-
-      {otherPlayers.map((player, index) => (
-        <div key={index} className="team-builder-player sm:px-3">
-          <DetailFieldLabel as="span">{labelsT("leaderWithIndex", { index: index + 2 })}</DetailFieldLabel>
-          <SelectInput className="w-full"
-            aria-label={labelsT("leaderWithIndex", { index: index + 2 })}
-            value={player.skillId}
-            onChange={(event) => updatePlayer(index, { skillId: event.target.value })}
-          >
-            {buildSkillOptions(
-              skills,
-              player.skillLevel,
-              preferredServer,
-              termsT("unknownSkill"),
-            ).map((skill) => (
-              <option key={skill.value} value={skill.value}>{skill.label}</option>
+        <FieldRow label={labelsT("skill6")}>
+          <SelectInput className="w-full" aria-label={labelsT("skill6")} value={encoreSkillSource} onChange={(event) => onEncoreSkillSourceChange(event.target.value as EncoreSkillSource)}>
+            {ENCORE_SKILL_SOURCE_OPTIONS.map((option) => (
+              <option key={option} value={option}>{encoreT(option)}</option>
             ))}
           </SelectInput>
-          <div className="col-span-full max-sm:justify-self-end sm:col-span-1">
-            <Segment
-              value={player.skillLevel}
-              options={OTHER_PLAYER_SKILL_LEVEL_OPTIONS}
-              onChange={(value) => updatePlayer(index, { skillLevel: value })}
-            />
+        </FieldRow>
+      </div>
+      <div className="team-builder-live-group team-builder-leaders" role="group" aria-label={labelsT("otherLeaders")}>
+        {otherPlayers.map((player, index) => (
+          <div key={index} className="team-builder-player">
+            <DetailFieldLabel as="span">{labelsT("leaderWithIndex", { index: index + 2 })}</DetailFieldLabel>
+            <SelectInput className="w-full"
+              aria-label={labelsT("leaderWithIndex", { index: index + 2 })}
+              value={player.skillId}
+              onChange={(event) => updatePlayer(index, { skillId: event.target.value })}
+            >
+              {buildSkillOptions(
+                skills,
+                player.skillLevel,
+                preferredServer,
+                termsT("unknownSkill"),
+              ).map((skill) => (
+                <option key={skill.value} value={skill.value}>{skill.label}</option>
+              ))}
+            </SelectInput>
+            <div className="team-builder-skill-levels">
+              <Segment
+                value={player.skillLevel}
+                options={OTHER_PLAYER_SKILL_LEVEL_OPTIONS}
+                onChange={(value) => updatePlayer(index, { skillLevel: value })}
+              />
+            </div>
+            {hasExternalSkillScoreCondition(Number(player.skillId), Number(player.skillLevel), skills[player.skillId], server) && (
+              <SwitchSetting
+                compact
+                className="team-builder-skill-condition w-fit"
+                label={labelsT("externalSkillCondition")}
+                checked={player.conditionSatisfied === true}
+                onCheckedChange={conditionSatisfied => updatePlayer(index, { conditionSatisfied })}
+              />
+            )}
           </div>
-          {hasExternalSkillScoreCondition(Number(player.skillId), Number(player.skillLevel), skills[player.skillId], server) && (
-            <SwitchSetting
-              compact
-              className="col-span-full w-fit max-sm:justify-self-end sm:col-start-2"
-              label={labelsT("externalSkillCondition")}
-              checked={player.conditionSatisfied === true}
-              onCheckedChange={conditionSatisfied => updatePlayer(index, { conditionSatisfied })}
-            />
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -1479,7 +1422,7 @@ function ResultCard({
     : targetsT(result.target);
 
   return (
-    <TeamResultCard kind="score" indexLabel={`#${result.rank}`} title={formatNumber(displayedTargetValue, locale)}
+    <TeamResultCard indexLabel={`#${result.rank}`} title={formatNumber(displayedTargetValue, locale)}
       caption={{ mode: targetLabel, eventType: eventTypesT(result.eventType), liveType: getLiveLabel(result.liveType, result.eventType, liveLabels) }}
       metrics={[
         { label: labelsT(result.orderModel ? "expectedScore" : "averageScore"), value: formatNumber(result.averageScore, locale) },
@@ -1676,7 +1619,7 @@ function MedleyResultCard({
   const eventPoint = calculateMedleyEventPoint(result.averageScore, liveBoostCount);
   return (
     <article className="@container team-builder-result team-builder-inset">
-      <ResultHeading kind="score" indexLabel={rankLabel ?? `#${result.rank}`} title={formatNumber(result.score, locale)}
+      <ResultHeading indexLabel={rankLabel ?? `#${result.rank}`} title={formatNumber(result.score, locale)}
         caption={{ mode: labelsT("scoreAndEventPoint"), eventType: eventTypesT("medley"), liveType: liveLabelsT("medley") }} />
       {(badgeLabel || description) && (
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -1764,12 +1707,13 @@ function getCardCharacterLabel(
 
 type TeamBuilderPanelProps = {
   userId: string;
+  navigation: ReactNode;
   activeStep: StepId;
   setActiveStep: (step: StepId) => void;
   selectStep: (step: StepId) => void;
 };
 
-function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
+function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
   useEventKeyboardViewport();
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
@@ -1836,7 +1780,8 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
   const [error, setError] = useState("");
   const initialLivePreferences = useMemo(() => readLivePreferences(), []);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [songSearch, setSongSearch] = useState("");
+  const [songFilter, setSongFilter] = useState(() => parseBandoriSongsPageFilter(new URLSearchParams()));
+  const [songFiltersExpanded, setSongFiltersExpanded] = useState<boolean | null>(null);
   const [songId, setSongId] = useState(() => initialLivePreferences.songId ?? DEFAULT_SONG_ID);
   const [medleySongIds, setMedleySongIds] = useState<MedleySongIdTuple>(() => initialLivePreferences.medleySongIds ?? DEFAULT_MEDLEY_SONG_IDS);
   const [activeMedleySongSlot, setActiveMedleySongSlot] = useState(0);
@@ -2172,34 +2117,6 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
     liveType,
     preferredServer,
     selectedEvent,
-  ]);
-  const songOptions = useMemo(() => {
-    const normalizedSearch = songSearch.trim().toLowerCase();
-    const eventSongIdSet = shouldLimitSongsToEventSongs
-      ? new Set(eventSongOptions.map((option) => option.id))
-      : null;
-    const entries = Object.entries(data.songs)
-      .flatMap(([id, song]) => {
-        if (!song) {
-          return [];
-        }
-        if (eventSongIdSet && !eventSongIdSet.has(id)) {
-          return [];
-        }
-        const title = pickLocalizedName(song.musicTitle, preferredServer, `#${id}`);
-        if (normalizedSearch && !(`${id} ${title}`.toLowerCase().includes(normalizedSearch))) {
-          return [];
-        }
-        return [{ id, song, title }];
-      })
-      .sort((left, right) => Number(right.id) - Number(left.id));
-    return entries;
-  }, [
-    data.songs,
-    eventSongOptions,
-    preferredServer,
-    shouldLimitSongsToEventSongs,
-    songSearch,
   ]);
   const selectedSong = songId ? data.songs[songId] ?? null : null;
   const selectedMedleySongs = useMemo(() => (
@@ -2971,9 +2888,9 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
   }
 
   if (loading || error) {
-    return <Tabs.Content value={activeStep} className="hhwx-panel border">
+    return <div className="hhwx-panel border">
       {loading ? <AccountLoadingState message={teamT("loadingPage")} /> : <LoadingError onRetry={retryLoadData} className="py-12" />}
-    </Tabs.Content>;
+    </div>;
   }
 
   const isEditingTemporaryCardPersisted = editingTemporaryCard
@@ -2982,6 +2899,7 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
 
   return (
     <>
+      {navigation}
       <Tabs.Content value="event" className="space-y-3 focus-visible:-outline-offset-2">
           <BandoriEventSwitcher
             headingAs="h2"
@@ -3007,7 +2925,7 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
       </Tabs.Content>
 
       <Tabs.Content value="live" className="team-builder-step hhwx-panel border">
-          <FieldRow label={labelsT("type")} group className="team-builder-content-inset">
+          <FieldRow label={labelsT("type")} group className="team-builder-live-type team-builder-content-inset">
             {isMedleyEvent ? (
               <span className="font-semibold">{liveLabelsT("medley")}</span>
             ) : (
@@ -3029,9 +2947,20 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
       </Tabs.Content>
 
       <Tabs.Content value="song" className="team-builder-step team-builder-song-step hhwx-panel border">
-          {isMedleyEvent ? (
-            <>
-              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] team-builder-inset">
+        <TeamBuilderSongPicker
+          music={data.songs}
+          preferredServer={preferredServer}
+          allowedSongs={shouldLimitSongsToEventSongs ? eventSongOptions : undefined}
+          filter={songFilter}
+          onFilterChange={(patch) => setSongFilter(current => ({ ...current, ...patch }))}
+          onClearFilter={() => setSongFilter(parseBandoriSongsPageFilter(new URLSearchParams()))}
+          expanded={songFiltersExpanded}
+          onExpandedChange={setSongFiltersExpanded}
+          selectedSongId={isMedleyEvent ? medleySongIds[activeMedleySongSlot] : songId}
+          onSelect={isMedleyEvent ? (id) => updateMedleySongId(activeMedleySongSlot, id) : updateSongId}
+          summary={
+            <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] team-builder-inset">
+              {isMedleyEvent ? (
                 <div className="grid gap-1">
                   {medleySongIds.map((slotSongId, index) => {
                     const slotSong = data.songs[slotSongId] ?? null;
@@ -3053,58 +2982,29 @@ function TeamBuilderPanel({ userId, activeStep, setActiveStep, selectStep }: Tea
                     );
                   })}
                 </div>
-                {songChartControls}
-                {songChartNotice}
-              </div>
-              <div className="team-builder-song-picker team-builder-content-inset">
-                <FieldRow label={labelsT("songSearchFor", { index: activeMedleySongSlot + 1 })}>
-                  <TextInput aria-label={labelsT("songSearchFor", { index: activeMedleySongSlot + 1 })} value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
-                </FieldRow>
-                {medleyEventSongOptions.length > 0 ? (
-                  <FieldRow label={labelsT("eventSongs")} group className="team-builder-event-songs">
-                    <MedleyEventSongQuickPicker
-                      options={medleyEventSongOptions}
-                      selectedSource={medleySongSource}
-                      onSelect={useEventMedleySongs}
-                    />
-                  </FieldRow>
-                ) : null}
-                <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
-                  <DetailFieldLabel as="span">{labelsT("song")}</DetailFieldLabel>
-                  <SongOptionList
-                    options={songOptions}
-                    selectedSongId={medleySongIds[activeMedleySongSlot]}
-                    onSelect={(nextSongId) => updateMedleySongId(activeMedleySongSlot, nextSongId)}
-                  />
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-panel-background)] team-builder-inset">
-                <Heading as="h2" visualRole="subsection">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselectedSong")}</Heading>
-                {selectedSong && pickLocalizedName(selectedSong.bandName, preferredServer) ? (
-                  <div className="mt-1 text-sm text-[var(--theme-color-text-muted)]">{pickLocalizedName(selectedSong.bandName, preferredServer)}</div>
-                ) : null}
-                {songChartControls}
-                {songChartNotice}
-              </div>
-              <div className="team-builder-song-picker team-builder-content-inset">
-                <FieldRow label={labelsT("songSearch")}>
-                  <TextInput aria-label={labelsT("songSearch")} value={songSearch} onChange={(event) => setSongSearch(event.target.value)} placeholder={labelsT("songSearchPlaceholder")} />
-                </FieldRow>
-                {eventSongOptions.length > 0 ? (
-                  <FieldRow label={labelsT("eventSongs")} group className="team-builder-event-songs">
-                    <EventSongQuickPicker songs={eventSongOptions} selectedSongId={songId} onSelect={updateSongId} />
-                  </FieldRow>
-                ) : null}
-                <div className="grid gap-2 text-sm sm:grid-cols-[9rem_1fr] sm:items-start">
-                  <DetailFieldLabel as="span">{labelsT("song")}</DetailFieldLabel>
-                  <SongOptionList options={songOptions} selectedSongId={songId} onSelect={updateSongId} />
-                </div>
-              </div>
-            </>
+              ) : (
+                <>
+                  <Heading as="h2" visualRole="subsection">{selectedSong ? pickLocalizedName(selectedSong.musicTitle, preferredServer, `#${songId}`) : labelsT("unselectedSong")}</Heading>
+                  {selectedSong && pickLocalizedName(selectedSong.bandName, preferredServer) ? (
+                    <div className="mt-1 text-sm text-[var(--theme-color-text-muted)]">{pickLocalizedName(selectedSong.bandName, preferredServer)}</div>
+                  ) : null}
+                </>
+              )}
+              {songChartControls}
+              {songChartNotice}
+            </div>
+          }
+        >
+          {isMedleyEvent ? medleyEventSongOptions.length > 0 && (
+            <EventSongOptions>
+              <MedleyEventSongQuickPicker options={medleyEventSongOptions} selectedSource={medleySongSource} onSelect={useEventMedleySongs} />
+            </EventSongOptions>
+          ) : eventSongOptions.length > 0 && (
+            <EventSongOptions>
+              <EventSongQuickPicker songs={eventSongOptions} selectedSongId={songId} onSelect={updateSongId} />
+            </EventSongOptions>
           )}
+        </TeamBuilderSongPicker>
       </Tabs.Content>
 
       <Tabs.Content value="profile" className="team-builder-step hhwx-panel border">
@@ -3592,50 +3492,58 @@ export default function BandoriTeamBuilderPage() {
     setActiveStep(step);
     tabsRef.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus();
   }
-  const canUseCalculator = authReady && !loadingProfile && !!userId && !profileError && !!profile?.emailVerified;
+  const loadingAccount = !authReady || loadingProfile;
+  const canUseCalculator = !!userId && !profileError && !!profile?.emailVerified;
+  const navigation = (
+    <header className="hhwx-panel border border-b-0">
+      <Tabs.List asChild ref={tabsRef} aria-labelledby="team-builder-title">
+        <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
+          {STEPS.map((id, index) => (
+            <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator} data-team-step={id}>
+              <SectionTab label={stepsT(id)} icon={STEP_ICONS[id]}>
+                {index === 0 && <SectionTabIndicator selection={activeStep} />}
+              </SectionTab>
+            </Tabs.Trigger>
+          ))}
+        </SectionTabs>
+      </Tabs.List>
+    </header>
+  );
 
   return (
     <BandoriPageShell spaced={false}>
       <main className="team-builder">
-        <Tabs.Root value={activeStep} onValueChange={(value) => setActiveStep(value as StepId)}>
-          <header className="hhwx-panel border border-b-0">
-            <h1 className="sr-only" id="team-builder-title">{t("title")}</h1>
-            <Tabs.List asChild ref={tabsRef} aria-labelledby="team-builder-title">
-              <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
-                {STEPS.map((id, index) => (
-                  <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator} data-team-step={id}>
-                    <SectionTab label={stepsT(id)} icon={STEP_ICONS[id]}>
-                      {index === 0 && <SectionTabIndicator selection={activeStep} />}
-                    </SectionTab>
-                  </Tabs.Trigger>
-                ))}
-              </SectionTabs>
-            </Tabs.List>
-          </header>
-          {canUseCalculator ? (
-            <TeamBuilderPanel key={userId} userId={userId} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
-          ) : (
-            <Tabs.Content value={activeStep} className="hhwx-panel border">
-              {!authReady || loadingProfile ? (
-                <AccountLoadingState message={statesT("loadingAccount")} />
-              ) : !userId ? (
-                <AccountSignInState nextPath="/bandori/teambuilder" />
-              ) : profileError ? (
-                <LoadingError onRetry={() => void loadProfile()} className="py-12" />
-              ) : (
-                <section className="m-3 border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-3 sm:m-6 sm:p-4">
-                  <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
-                  <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
-                  <div className="mt-5">
-                    <Link href="/account/email" className="hhwx-accent-button">
-                      {t("verifyAction")}
-                    </Link>
-                  </div>
-                </section>
-              )}
-            </Tabs.Content>
-          )}
-        </Tabs.Root>
+        <h1 className="sr-only" id="team-builder-title">{t("title")}</h1>
+        {loadingAccount ? (
+          <div className="hhwx-panel border"><AccountLoadingState message={statesT("loadingAccount")} /></div>
+        ) : (
+          <Tabs.Root value={activeStep} onValueChange={(value) => setActiveStep(value as StepId)}>
+            {canUseCalculator ? (
+              <TeamBuilderPanel key={userId} userId={userId} navigation={navigation} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
+            ) : (
+              <>
+                {navigation}
+                <Tabs.Content value={activeStep} className="hhwx-panel border">
+                  {!userId ? (
+                    <AccountSignInState nextPath="/bandori/teambuilder" />
+                  ) : profileError ? (
+                    <LoadingError onRetry={() => void loadProfile()} className="py-12" />
+                  ) : (
+                    <section className="m-3 border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-3 sm:m-6 sm:p-4">
+                      <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
+                      <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
+                      <div className="mt-5">
+                        <Link href="/account/email" className="hhwx-accent-button">
+                          {t("verifyAction")}
+                        </Link>
+                      </div>
+                    </section>
+                  )}
+                </Tabs.Content>
+              </>
+            )}
+          </Tabs.Root>
+        )}
       </main>
     </BandoriPageShell>
   );

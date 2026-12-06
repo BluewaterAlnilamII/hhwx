@@ -246,7 +246,7 @@ function SortableRow({
           <span className="text-xs text-[var(--theme-color-text-muted)]">天</span>
         </div>
 
-        <label className="flex items-center gap-1 shrink-0 cursor-pointer w-[72px] justify-end">
+        <label className="flex items-center gap-1 shrink-0 w-[72px] justify-end">
           <input
             {...stopDragPropagation}
             type="checkbox"
@@ -452,7 +452,7 @@ export default function EventEditor({ allEvents, onSaved }: EventEditorProps) {
       <div className="mt-4 text-center">
         <button
           onClick={openEditor}
-          className="hhwx-action-accent px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+          className="hhwx-action-accent px-4 py-2 rounded-lg font-medium text-sm"
         >
           编辑活动日程
         </button>
@@ -478,7 +478,7 @@ export default function EventEditor({ allEvents, onSaved }: EventEditorProps) {
           </button>
           <button
             onClick={() => setIsOpen(false)}
-            className="hhwx-control border px-4 py-1.5 rounded-lg font-medium transition-colors text-sm"
+            className="hhwx-control border px-4 py-1.5 rounded-lg font-medium text-sm"
           >
             取消
           </button>

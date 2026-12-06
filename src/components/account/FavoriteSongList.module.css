@@ -13,8 +13,8 @@
 .row { position: relative; min-height: 58px; border-radius: 4px; user-select: none; -webkit-touch-callout: none; }
 .row[data-dragging] { z-index: 2; background: var(--theme-color-panel-background); box-shadow: var(--theme-shadow-surface-raised); }
 .handle { position: relative; display: grid; place-items: center; width: 100%; height: 44px; color: var(--theme-color-text-muted); touch-action: none; }
-.row .handle { cursor: grab; }
-.row .handle:active { cursor: grabbing; }
+.row .handle:not([aria-disabled=true]) { cursor: grab; }
+.row .handle:not([aria-disabled=true]):active { cursor: grabbing; }
 .handle[aria-disabled=true] { opacity: .45; }
 .handle::before { content: ""; position: absolute; inset-block: 0; right: 0; width: max(100%, 44px); }
 .row button[data-favorite-remove] { width: 100%; }
@@ -38,7 +38,7 @@
 .meta { min-width: 0; }
 .title, .album, .meta small span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { display: block; max-width: 100%; font-size: 15px; font-weight: 650; text-align: start; }
-.meta .title:enabled { cursor: inherit; }
+.row[data-edit-draggable] .title:enabled { cursor: inherit; }
 .title:disabled { color: var(--theme-color-text-muted); }
 .list[data-sortable] .title:disabled { pointer-events: none; }
 .meta small { display: flex; align-items: baseline; }
@@ -47,7 +47,9 @@
 .menu button:disabled, .menu button[aria-disabled=true] { opacity: .5; }
 .list button:focus-visible, .menu :is(button, a):focus-visible { outline: 2px solid var(--theme-color-focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
-  .more:hover, .menu > button:enabled:hover, .menu > a:hover { background: var(--theme-color-control-background-hover); }
+  .more:hover, .menu > button:enabled:not([aria-disabled=true], [aria-pressed]):hover, .menu > a:hover { background: var(--theme-color-control-background-hover); }
+  .menu > button[aria-pressed=false]:not([aria-disabled=true]):hover { background: var(--theme-color-choice-background-hover); }
+  .menu > button[aria-pressed=true]:not([aria-disabled=true]):hover { background: var(--theme-color-favorite-background-hover); }
   .row[data-edit-draggable] { cursor: grab; }
   .row[data-edit-draggable][data-dragging] { cursor: grabbing; }
   .more { opacity: 0; pointer-events: none; }
@@ -92,7 +94,7 @@
   --sheet-rest-max-height: min(85dvh, calc(100dvh - 32px - env(safe-area-inset-bottom)));
   inset: auto max(var(--sheet-gap), env(safe-area-inset-right)) var(--sheet-gap) max(var(--sheet-gap), env(safe-area-inset-left));
   width: auto; max-width: 40rem; margin-inline: auto; max-height: var(--sheet-rest-max-height); overscroll-behavior: contain;
-  padding: 24px 12px var(--sheet-bottom-padding);
+  padding: 16px 12px var(--sheet-bottom-padding);
   border-radius: clamp(32px, 10vw, 42px); corner-shape: superellipse(1.35);
   border-color: color-mix(in srgb, var(--theme-color-border-subtle) 65%, transparent);
   touch-action: pan-y pinch-zoom; user-select: none; -webkit-touch-callout: none;

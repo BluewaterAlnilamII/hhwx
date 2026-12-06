@@ -1,6 +1,9 @@
 const MUSIC_PLAYER_SIDE_BUTTON_BASE_CLASS_NAME =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] text-[var(--theme-color-action-secondary-foreground)] outline-hidden transition focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]";
 
+export const MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME =
+  "hhwx-toggle flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] [--toggle-rest-background:transparent]";
+
 export const MUSIC_PLAYER_TRANSPORT_BUTTON_CLASS_NAME =
   `${MUSIC_PLAYER_SIDE_BUTTON_BASE_CLASS_NAME} hover:bg-[var(--theme-color-control-background-pressed)]`;
 

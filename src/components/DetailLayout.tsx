@@ -10,7 +10,7 @@ export function DetailHeader({ backHref, backLabel, title, id, reference, server
 }) {
   return <>
     <div className="flex items-center justify-between gap-3">
-      <Link href={backHref} className="hhwx-text-link inline-flex items-center gap-2 text-sm font-black transition">
+      <Link href={backHref} className="hhwx-text-link inline-flex items-center gap-2 text-sm font-black">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{backLabel}
       </Link>
       {action}

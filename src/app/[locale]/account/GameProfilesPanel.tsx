@@ -672,13 +672,13 @@ export default function GameProfilesPanel() {
             onChange={(event) => setGameUid(event.target.value.replace(/\D/g, ""))}
             placeholder={t("bind.uidPlaceholder")}
             inputMode="numeric"
-            className="hhwx-control h-11 rounded-2xl border px-4 text-sm transition"
+            className="hhwx-field hhwx-control h-11 px-4"
           />
           <button
             type="button"
             onClick={createChallenge}
             disabled={writeBusy || !isValidPlayerUid(normalizedUid) || bindings.length >= USER_GAME_BINDING_LIMIT}
-            className="hhwx-action-accent inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold transition sm:w-auto"
+            className="hhwx-action-accent inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold sm:w-auto"
           >
             {busyAction?.type === "challenge" ? <LoadingSpinner className="text-current" /> : <Plus className="h-4 w-4" />}
             {challenge ? t("bind.refreshChallenge") : t("bind.createChallenge")}
@@ -696,7 +696,7 @@ export default function GameProfilesPanel() {
               <button
                 type="button"
                 onClick={copyChallenge}
-                className="hhwx-control rounded-xl border px-3 py-2 text-sm font-semibold transition"
+                className="hhwx-control rounded-xl border px-3 py-2 text-sm font-semibold"
               >
                 {copiedChallenge ? t("bind.copied") : t("bind.copy")}
               </button>
@@ -738,7 +738,7 @@ export default function GameProfilesPanel() {
                   checked={syncConsent}
                   onChange={(event) => setSyncConsent(event.target.checked)}
                   disabled={syncingUid !== null}
-                  className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--theme-color-selection-strong-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed"
+                  className="h-4 w-4 shrink-0 accent-[var(--theme-color-selection-strong-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-color-focus-ring)] disabled:cursor-not-allowed"
                 />
                 <label htmlFor={syncConsentId} className={syncingUid === null ? "cursor-pointer" : "cursor-not-allowed"}>{t("uidManagement.syncConsent")}</label>
               </div>
@@ -821,7 +821,7 @@ export default function GameProfilesPanel() {
                             type="button"
                             onClick={() => unbindGameUid(binding)}
                             disabled={writeBusy}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-2xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-4 text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)] transition hover:bg-[var(--theme-color-semantic-danger-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                            data-tone="danger" className="hhwx-control inline-flex h-10 items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold"
                           >
                             {isUnbinding ? <LoadingSpinner className="text-current" /> : <Trash2 className="h-4 w-4" />}
                             {isUnbinding ? t("uidManagement.unbinding") : t("uidManagement.unbind")}
@@ -857,13 +857,13 @@ export default function GameProfilesPanel() {
             value={profileName}
             onChange={(event) => setProfileName(event.target.value)}
             placeholder={t("manual.namePlaceholder")}
-            className="hhwx-control h-11 rounded-2xl border px-4 text-sm transition"
+            className="hhwx-field hhwx-control h-11 px-4"
           />
           <button
             type="button"
             onClick={createManualProfile}
             disabled={writeBusy || manualProfileCount >= USER_GAME_MANUAL_PROFILE_LIMIT}
-            className="hhwx-action-accent inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold transition sm:w-auto"
+            className="hhwx-action-accent inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold sm:w-auto"
           >
             {busyAction?.type === "create" ? <LoadingSpinner className="text-current" /> : <Plus className="h-4 w-4" />}
             {busyAction?.type === "create" ? t("manual.creating") : t("manual.create")}
@@ -875,13 +875,13 @@ export default function GameProfilesPanel() {
             value={importText}
             onChange={(event) => setImportText(event.target.value)}
             placeholder={t("manual.jsonPlaceholder")}
-            className="hhwx-control min-h-28 w-full rounded-2xl border px-4 py-3 text-sm transition"
+            className="hhwx-control min-h-28 w-full rounded-2xl border px-4 py-3 text-sm"
           />
           <button
             type="button"
             onClick={importProfile}
             disabled={writeBusy || !importText.trim() || manualProfileCount >= USER_GAME_MANUAL_PROFILE_LIMIT}
-            className="hhwx-control mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] sm:w-auto"
+            className="hhwx-control mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)] sm:w-auto"
           >
             {busyAction?.type === "import" ? <LoadingSpinner className="text-current" /> : <Upload className="h-4 w-4" />}
             {busyAction?.type === "import" ? t("manual.importing") : t("manual.import")}
@@ -932,13 +932,13 @@ export default function GameProfilesPanel() {
                     <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                       <Link
                         href={`/bandori/game-profiles/${encodeURIComponent(profile.viewProfileId)}/cards`}
-                        className="hhwx-control inline-flex h-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition"
+                        className="hhwx-control inline-flex h-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold"
                       >
                         {t("list.cards")}
                       </Link>
                       <Link
                         href={`/bandori/game-profiles/${encodeURIComponent(profile.viewProfileId)}/items`}
-                        className="hhwx-control inline-flex h-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold transition"
+                        className="hhwx-control inline-flex h-9 items-center justify-center rounded-xl border px-3 text-sm font-semibold"
                       >
                         {t("list.items")}
                       </Link>
@@ -956,7 +956,7 @@ export default function GameProfilesPanel() {
                           type="button"
                           onClick={() => migrateLocalProfile(profile.localProfile as LocalGameProfileSummary)}
                           disabled={writeBusy || !localProfileCanMigrate}
-                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
                         >
                           {isUploading ? <LoadingSpinner className="text-current" /> : <Upload className="h-4 w-4" />}
                           {isUploading ? t("list.migrating") : profile.cloudProfile ? t("list.updateCloud") : t("list.migrate")}
@@ -967,7 +967,7 @@ export default function GameProfilesPanel() {
                           type="button"
                           onClick={() => copyProfile(profile)}
                           disabled={writeBusy || manualProfileCount >= USER_GAME_MANUAL_PROFILE_LIMIT}
-                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                          className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
                         >
                           {isCopying ? <LoadingSpinner className="text-current" /> : <Copy className="h-4 w-4" />}
                           {isCopying ? t("list.copying") : t("list.copy")}
@@ -977,7 +977,7 @@ export default function GameProfilesPanel() {
                         type="button"
                         onClick={() => deleteProfile(profile)}
                         disabled={writeBusy}
-                        className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-control-background)] px-3 text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)] transition hover:bg-[var(--theme-color-semantic-danger-background)] disabled:cursor-not-allowed disabled:bg-[var(--theme-color-control-background-disabled)] disabled:text-[var(--theme-color-control-foreground-disabled)]"
+                        data-tone="danger" className="hhwx-control inline-flex h-9 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold"
                       >
                         {isDeleting ? <LoadingSpinner className="text-current" /> : <Trash2 className="h-4 w-4" />}
                         {isDeleting ? t("list.deleting") : t("list.delete")}

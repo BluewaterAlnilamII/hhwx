@@ -1,10 +1,13 @@
 import {
   buildChinaMainlandHolidayLookup,
+  formatDateKeyInUtc8,
   isChinaMainlandRestDay,
 } from "@/lib/bandori-china-mainland-holiday-calendar";
 import {
   type BandoriServer,
 } from "@/lib/bandori-server";
+import { TRACKER_SAMPLE_TIME_TOLERANCE_MS } from "@/lib/bandori/event-tracker/time";
+import { getBandoriServerDayStart } from "@/lib/bandori/event-tracker/monthly-ranking-calendar";
 import { getEventTrackerTiersForMode } from "./constants";
 import {
   TOP10_RANKING_SELECTION,
@@ -48,8 +51,6 @@ type ComparisonTooltipPointIndexEntry = {
 };
 
 
-// Absorb collection-time jitter without merging adjacent 15/30-minute tracker snapshots.
-const TOOLTIP_TIME_TOLERANCE_MS = 5 * 60_000;
 const EVENT_TIER_1000 = 1000;
 const EVENT_TIER_1500 = 1500;
 const CN_T1500_BACKFILL_EVENT_IDS = new Set([310, 311]);
@@ -131,7 +132,7 @@ function findNearestSortedPoint<T>(
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const point of candidates) {
     const distance = Math.abs(getTime(point) - targetTime);
-    if (distance <= TOOLTIP_TIME_TOLERANCE_MS && distance < nearestDistance) {
+    if (distance <= TRACKER_SAMPLE_TIME_TOLERANCE_MS && distance < nearestDistance) {
       nearestPoint = point;
       nearestDistance = distance;
     }
@@ -367,35 +368,21 @@ export function buildNonWorkingDayBands(
   domainEnd: number | "auto",
   holidayLookup: ReturnType<typeof buildChinaMainlandHolidayLookup>,
 ): NonWorkingDayBand[] {
-  if (typeof domainStart !== "number" || typeof domainEnd !== "number") {
+  if (typeof domainStart !== "number" || !Number.isFinite(domainStart)
+    || typeof domainEnd !== "number" || !Number.isFinite(domainEnd) || domainStart >= domainEnd) {
     return [];
   }
 
   const bands: NonWorkingDayBand[] = [];
-  const cursor = new Date(domainStart);
-  cursor.setHours(0, 0, 0, 0);
-
-  while (cursor.getTime() < domainEnd) {
-    const nextDay = new Date(cursor);
-    nextDay.setDate(nextDay.getDate() + 1);
-
-    if (isChinaMainlandRestDay(cursor, holidayLookup)) {
-      const bandStart = Math.max(cursor.getTime(), domainStart);
-      const bandEnd = Math.min(nextDay.getTime(), domainEnd);
-
-      if (bandStart < bandEnd) {
-        const year = cursor.getFullYear();
-        const month = String(cursor.getMonth() + 1).padStart(2, "0");
-        const day = String(cursor.getDate()).padStart(2, "0");
-        bands.push({
-          key: `${year}-${month}-${day}`,
-          start: bandStart,
-          end: bandEnd,
-        });
-      }
+  const dayMs = 24 * 60 * 60 * 1000;
+  for (let midnight = getBandoriServerDayStart("cn", domainStart); midnight < domainEnd; midnight += dayMs) {
+    if (isChinaMainlandRestDay(new Date(midnight), holidayLookup)) {
+      bands.push({
+        key: formatDateKeyInUtc8(midnight),
+        start: Math.max(midnight, domainStart),
+        end: Math.min(midnight + dayMs, domainEnd),
+      });
     }
-
-    cursor.setDate(cursor.getDate() + 1);
   }
 
   return bands;

@@ -1146,7 +1146,7 @@ function EventTrackerPageContent({ initialEventId, initialServer }: EventTracker
             <TrackerModeTierControls
               action={trackingMode === "event" && eventMeta && startDate !== null && endDate !== null ? (
                 <button ref={calculatorTriggerRef} type="button" onClick={openCalculator}
-                  className="event-planner-trigger hhwx-control inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold"
+                  className="event-planner-trigger hhwx-toggle inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold"
                   aria-pressed={calculatorOpen}
                   aria-label={calculatorT("title")} title={calculatorT("title")} aria-expanded={calculatorOpen} aria-controls={calculatorOpen ? "event-pt-calculator" : undefined}>
                   <Calculator size={19} aria-hidden />

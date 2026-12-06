@@ -40,7 +40,7 @@ export default function ServerSwitcher<T extends number>({
           const isActive = selectedServer === server;
           const code = getCode(server).toUpperCase();
           const controlClassName = cn(
-            "group flex h-11 w-12 items-center justify-center gap-1 border-r border-[var(--theme-color-border-subtle)] text-[10px] font-black transition last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
+            "group flex h-11 w-12 items-center justify-center gap-1 border-r border-[var(--theme-color-border-subtle)] text-[10px] font-black last:border-r-0 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-color-focus-ring)]",
             isActive
               ? "bg-[var(--theme-color-control-background-pressed)] text-[var(--theme-color-control-foreground-pressed)]"
               : "text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background-hover)]",

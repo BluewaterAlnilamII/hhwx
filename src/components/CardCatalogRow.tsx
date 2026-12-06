@@ -15,7 +15,7 @@ export default function CardCatalogRow({ href, prefetch, preview, title, id, sub
   mobileDescriptionBelow?: boolean;
 }) {
   return (
-    <Link data-reading-row={href} href={href} prefetch={prefetch} className="hhwx-panel hhwx-catalog-row group block border p-3 transition sm:p-4">
+    <Link data-reading-row={href} href={href} prefetch={prefetch} className="hhwx-panel hhwx-catalog-row group block border p-3 sm:p-4">
       <article className={cn("grid min-h-24 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 sm:gap-5", mobileDescriptionBelow && "max-sm:items-start max-sm:gap-y-0")}>
         <div className={cn("flex items-center gap-1.5 sm:gap-2", mobileDescriptionBelow && "max-sm:col-start-1 max-sm:row-start-1 max-sm:row-span-3")}>{preview}</div>
         <div className={cn("min-w-0 self-stretch py-0.5", mobileDescriptionBelow && "max-sm:contents")}>
@@ -29,7 +29,7 @@ export default function CardCatalogRow({ href, prefetch, preview, title, id, sub
             <p key={index} className={cn("mt-1.5 line-clamp-2 text-xs font-medium leading-5 text-[var(--theme-color-text-default)] sm:text-sm", mobileDescriptionBelow && "max-sm:col-span-full")}>{line}</p>
           ))}
         </div>
-        <ChevronRight className={cn("h-5 w-5 shrink-0 text-[var(--theme-color-text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--theme-color-action-secondary-foreground)]", mobileDescriptionBelow && "max-sm:col-start-3 max-sm:row-start-1 max-sm:row-span-3 max-sm:self-center")} aria-hidden="true" />
+        <ChevronRight className={cn("h-5 w-5 shrink-0 text-[var(--theme-color-text-muted)] motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 group-hover:text-[var(--theme-color-action-secondary-foreground)]", mobileDescriptionBelow && "max-sm:col-start-3 max-sm:row-start-1 max-sm:row-span-3 max-sm:self-center")} aria-hidden="true" />
       </article>
     </Link>
   );

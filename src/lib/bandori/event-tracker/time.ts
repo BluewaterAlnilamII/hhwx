@@ -1,3 +1,5 @@
+export const TRACKER_SAMPLE_TIME_TOLERANCE_MS = 5 * 60_000;
+
 export type BandoriTrackerUpdateAge = {
   label: string;
   isStale: boolean;

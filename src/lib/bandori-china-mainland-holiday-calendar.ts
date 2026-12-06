@@ -2,7 +2,7 @@ const UTC8_OFFSET_MINUTES = 8 * 60;
 const MILLISECONDS_PER_DAY = 86400000;
 
 /** Maps a millisecond timestamp to a UTC+8 date key. */
-function formatDateKeyInUtc8(timestamp: number): string {
+export function formatDateKeyInUtc8(timestamp: number): string {
   const utc8Date = new Date(timestamp + UTC8_OFFSET_MINUTES * 60 * 1000);
   const year = utc8Date.getUTCFullYear();
   const month = String(utc8Date.getUTCMonth() + 1).padStart(2, "0");

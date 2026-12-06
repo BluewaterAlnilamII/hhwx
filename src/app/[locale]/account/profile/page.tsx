@@ -143,7 +143,7 @@ export default function AccountProfilePage() {
                 onChange={(event) => setUsernameInput(event.target.value)}
                 {...usernameValidationProps}
                 aria-describedby="profile-nickname-hint"
-                className="hhwx-field hhwx-control mt-2 w-full rounded-2xl border px-4 transition"
+                className="hhwx-field hhwx-control mt-2 w-full"
                 placeholder={t("usernamePlaceholder")}
               />
             <p id="profile-nickname-hint" className="mt-2 text-xs leading-5 text-[var(--theme-color-text-muted)]">{t("usernameDescription")}</p>

@@ -29,7 +29,7 @@ import { buildCommentDraftStorageKey } from "@/lib/comments/comment-drafts";
 import { CommentComposer } from "./CommentComposer";
 import { CommentItem } from "./CommentItem";
 
-const paginationButtonClassName = "inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--theme-color-text-default)] transition hover:bg-[var(--theme-color-control-background-hover)] hover:text-[var(--theme-color-action-secondary-foreground)] active:bg-[var(--theme-color-control-background-pressed)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:text-[var(--theme-color-text-muted)] disabled:opacity-25";
+const paginationButtonClassName = "inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--theme-color-text-default)] enabled:hover:bg-[var(--theme-color-control-background-hover)] enabled:hover:text-[var(--theme-color-action-secondary-foreground)] enabled:active:bg-[var(--theme-color-control-background-pressed)] disabled:text-[var(--theme-color-text-muted)] disabled:opacity-25";
 
 function getDisplayDegreeKey(
   selection: Pick<AccountDisplayDegreeSelection, "server" | "degreeId">,

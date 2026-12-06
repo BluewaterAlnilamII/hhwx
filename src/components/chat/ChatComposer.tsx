@@ -280,7 +280,7 @@ export function ChatComposer({ draft, draftMentions, directory = null, onlineUse
               return <div key={user.userId} id={`chat-mention-${user.userId}`} role="option" aria-selected={mentionIndex === index}
                 onPointerDown={event => event.preventDefault()} onClick={() => selectMention(user)}
                 onPointerMove={() => setSelectedMention(user.userId)}
-                className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 ${index === mentionIndex ? "bg-[var(--theme-color-control-background-hover)]" : ""}`}>
+                className={`flex min-h-9 items-center gap-2 rounded-md px-1.5 py-1 ${index === mentionIndex ? "bg-[var(--theme-color-control-background-hover)]" : ""}`}>
                 <span className="relative shrink-0"><AccountCardAvatar username={user.username} cardId={avatar.cardId} entityServer={avatar.entityServer} trainType={user.avatarCardTrainType} size="toolbar" /><ChatPresenceIndicator online={onlineUsers ? online.has(user.userId) : null} /></span>
                 <span className="min-w-0 truncate text-xs font-semibold text-[var(--theme-color-text-default)]">{user.username}</span>
                 <CommentPublicUid publicUid={user.publicUid} />
