@@ -157,12 +157,17 @@ function Conversation({ userId, open, images, session, state }: {
   const preserveScroll = useCallback(() => {
     const el = scroll.current;
     if (!el?.clientHeight) return;
-    if (following.current) el.scrollTop = el.scrollHeight;
-    else {
+    const bottom = el.scrollHeight - el.clientHeight;
+    // Safari exposes positions outside the scroll range during native rubber-banding.
+    if (el.scrollTop < 0 || el.scrollTop > bottom) return;
+    if (following.current) {
+      if (el.scrollTop < bottom - 1) el.scrollTop = bottom;
+    } else {
       for (const anchor of anchors.current) {
         const row = el.querySelector<HTMLElement>(`[data-message-id="${anchor.id}"]`);
         if (!row) continue;
-        el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
+        const shift = row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
+        if (Math.abs(shift) >= 1) el.scrollTop += shift;
         break;
       }
     }
@@ -283,19 +288,26 @@ function Conversation({ userId, open, images, session, state }: {
     <div className="relative flex min-h-0 flex-1 flex-col bg-[var(--theme-color-chat-background)]">
       {loading && <span role="status" aria-label={t("loading")} className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"><LoadingSpinner /></span>}
       <div ref={scroll} className="min-h-0 flex-1 select-none overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 [overflow-anchor:none] sm:px-5"
+        onTouchMove={event => {
+          // This scrollport already contains overscroll. Let the browser settle its edges
+          // without the dialog's document-level scroll lock cancelling the gesture.
+          if (event.touches.length === 1 && event.currentTarget.contains(event.target as Node)) event.stopPropagation();
+        }}
         aria-label={t("messages")} onScroll={() => {
           const el = scroll.current;
           if (!el?.clientHeight) return;
-          if (expectedScroll.current !== null && Math.abs(el.scrollTop - expectedScroll.current) < 1) {
+          const bottom = el.scrollHeight - el.clientHeight;
+          const top = Math.min(bottom, Math.max(0, el.scrollTop));
+          if (expectedScroll.current !== null && Math.abs(top - expectedScroll.current) < 1) {
             expectedScroll.current = null; return;
           }
           expectedScroll.current = null;
-          const downward = el.scrollTop > lastScroll.current;
-          lastScroll.current = el.scrollTop;
-          const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-          captureAnchor();
-          session.setFollowing(downward && distance <= 2);
-          if (downward && distance <= 2) session.markRead();
+          if (top === lastScroll.current) return;
+          const reachedBottom = top > lastScroll.current && bottom - top <= 2;
+          lastScroll.current = top;
+          if (el.scrollTop === top) captureAnchor();
+          session.setFollowing(reachedBottom);
+          if (reachedBottom) session.markRead();
         }}>
         {shown.nextCursor && <div className="mb-4 text-center"><button type="button"
           className="hhwx-button min-h-10 rounded-full px-4 text-xs text-[var(--theme-color-text-muted)] hover:bg-[var(--theme-color-control-background)] disabled:opacity-50"

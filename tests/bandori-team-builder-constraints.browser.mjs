@@ -182,9 +182,14 @@ try {
     await page.keyboard.type("9");
     assert.equal(await field.inputValue(), value);
   }
-  async function openCalculate() {
-    await calculateTab.click();
+  function waitForStep() {
+    return page.locator("main.team-builder [data-tab-panels][data-sliding]").waitFor({state:"detached"});
   }
+  async function openStep(name) {
+    await page.getByRole("tab", {name,exact:true}).click();
+    await waitForStep();
+  }
+  const openCalculate = () => openStep("计算");
   async function expectResultCaptionAligned(result) {
     const header = result.locator("header").first();
     const title = await header.getByRole("heading", {level: 3}).boundingBox();
@@ -210,6 +215,37 @@ try {
     profilesReady.resolve();
     const persistentHeader = calculator.locator("header").first();
     await persistentHeader.getByRole("tab", { name: "活动", selected: true }).waitFor();
+    const beforeSwipe = page.viewportSize();
+    await page.setViewportSize({width:390,height:844});
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Emulation.setTouchEmulationEnabled", {enabled:true});
+    async function dragStep(from, delta, expected, reduced = false) {
+      await from.scrollIntoViewIfNeeded();
+      const {x,y,width,height} = await from.boundingBox();
+      const start = {x:x+width/2,y:y+height/2};
+      const indicator = persistentHeader.locator("[data-tab-indicator]");
+      const before = await indicator.boundingBox();
+      await touch.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[start]});
+      await touch.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:start.x+delta,y:start.y}]});
+      assert.equal(await calculator.locator("[data-tab-panels][data-sliding]").count(), reduced ? 0 : 1);
+      const during = await indicator.boundingBox();
+      assert.equal(Math.abs(during.x - before.x) > 1, !reduced, "the indicator follows the panel unless reduced motion is active");
+      await touch.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+      await persistentHeader.getByRole("tab",{name:expected,exact:true,selected:true}).waitFor();
+      await waitForStep();
+    }
+    const stepBar = persistentHeader.getByRole("tablist");
+    await dragStep(stepBar,-30,"活动");
+    for (const name of ["演出","歌曲","卡牌","计算"]) await dragStep(stepBar,-90,name);
+    await dragStep(calculator.locator(".team-builder-summary"),90,"卡牌");
+    for (const name of ["歌曲","演出","活动"]) await dragStep(stepBar,90,name);
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await dragStep(stepBar,-90,"演出",true);
+    await dragStep(stepBar,90,"活动",true);
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await touch.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+    await touch.detach();
+    await page.setViewportSize(beforeSwipe);
     await persistentHeader.getByRole("tab", { name: "歌曲", exact: true }).click();
     {
       const tab = page.getByRole("tabpanel", { name: "歌曲" });
@@ -513,6 +549,7 @@ try {
       for (const name of ["演出", "歌曲", "卡牌", "计算", "活动"]) {
         const tab = steps.getByRole("tab", { name, exact: true });
         await tab.click();
+        await waitForStep();
         assert.deepEqual(await tab.evaluate(el => {
           const css = getComputedStyle(el);
           return [css.outlineStyle, css.boxShadow, css.textDecorationLine, css.fontSize, css.fontWeight,
@@ -666,14 +703,10 @@ try {
     const bounds = await eventTab.boundingBox();
     assert.equal(bounds.height, 52, "mobile subsections retain the public profile tab height");
     const indicator = steps.locator(".hhwx-section-tab-indicator");
-    const sliding = indicator.evaluate(line => new Promise(resolve => {
-      line.addEventListener("transitionend", event => resolve(event.propertyName), { once: true });
-    }));
     await eventTab.focus();
     await page.keyboard.press("End");
     const selectedStep = steps.getByRole("tab", { name: "计算", selected: true });
     await selectedStep.waitFor();
-    assert.equal(await sliding, "transform", "the existing underline slides to the new selection");
     assert.ok(await indicator.evaluate(async line => {
       await new Promise(requestAnimationFrame);
       await Promise.all(line.getAnimations().map(animation => animation.finished));
@@ -688,7 +721,7 @@ try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await steps.getByRole("tab", { name: "演出", exact: true }).click();
     assert.equal(await indicator.evaluate(line => line.getAnimations().length), 0);
-    await calculateTab.click();
+    await openCalculate();
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const panel = page.getByRole("tabpanel", { name: "计算" });
     assert.equal(await selectedStep.getAttribute("aria-controls"), await panel.getAttribute("id"));
@@ -771,6 +804,42 @@ try {
     await search({ minTotalPower: 50000 }, false);
     await power.fill("");
     await search({}, true);
+    {
+      const previousSize = page.viewportSize();
+      await page.setViewportSize({width:390,height:844});
+      const device = await page.context().newCDPSession(page);
+      await device.send("Emulation.setTouchEmulationEnabled", {enabled:true});
+      const finger = (type, point) => device.send("Input.dispatchTouchEvent", {type, touchPoints:point ? [point] : []});
+      const button = await submit.elementHandle();
+      await button.evaluate(el => { el.scrollIntoView({block:"center",behavior:"instant"}); el.focus({preventScroll:true}); });
+      const box = await button.boundingBox();
+      const y = box.y + box.height / 2;
+      const searches = await page.evaluate(() => window.searches.length);
+      await finger("touchStart", {x:40,y});
+      await finger("touchMove", {x:115,y});
+      await finger("touchEnd");
+      // Hold the outgoing frame while the real button is still on screen.
+      const point = await button.evaluate(el => {
+        const panels = el.closest("[data-tab-panels]");
+        const animations = panels.getAnimations({subtree:true});
+        if (!animations.length) throw new Error("Expected an outgoing slide");
+        animations.forEach(animation => animation.pause());
+        const bounds = el.getBoundingClientRect();
+        return {x:bounds.x + bounds.width / 2, y:bounds.y + bounds.height / 2};
+      });
+      assert.ok(point.x > 0 && point.x < 390);
+      await finger("touchStart", point);
+      await finger("touchEnd");
+      await page.keyboard.press("Enter");
+      await button.evaluate(el => el.closest("[data-tab-panels]").getAnimations({subtree:true}).forEach(animation => animation.play()));
+      await waitForStep();
+      assert.equal(await page.getByRole("tab", {name:"卡牌",exact:true}).getAttribute("aria-selected"), "true");
+      assert.equal(await page.evaluate(() => window.searches.length), searches, "mid-slide tap and Enter cannot start a calculation");
+      await device.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+      await device.detach();
+      await page.setViewportSize(previousSize);
+      await openCalculate();
+    }
     const searchesBeforeInvalidLimit = await page.evaluate(() => window.searches.length);
     for (const invalid of ["0", "3,601"]) {
       await limit.fill(invalid);
@@ -1163,7 +1232,7 @@ try {
     await page.getByText("期望分 · 100% PERFECT").locator("..").getByText("117,096").waitFor();
     await currentPt.fill("57");
     await page.getByText("0 → 122 Pt",{exact:true}).waitFor();
-    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
+    await openStep("歌曲");
     const perfectRate = page.getByRole("textbox", {name:"Perfect率"});
     await perfectRate.fill("");
     await perfectRate.pressSequentially("98.75");
@@ -1175,7 +1244,7 @@ try {
       await perfectRate.fill(equivalent);
       await openCalculate();
       await page.getByText("0 → 122 Pt", { exact: true }).waitFor();
-      await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+      await openStep("歌曲");
     }
     await perfectRate.fill("100.1");
     assert.ok(await fieldError(perfectRate));
@@ -1192,14 +1261,14 @@ try {
     }
     await expectPreviousRun(false);
     await chooseEvent("3");
-    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
+    await openStep("歌曲");
     await perfectRate.fill("100");
     await openCalculate();
     await expectPreviousRun(false);
     await chooseEvent("1");
     await expectPreviousRun(true);
     for (const [live, visible] of [["协力演出", false], ["自由演出", true]]) {
-      await page.getByRole("tab", { name: "演出", exact: true }).click();
+      await openStep("演出");
       await page.getByRole("button", { name: live, exact: true }).click();
       await openCalculate();
       await expectPreviousRun(visible);
@@ -1209,18 +1278,18 @@ try {
     await chooseProfile("Fixture CN");
     await expectPreviousRun(true);
     for (const [action, visible] of [["添加当期卡牌", false], ["清除所有临时卡牌", true]]) {
-      await page.getByRole("tab", { name: "卡牌", exact: true }).click();
+      await openStep("卡牌");
       await page.getByRole("button", { name: action, exact: true }).click();
       await openCalculate();
       await expectPreviousRun(visible);
     }
-    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await openStep("歌曲");
     const songSearch = page.getByRole("searchbox", { name: "歌曲搜索" });
     await songSearch.fill("#2");
     await songSearch.press("Enter");
     await openCalculate();
     await expectPreviousRun(true);
-    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await openStep("歌曲");
     await songSearch.fill("");
     await songSearch.press("Enter");
     await openCalculate();
@@ -1341,16 +1410,16 @@ try {
     await approachBoost.uncheck();
 
     async function chooseProfile(name) {
-      await page.getByRole("tab", { name: "卡牌", exact: true }).click();
+      await openStep("卡牌");
       await page.getByRole("button", { name: new RegExp(name) }).click();
       await openCalculate();
     }
     async function chooseEvent(id) {
-      await page.getByRole("tab", { name: "活动", exact: true }).click();
+      await openStep("活动");
       await page.getByRole("combobox", { name: "活动选择" }).selectOption(id);
       await openCalculate();
     }
-    const liveTab = page.getByRole("tab", { name: "演出",exact:true});
+
     async function checkLiveTypeLayout(count) {
       const previous = page.viewportSize();
       const row = page.getByRole("group", {name:"类型", exact:true});
@@ -1381,20 +1450,20 @@ try {
       await page.setViewportSize(previous);
     }
     await chooseEvent("1");
-    await liveTab.click();
+    await openStep("演出");
     await page.getByRole("button", {name:"协力演出", exact:true}).click();
     await checkLiveTypeLayout(2);
     const liveTypes = page.getByRole("group", { name: "类型", exact: true });
     for (const [id, name] of [["2", "竞演演出"], ["5", "团队演出"], ["4", "巡回演出"]]) {
       await chooseEvent(id);
-      await liveTab.click();
+      await openStep("演出");
       const selected = liveTypes.getByRole("button", { name, exact: true, pressed: true });
       await selected.click();
       assert.equal(await liveTypes.getByRole("button").count(), 1);
       assert.equal(await selected.locator("..").evaluate(frame => getComputedStyle(frame).borderTopWidth), "1px");
     }
     await chooseEvent("1");
-    await liveTab.click();
+    await openStep("演出");
     assert.equal(await liveTypes.getByRole("button", { name: "协力演出" }).getAttribute("aria-pressed"), "true",
       "visiting fixed live types preserves the user's prior choice");
     const averagePower = page.getByRole("textbox", {name:"平均综合力"});
@@ -1407,11 +1476,13 @@ try {
     await openCalculate();
     assert.ok(await submit.isDisabled());
     await panel.getByRole("button", {name:"队友综合力超出范围"}).click();
+    await waitForStep();
     await averagePower.fill("380000");
     assert.equal(await averagePower.inputValue(), "380,000");
     await averagePower.fill("");
     assert.equal(await averagePower.getAttribute("aria-invalid"), null);
     const roomViewport = page.viewportSize();
+    await waitForStep();
     await page.setViewportSize({width:375, height:844});
     const liveChoice = await page.getByRole("button", {name:"自由演出", exact:true}).boundingBox();
     const roomPower = await page.locator(".team-builder-room input").boundingBox();
@@ -1424,7 +1495,7 @@ try {
     for (const name of ["协力演出", "挑战演出"]) {
       const challenge = name === "挑战演出";
       if (challenge) await maximizeMode.click();
-      await liveTab.click();
+      await openStep("演出");
       for (const option of ["自由演出", "协力演出", "挑战演出"]) assert.ok(await page.getByRole("button", {name:option,exact:true}).isEnabled());
       if (challenge) await checkLiveTypeLayout(3);
       await page.getByRole("button", {name,exact:true}).click();
@@ -1508,10 +1579,10 @@ try {
         await captain(2).selectOption("101");
         assert.ok(!await condition.first().isChecked(), "switching skills retains that captain's preference");
         await chooseProfile("Fixture JP");
-        await liveTab.click();
+        await openStep("演出");
         assert.equal(await condition.count(), 1, "the attribute bonus equals the base score on JP");
         await chooseProfile("Fixture CN");
-        await liveTab.click();
+        await openStep("演出");
         assert.equal(await condition.count(), 2);
         await condition.first().check();
         await captain(2).selectOption("1");
@@ -1519,6 +1590,21 @@ try {
       }
       await openCalculate();
       assert.ok(await controlMode.isEnabled());
+      if (challenge) {
+        await submit.click();
+        const cp = panel.locator(".team-builder-result-option").filter({has: page.getByRole("button",{name:"1600",exact:true})});
+        await cp.waitFor();
+        const previous = page.viewportSize();
+        for (const width of [320,360,375,390]) {
+          await page.setViewportSize({width,height:844});
+          const tops = await cp.locator("button").evaluateAll(items => items.map(b => b.getBoundingClientRect().top));
+          assert.equal(tops.length,4);
+          assert.equal(new Set(tops).size,1,`all CP settings fit on one row at ${width}px`);
+        }
+        await cp.getByRole("button",{name:"400",exact:true}).click();
+        assert.equal(await cp.getByRole("button",{name:"400",exact:true}).getAttribute("aria-pressed"),"true");
+        await page.setViewportSize(previous);
+      }
       assert.equal(await page.getByText("前往演出选择自由演出", {exact:true}).count(), 0);
       assert.equal(await notice.count(), 0);
       if (challenge) await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1539,7 +1625,7 @@ try {
       await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "控分");
       assert.equal(await maximizeMode.getAttribute("aria-pressed"), "true");
       assert.equal(await controlMode.getAttribute("aria-pressed"), "false");
-      await liveTab.click();
+      await openStep("演出");
       assert.equal(await page.getByRole("button", {name,exact:true}).getAttribute("aria-pressed"), "true");
       await page.getByRole("button", {name:"自由演出",exact:true}).click();
       await openCalculate();
@@ -1549,6 +1635,7 @@ try {
     }
     await chooseEvent("1");
     async function scoreControlLayout() {
+      await waitForStep();
       const previous = page.viewportSize();
       const layouts = [];
       for (const width of [1600, 1280, 390]) {
@@ -1682,8 +1769,8 @@ try {
       "ordinary and medley score control share panel widths and field placement at each breakpoint");
     assert.equal(await settlement.getByRole("button").count(), 0);
     assert.equal(await autoRemaining.inputValue(), "1");
-    const songTab = page.getByRole("tab", { name: "歌曲", exact: true });
-    await songTab.click();
+
+    await openStep("歌曲");
     await page.getByText("第 1 首", { exact: true }).waitFor();
     await page.getByRole("searchbox", { name: "歌曲搜索", exact: true }).waitFor();
     await page.getByRole("tabpanel").getByText("%", { exact: true }).waitFor();
@@ -1721,20 +1808,20 @@ try {
     const optionRows = await panel.locator("fieldset > .team-builder-field").evaluateAll(fields =>
       fields.map(field => field.getBoundingClientRect().top));
     assert.equal(new Set(optionRows).size, 4, "each full-medley parameter has its own row");
-    await songTab.click();
+    await openStep("歌曲");
     await page.getByText("第 2 首", { exact: true }).waitFor();
     await page.getByText("第 3 首", { exact: true }).waitFor();
-    await calculateTab.click();
+    await openCalculate();
     await controlMode.click();
     assert.deepEqual(await firstSongPosition(), controlSongPosition);
-    await songTab.click();
+    await openStep("歌曲");
     await page.getByRole("button", { name: /第 2 首/ }).click();
     const medleySongOptions = page.locator(".team-builder-song-picker").getByRole("option");
     const originalSong = await medleySongOptions.and(page.locator('[aria-selected="true"]')).getAttribute("title");
     await page.locator(".team-builder-song-picker").getByRole("option", { selected: false }).first().click();
     await openCalculate();
     await expectPreviousRun(false);
-    await songTab.click();
+    await openStep("歌曲");
     await page.getByRole("button", { name: /第 2 首/ }).click();
     await page.getByTitle(originalSong, { exact: true }).and(medleySongOptions).click();
     await openCalculate();
@@ -1744,12 +1831,12 @@ try {
     assert.equal(await autoRemaining.inputValue(), "1");
     await autoRemaining.fill("0");
     await targetPt.fill("122");
-    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await openStep("歌曲");
     await checkOutsideField(perfectRate, page.getByText("Perfect率", { exact: true }));
     await checkOutsideField(perfectRate, page.getByRole("tabpanel").getByText("%", { exact: true }));
     await checkOutsideField(page.getByRole("searchbox"), page.getByText("歌曲搜索", { exact: true }));
     await perfectRate.fill("98.5");
-    await calculateTab.click();
+    await openCalculate();
     await submit.click();
     await page.getByText(/期望分 · 98\.5% PERFECT/).waitFor();
 
@@ -1782,7 +1869,7 @@ try {
           });
           window.rosterObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
         });
-        await page.getByRole("tab", { name: tab,exact:true}).click();
+        await openStep(tab);
         if (tab === "活动") await page.getByText("V1", {exact:true}).waitFor();
         if (tab === "歌曲") await page.getByRole("status").getByText("该谱面适合控分", { exact: true }).waitFor();
         if (tab === "卡牌") {
@@ -1844,7 +1931,7 @@ try {
     api.set("/api/account/game-profiles/fixture/payload", { compressed });
     await page.reload();
     await chooseEvent("8");
-    await page.getByRole("tab", { name: "卡牌", exact: true }).click();
+    await openStep("卡牌");
     await page.getByRole("button", { name: "排除卡牌", exact: true }).first().click();
     await openCalculate();
     await submit.click();
@@ -1916,7 +2003,7 @@ try {
     }, { times: 1 });
     for (const [level, text] of [["Normal", "只适合自动控分"], ["Hard", "不适合控分"], ["Expert", null]]) {
       await currentPt.fill("0");
-      await songTab.click();
+      await openStep("歌曲");
       await page.getByRole("radio").and(page.locator(`[title^="${level} "]`)).click();
       await openCalculate();
       await targetPt.fill("0");
@@ -1974,7 +2061,7 @@ try {
     const suitable = page.getByRole("status").getByText("该谱面适合控分", { exact: true });
     assert.equal(await suitable.count(), 0);
     await maximizeMode.click();
-    await songTab.click();
+    await openStep("歌曲");
     await suitable.waitFor();
     const expert = page.getByRole("radio", { name: /^Expert / });
     await expert.focus();
@@ -2082,13 +2169,13 @@ try {
     await selectDifficulty("Easy");
     await openCalculate();
     await submit.waitFor();
-    await songTab.click();
+    await openStep("歌曲");
     assert.equal(await suitable.count(), 0);
     assert.equal(await warning.count(), 0);
     api.set("/api/bandori/charts/2/expert", { chart: chord });
     await chooseEvent("4");
     await controlMode.click();
-    await songTab.click();
+    await openStep("歌曲");
     await page.getByRole("button", { name: /第 1 首/ }).click();
     await suitable.waitFor();
     await page.getByRole("button", { name: /第 2 首/ }).click();
@@ -2237,9 +2324,9 @@ try {
       [i + 1, {...musicMaster[i + 1], musicTitle:Array(4).fill(title)}])));
     await page.reload();
     await chooseEvent("6");
-    await liveTab.click();
+    await openStep("演出");
     await page.getByRole("button", {name:"挑战演出", exact:true}).click();
-    await page.getByRole("tab", {name:"歌曲", exact:true}).click();
+    await openStep("歌曲");
     const quickPickRow = page.getByRole("group", {name:"活动曲目", exact:true});
     const buttons = quickPickRow.getByRole("button");
     await buttons.last().waitFor();
@@ -2288,7 +2375,7 @@ try {
     });
     await page.reload();
     await chooseEvent("1");
-    await liveTab.click();
+    await openStep("演出");
     await page.getByRole("button", { name: "自由演出", exact: true }).click();
     await chooseProfile("Fixture CN");
     await maximizeMode.click();
@@ -2316,7 +2403,7 @@ try {
       localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), perfectRate: "99.9876" }));
     });
     await page.reload();
-    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await openStep("歌曲");
     assert.equal(await perfectRate.inputValue(), "99.9876");
     await perfectRate.press("End");
     await perfectRate.press("Backspace");

@@ -1,33 +1,36 @@
 import { measureSectionTab, sectionIndicatorTransform } from "@/components/SectionTabs";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { bindTabSwipe, getTabSlideTiming, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
+import { bindTabSwipe, getTabSlideTiming, lockTabControls, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
 
 function ignoreSwipe(target: Element, root: HTMLElement, event: PointerEvent) {
   // Leave the screen edges to browser history, and editing controls to their own gestures.
   if (event.clientX < 20 || event.clientX > document.documentElement.clientWidth - 20 ||
-      target.closest("input, textarea, select, summary, [contenteditable=true], [role=slider], [role=dialog], header[data-editing=true], [data-sort-id], [data-edit-draggable], button:not([role=tab]):not([data-song-title])")) return true;
+      target.closest("input, textarea, select, summary, [contenteditable=true], [role=slider], [role=dialog], button:not([role=tab]):not([data-song-title])")) return true;
   for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
   }
   return false;
 }
 
-export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
-  const tabs = useMemo(() => ["home", ...(hasDetails ? ["details"] : []), ...(isOwner ? ["settings"] : [])], [hasDetails, isOwner]);
-  const [tab, setTab] = useState("home");
-  const [tapTarget, setTapTarget] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string[]>([]);
-  const originTab = tabs.includes(tab) ? tab : "home";
+export function useSlidingTabs<T extends string>(tabs: readonly T[], { ready = true, allowSwipe = true, ignoreSelector }: {
+  ready?: boolean;
+  allowSwipe?: boolean;
+  ignoreSelector: string;
+}) {
+  const [tab, setTab] = useState(tabs[0]);
+  const [tapTarget, setTapTarget] = useState<T | null>(null);
+  const [preview, setPreview] = useState<T[]>([]);
+  const originTab = tabs.includes(tab) ? tab : tabs[0];
   const selectedTab = tapTarget && tabs.includes(tapTarget) ? tapTarget : originTab;
   const root = useRef<HTMLDivElement>(null);
   const scrollOffsets = useRef(new Map<string, number>());
   const pendingScroll = useRef<number | null>(null);
-  const select = useRef<(name: string, immediate?: boolean) => void>(() => {});
+  const select = useRef<(name: T, immediate?: boolean) => void>(() => {});
   const swipeMotion = useRef<TabSwipeMotion>(null);
   useLayoutEffect(() => {
     const main = root.current;
-    if (!main || tabs.length < 2) return;
+    if (!main || !ready || tabs.length < 2) return;
     const viewport = main.querySelector<HTMLElement>("[data-tab-panels]")!;
     const panels = Array.from(viewport.children) as HTMLElement[];
     const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>('[role="tablist"] > button'));
@@ -41,7 +44,7 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
       if (window.scrollY < pendingScroll.current - 1) clampedScroll = window.scrollY;
       pendingScroll.current = null;
     }
-    const targetScroll = (name: string) => {
+    const targetScroll = (name: T) => {
       const origin = scrollOrigin();
       if (window.scrollY < origin && window.scrollY !== clampedScroll) return window.scrollY;
       return origin + (scrollOffsets.current.get(name) ?? 0);
@@ -53,6 +56,7 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
     let first = index;
     let last = index;
     let animations: Animation[] = [];
+    let unlock: (() => void) | undefined;
     const measureTabs = () => buttons.map(measureSectionTab);
     let bounds = measureTabs();
     const underline = (at: number) => {
@@ -83,14 +87,8 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
     indicator.style.transform = underline(index);
 
     const begin = () => {
-      if (animations.length) {
-        // A new drag or tap takes over at the frame currently on screen.
-        const x = new DOMMatrixReadOnly(getComputedStyle(panels[index]).transform).m41;
-        const at = Math.max(0, Math.min(pages.length - 1, pages.indexOf(index) - x / viewport.clientWidth));
-        stop();
-        paint(at);
-      }
       if (!viewport.hasAttribute("data-sliding")) {
+        unlock = lockTabControls(main);
         viewport.style.setProperty("--swipe-visible-height", Math.max(0, window.innerHeight - Math.max(0, viewport.getBoundingClientRect().top)) + "px");
         panels.forEach((panel, i) => {
           if (i !== index) panel.style.top = `${window.scrollY - targetScroll(tabs[i])}px`;
@@ -118,8 +116,11 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
         if (panels[index].contains(document.activeElement)) buttons[next].focus({ preventScroll: true });
       }
       // Exchange the in-flow panel before releasing the animation's final frame.
+      const release = unlock;
+      unlock = undefined;
       flushSync(() => { setTab(tabs[next]); setTapTarget(null); setPreview([]); });
       if (next === index) { reset(); indicator.style.transform = underline(index); }
+      release?.();
     };
     const settle = (slot: number) => {
       const next = pages[slot];
@@ -146,23 +147,13 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
     };
     select.current = (name, immediate) => {
       const next = tabs.indexOf(name);
-      if (next < 0) return;
-      setTapTarget(next === index ? null : name);
+      if (next < 0 || next === index || main.hasAttribute("data-tab-switching")) return;
+      setTapTarget(name);
       if (immediate || reduced.matches) { commit(next); return; }
-      if (!viewport.hasAttribute("data-sliding") && Math.abs(next - index) > 1) {
+      if (Math.abs(next - index) > 1) {
         // A direct tap only needs two neighboring visual slots, regardless of label distance.
         pages = [Math.min(index, next), Math.max(index, next)];
         first = last = position = pages.indexOf(index);
-      } else if (!pages.includes(next)) {
-        // Explicitly selecting the skipped tab mid-slide keeps both painted panels in place.
-        begin();
-        if (position < (pages.length - 1) / 2) {
-          pages = [next, ...pages];
-          first++; last++; position++;
-        } else {
-          pages = [...pages, next];
-        }
-        paint(position);
       }
       settle(pages.indexOf(next));
     };
@@ -176,15 +167,18 @@ export function useProfileTabs(hasDetails: boolean, isOwner: boolean) {
       },
       onEnd: slot => settle(Math.min(slot, pages.length - 1)),
     };
-    return () => { resize.disconnect(); reset(); indicator.style.transform = ""; };
-  }, [tabs, originTab]);
+    return () => { resize.disconnect(); reset(); unlock?.(); indicator.style.transform = ""; };
+  }, [tabs, originTab, ready]);
   useLayoutEffect(() => {
     const main = root.current;
-    if (!main || tabs.length < 2) return;
+    if (!main || !ready || !allowSwipe || tabs.length < 2) return;
     return bindTabSwipe(main.closest("main") ?? main, tabs.length, {
-      viewport: main.querySelector<HTMLElement>("[data-tab-panels]")!, ignore: ignoreSwipe, motion: () => swipeMotion.current!,
+      viewport: main.querySelector<HTMLElement>("[data-tab-panels]")!,
+      isLocked: () => main.hasAttribute("data-tab-switching"),
+      ignore: (target, bar, event) => !!target.closest(ignoreSelector) || ignoreSwipe(target, bar, event),
+      motion: () => swipeMotion.current!,
     });
-  }, [tabs]);
-  return { root, tabs, selectedTab, isVisible: (name: string) => name === originTab || preview.includes(name),
-    selectTab: (name: string, immediate?: boolean) => select.current(name, immediate) };
+  }, [tabs, ready, allowSwipe, ignoreSelector]);
+  return { root, selectedTab, isVisible: (name: T) => name === originTab || preview.includes(name),
+    selectTab: (name: T, immediate?: boolean) => select.current(name, immediate) };
 }

@@ -45,9 +45,6 @@
 .mobileInfo{display:none}
 .columns{display:grid;grid-template-columns:minmax(0,1fr) 256px;gap:24px;margin-top:20px;align-items:start}
 .main{min-width:0;container-type:inline-size}
-.panels{position:relative;display:flow-root;overflow-x:clip;overflow-anchor:none}
-.panels[data-sliding]{overflow:clip;min-height:var(--swipe-visible-height)}
-.panels[data-sliding]>.panel:not([data-slide-origin]){position:absolute;inset-inline:0}
 .panel{background:var(--theme-color-panel-background);padding:16px;margin-top:12px}
 .panel[data-empty=true]:empty{display:none}
 .sidebar{background:var(--theme-color-panel-background);padding:16px}

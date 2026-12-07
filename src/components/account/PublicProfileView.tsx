@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
 import { EyeOff } from "lucide-react";
-import { useProfileTabs } from "./useProfileTabs";
+import { useSlidingTabs } from "@/hooks/useSlidingTabs";
 import { resetCollectionOnReload } from "./useCollectionNavigation";
 import ProfileHeader, { ProfileInfo } from "./ProfileHeader";
 import ProfileFavorites from "./ProfileFavorites";
@@ -99,7 +99,12 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
       : { displayDegree: { server: fields.displayDegreeServer, degreeId: fields.displayDegreeId, degreeEffectId: fields.displayDegreeEffectId } };
     setProfile(current => current && { ...current, ...change });
   };
-  const { root, tabs, selectedTab, isVisible, selectTab } = useProfileTabs(Boolean(profile?.bindings.length), Boolean(profile?.isOwner));
+  const hasDetails = Boolean(profile?.bindings.length);
+  const isOwner = Boolean(profile?.isOwner);
+  const tabs = useMemo(() => ["home", ...(hasDetails ? ["details"] : []), ...(isOwner ? ["settings"] : [])], [hasDetails, isOwner]);
+  const { root, selectedTab, isVisible, selectTab } = useSlidingTabs(tabs, {
+    ignoreSelector: "header[data-editing=true], [data-sort-id], [data-edit-draggable]",
+  });
   if (!profile) return <main className={styles.loading}>{failed ? <LoadingError onRetry={() => { setFailed(false); setRetry(n => n + 1); }} /> : <LoadingIndicator label={commonT("states.loading")} />}</main>;
   const degree = degreesByServer.get(profile.displayDegree.server)?.get(profile.displayDegree.degreeId) ?? null;
   const needsTitleCatalog = profile.bindings.some(account =>
@@ -115,7 +120,7 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
               if (next >= 0) { e.preventDefault(); selectTab(tabs[next], true); document.getElementById(`profile-tab-${tabs[next]}`)?.focus({preventScroll: true}); }
             }}>{index === 0 && <SectionTabIndicator />}</SectionTab>)}
         </SectionTabs>
-        <div className={styles.panels} data-tab-panels>
+        <div data-tab-panels>
           <div id="profile-panel-home" role="tabpanel" aria-labelledby="profile-tab-home" className={styles.panel} data-empty="true" inert={selectedTab !== "home"} aria-hidden={selectedTab !== "home"} hidden={!isVisible("home")}>
             <ProfileFavorites profile={profile} viewerId={viewerId} homeVisible={selectedTab === "home"} editable={profile.isOwner && !ownProfileError && ownProfile?.emailVerified} />
           </div>

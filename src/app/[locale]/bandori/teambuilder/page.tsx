@@ -30,6 +30,7 @@ import { parseBandoriSongsPageFilter } from "@/lib/bandori/songs/catalog";
 import BandoriPageShell from "../BandoriPageShell";
 import { useEventKeyboardViewport } from "../events/useEventKeyboardViewport";
 import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
+import { useSlidingTabs } from "@/hooks/useSlidingTabs";
 import "./team-builder.css";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import BandoriEventBonusPanel from "@/components/bandori/BandoriEventBonusPanel";
@@ -1721,15 +1722,26 @@ function getCardCharacterLabel(
   return pickBandoriCharacterDisplayName(character, preferredServer, contextServer);
 }
 
-type TeamBuilderPanelProps = {
-  userId: string;
-  renderNavigation: (submitting: boolean) => ReactNode;
-  activeStep: StepId;
-  setActiveStep: (step: StepId) => void;
-  selectStep: (step: StepId) => void;
-};
+function StepNavigation({ disabled = false, submitting = false }: { disabled?: boolean; submitting?: boolean }) {
+  const t = useTranslations("bandori.teamBuilder.steps");
+  return (
+    <header className="hhwx-panel border border-b-0">
+      <Tabs.List asChild aria-labelledby="team-builder-title">
+        <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
+          {STEPS.map((id, index) => (
+            <Tabs.Trigger key={id} asChild value={id} disabled={disabled || (submitting && id !== "calculate")} data-team-step={id}>
+              <SectionTab label={t(id)} icon={STEP_ICONS[id]}>
+                {index === 0 && <SectionTabIndicator />}
+              </SectionTab>
+            </Tabs.Trigger>
+          ))}
+        </SectionTabs>
+      </Tabs.List>
+    </header>
+  );
+}
 
-function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
+function TeamBuilderPanel({ userId }: { userId: string }) {
   useEventKeyboardViewport();
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
@@ -1856,6 +1868,9 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
   const invalidThreshold = minLeaderThreshold === null || minPowerThreshold === null;
   const [pendingCalculation, setPendingCalculation] = useState<{ clock: SearchPhase; limitSeconds: number } | null>(null);
   const submitting = pendingCalculation !== null;
+  const { root, selectedTab: activeStep, selectTab: setActiveStep, isVisible } = useSlidingTabs(STEPS, {
+    ready: !loading && !error, allowSwipe: !submitting, ignoreSelector: "a, label, [role=listbox], [popover]",
+  });
   const [calculationNow, setCalculationNow] = useState(0);
   const [finishedElapsedMs, setFinishedElapsedMs] = useState<number | null>(null);
   const [lastSetupKey, setLastSetupKey] = useState<string | null>(null);
@@ -2911,14 +2926,29 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
     </div>;
   }
 
+  const nextStep = STEPS[STEPS.indexOf(activeStep) + 1];
+  function selectStep(step: StepId) {
+    setActiveStep(step);
+    root.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus();
+  }
+  function stepPanel(step: StepId) {
+    return {
+      value: step,
+      forceMount: isVisible(step) || undefined,
+      inert: step !== activeStep,
+      "aria-hidden": step !== activeStep,
+    };
+  }
+
   const isEditingTemporaryCardPersisted = editingTemporaryCard
     ? cardPreferences.temporaryCards.some((card) => card.instanceId === editingTemporaryCard.instanceId)
     : false;
 
   return (
-    <>
-      {renderNavigation(submitting)}
-      <Tabs.Content value="event" className="space-y-3 focus-visible:-outline-offset-2">
+    <Tabs.Root ref={root} value={activeStep} onValueChange={value => setActiveStep(value as StepId)}>
+      <StepNavigation submitting={submitting} />
+      <div data-tab-panels>
+        <Tabs.Content {...stepPanel("event")} className="space-y-3 focus-visible:-outline-offset-2">
           <BandoriEventSwitcher
             headingAs="h2"
             server={3}
@@ -2940,9 +2970,9 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
             showParameter={shouldShowParameterBonus(selectedEventType)}
             scoreFormulaLabel={`V${eventFormula + 1}`}
           />
-      </Tabs.Content>
+        </Tabs.Content>
 
-      <Tabs.Content value="live" className="team-builder-step hhwx-panel border">
+        <Tabs.Content {...stepPanel("live")} className="team-builder-step hhwx-panel border">
           <FieldRow label={labelsT("type")} group className="team-builder-live-type team-builder-content-inset">
             <Segment value={liveType} options={availableLiveTypes} onChange={updateLiveType} labels={liveTypeLabels} />
           </FieldRow>
@@ -2959,9 +2989,9 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
               skills={data.skills}
             />
           ) : null}
-      </Tabs.Content>
+        </Tabs.Content>
 
-      <Tabs.Content value="song" className="team-builder-step team-builder-song-step hhwx-panel border">
+        <Tabs.Content {...stepPanel("song")} className="team-builder-step team-builder-song-step hhwx-panel border">
         <TeamBuilderSongPicker
           music={data.songs}
           preferredServer={preferredServer}
@@ -3020,9 +3050,9 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
             </EventSongOptions>
           )}
         </TeamBuilderSongPicker>
-      </Tabs.Content>
+        </Tabs.Content>
 
-      <Tabs.Content value="profile" className="team-builder-step hhwx-panel border">
+        <Tabs.Content {...stepPanel("profile")} className="team-builder-step hhwx-panel border">
           {allProfiles.length === 0 && (
             <div className="team-builder-content-inset flex flex-wrap items-center gap-3 py-3 text-sm">
               <span>{gameProfilesT("list.empty")}</span>
@@ -3078,9 +3108,9 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
               onBulkSetExcludedCards={bulkSetExcludedCards}
             />
           ) : null}
-      </Tabs.Content>
+        </Tabs.Content>
 
-      <Tabs.Content value="calculate" className="team-builder-step hhwx-panel border">
+        <Tabs.Content {...stepPanel("calculate")} className="team-builder-step hhwx-panel border">
           <div className="team-builder-setup">
             <dl className="team-builder-summary grid gap-2 rounded-2xl border border-[var(--theme-color-border-subtle)] team-builder-inset sm:grid-cols-3 sm:gap-4">
               <div className="team-builder-summary-row">
@@ -3438,8 +3468,8 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
               </div>
             </div>
           ) : null}
-      </Tabs.Content>
-
+        </Tabs.Content>
+      </div>
       {isCardPickerOpen ? (
         <DynamicBandoriCardPickerDialog
           isOpen={isCardPickerOpen}
@@ -3483,47 +3513,25 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
         />
       ) : null}
 
-      {STEPS.map((step, index) => activeStep === step && STEPS[index + 1] && (
-        <div key={step} className="flex justify-end py-4 sm:py-2">
+      <div className={nextStep ? "flex justify-end py-4 sm:py-2" : undefined}>
+        {nextStep && (
           <button type="button" className="hhwx-button hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
-            onClick={() => selectStep(STEPS[index + 1])}>
-            {labelsT("nextStep", { step: stepsT(STEPS[index + 1]) })}
+            onClick={() => selectStep(nextStep)}>
+            {labelsT("nextStep", { step: stepsT(nextStep) })}
           </button>
-        </div>
-      ))}
-    </>
+        )}
+      </div>
+    </Tabs.Root>
   );
 }
 
 export default function BandoriTeamBuilderPage() {
   const t = useTranslations("bandori.teamBuilder");
-  const stepsT = useTranslations("bandori.teamBuilder.steps");
   const statesT = useTranslations("bandori.teamBuilder.states");
   const { userId, authReady, profile, loadingProfile, profileError, loadProfile } = useLocalizedAccountProfile();
 
-  const [activeStep, setActiveStep] = useState<StepId>("event");
-  const tabsRef = useRef<HTMLDivElement>(null);
-  function selectStep(step: StepId) {
-    setActiveStep(step);
-    tabsRef.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus();
-  }
   const loadingAccount = !authReady || loadingProfile;
   const canUseCalculator = !!userId && !profileError && !!profile?.emailVerified;
-  const renderNavigation = (submitting: boolean) => (
-    <header className="hhwx-panel border border-b-0">
-      <Tabs.List asChild ref={tabsRef} aria-labelledby="team-builder-title">
-        <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
-          {STEPS.map((id, index) => (
-            <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator || (submitting && id !== "calculate")} data-team-step={id}>
-              <SectionTab label={stepsT(id)} icon={STEP_ICONS[id]}>
-                {index === 0 && <SectionTabIndicator selection={activeStep} />}
-              </SectionTab>
-            </Tabs.Trigger>
-          ))}
-        </SectionTabs>
-      </Tabs.List>
-    </header>
-  );
 
   return (
     <BandoriPageShell spaced={false}>
@@ -3531,32 +3539,28 @@ export default function BandoriTeamBuilderPage() {
         <h1 className="sr-only" id="team-builder-title">{t("title")}</h1>
         {loadingAccount ? (
           <div className="hhwx-panel border"><AccountLoadingState message={statesT("loadingAccount")} /></div>
+        ) : canUseCalculator ? (
+          <TeamBuilderPanel key={userId} userId={userId} />
         ) : (
-          <Tabs.Root value={activeStep} onValueChange={(value) => setActiveStep(value as StepId)}>
-            {canUseCalculator ? (
-              <TeamBuilderPanel key={userId} userId={userId} renderNavigation={renderNavigation} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
-            ) : (
-              <>
-                {renderNavigation(false)}
-                <Tabs.Content value={activeStep} className="hhwx-panel border">
-                  {!userId ? (
-                    <AccountSignInState nextPath="/bandori/teambuilder" />
-                  ) : profileError ? (
-                    <LoadingError onRetry={() => void loadProfile()} className="py-12" />
-                  ) : (
-                    <section className="m-3 border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-3 sm:m-6 sm:p-4">
-                      <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
-                      <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
-                      <div className="mt-5">
-                        <Link href="/account/email" className="hhwx-accent-button">
-                          {t("verifyAction")}
-                        </Link>
-                      </div>
-                    </section>
-                  )}
-                </Tabs.Content>
-              </>
-            )}
+          <Tabs.Root value="event">
+            <StepNavigation disabled />
+            <Tabs.Content value="event" className="hhwx-panel border">
+              {!userId ? (
+                <AccountSignInState nextPath="/bandori/teambuilder" />
+              ) : profileError ? (
+                <LoadingError onRetry={() => void loadProfile()} className="py-12" />
+              ) : (
+                <section className="m-3 border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-3 sm:m-6 sm:p-4">
+                  <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyTitle")}</h2>
+                  <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">{t("verifyDescription")}</p>
+                  <div className="mt-5">
+                    <Link href="/account/email" className="hhwx-accent-button">
+                      {t("verifyAction")}
+                    </Link>
+                  </div>
+                </section>
+              )}
+            </Tabs.Content>
           </Tabs.Root>
         )}
       </main>

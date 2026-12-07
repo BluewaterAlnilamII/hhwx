@@ -114,6 +114,8 @@ If an image fails, the failed image and all unattempted items in that submission
 
 Closing retains all loaded records, scroll anchors and account drafts, unsubscribes full messages and releases recreatable media. Hiding does not disconnect; logout/account changes clear memory. Only the read cursor is persisted locally.
 
+The message list uses the browser's native touch scrolling at both ends.
+
 Business API fetches have a 30-second deadline; direct image PUTs have a five-minute deadline. A send timeout enters the existing failed/manual-retry state with the same request UUID, releasing the active queue instead of waiting indefinitely. A lost PUT response still uses the existing conditional PUT/HEAD recovery. No polling or automatic delivery retry is added.
 
 The saved-message list is memoized so draft typing does not rerender it; an own live publication is applied once, while early confirmations during history loading retain their buffered reconciliation path.

@@ -20,6 +20,8 @@ export type ReactionChipProps = {
   onPreview?: (emojiKey: string) => Promise<CommentReactionSummary>;
 };
 
+let closeActivePreview: (() => void) | undefined;
+
 export function ReactionChip({ reaction, disabled, onToggle, onViewAll, onPreview }: ReactionChipProps) {
   const t = useTranslations("comments");
   const containerRef = useRef<HTMLSpanElement>(null);
@@ -105,6 +107,12 @@ export function ReactionChip({ reaction, disabled, onToggle, onViewAll, onPrevie
     const tooltip = tooltipRef.current;
     if (!tooltip) return;
 
+    closeActivePreview?.();
+    const close = () => {
+      tooltip.hidePopover?.();
+      setTooltipReaction(null);
+    };
+    closeActivePreview = close;
     tooltip.showPopover?.();
 
     let frame = 0;
@@ -123,6 +131,7 @@ export function ReactionChip({ reaction, disabled, onToggle, onViewAll, onPrevie
     return () => {
       window.cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      if (closeActivePreview === close) closeActivePreview = undefined;
       tooltip.hidePopover?.();
       window.removeEventListener("resize", scheduleUpdate);
       window.removeEventListener("scroll", scheduleUpdate, true);

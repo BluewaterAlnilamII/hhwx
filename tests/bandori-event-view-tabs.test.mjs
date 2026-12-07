@@ -3,7 +3,7 @@ import test from "node:test";
 import { getEventTabsCollapseProgress, getEventViewScrollTarget } from "../src/app/[locale]/bandori/events/EventViewTabs.tsx";
 import { bindTabSwipe } from "../src/lib/bind-tab-swipe.ts";
 
-function tabs(context, value = "tracker", mobile = true, origin = value === "info" ? 1 : 0) {
+function tabs(context, value = "tracker", mobile = true) {
   const listeners = new Map();
   const captures = new Set();
   const changes = [];
@@ -19,7 +19,7 @@ function tabs(context, value = "tracker", mobile = true, origin = value === "inf
     removeEventListener: type => listeners.delete(type),
   };
   const motion = {
-    onStart: () => origin,
+    onStart: () => value === "info" ? 1 : 0,
     onProgress: position => positions.push(position),
     onEnd: index => {
       const view = ["tracker", "info"][index];
@@ -27,7 +27,7 @@ function tabs(context, value = "tracker", mobile = true, origin = value === "inf
       if (view !== value) changes.push(view);
     },
   };
-  const cleanup = bindTabSwipe(bar, 2, { ignore: () => false, motion: () => motion });
+  const cleanup = bindTabSwipe(bar, 2, { isLocked: () => Boolean(bar.locked), ignore: () => false, motion: () => motion });
   context.after(cleanup);
   return { bar, changes, positions, endings, captures, listeners, cleanup,
     emit(type, detail = {}) {
@@ -68,12 +68,16 @@ test("short drags snap back without selecting a tab or triggering a click", cont
   assert.equal(t.emit("click", { detail: 1 }).prevented, true);
 });
 
-test("a short or cancelled second gesture settles on the page visible at pickup", context => {
-  for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    const t = tabs(context, "tracker", true, .8);
-    t.emit("pointerdown"); t.emit("pointermove", {clientX: 185}); t.emit(end, {clientX: 185});
-    assert.deepEqual(t.endings, ["info"]);
-  }
+test("a gesture begun during a transition stays ignored after the panel settles", context => {
+  const t = tabs(context);
+  t.bar.locked = true;
+  t.emit("pointerdown");
+  t.bar.locked = false;
+  t.emit("pointermove", {clientX: 90}); t.emit("pointerup", {clientX: 90});
+  assert.deepEqual(t.positions, []);
+  assert.deepEqual(t.endings, []);
+  t.emit("pointerdown"); t.emit("pointermove", {clientX: 90}); t.emit("pointerup", {clientX: 90});
+  assert.deepEqual(t.changes, ["info"]);
 });
 
 test("vertical gestures, ordinary taps, and keyboard clicks retain their own behavior", context => {

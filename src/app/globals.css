@@ -198,9 +198,6 @@
     pointer-events: none;
     transition-property: none;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .hhwx-section-tab-indicator[data-follow-selection] { transition-property: transform; }
-  }
 
   .hhwx-field {
     @apply h-control rounded-xl border px-3 py-0 text-sm font-normal;
@@ -533,6 +530,15 @@
   .hhwx-event-badge {
     @apply inline-flex h-control items-center rounded-full border px-3 text-sm leading-5 font-semibold;
   }
+
+  [data-tab-panels] {
+    position: relative;
+    display: flow-root;
+    overflow-x: clip;
+    overflow-anchor: none;
+  }
+  [data-tab-panels][data-sliding] { overflow: clip; min-height: var(--swipe-visible-height); }
+  [data-tab-panels][data-sliding] > :not([data-slide-origin]) { position: absolute; inset-inline: 0; }
 
   .hhwx-choice-frame {
     @apply rounded-full border;

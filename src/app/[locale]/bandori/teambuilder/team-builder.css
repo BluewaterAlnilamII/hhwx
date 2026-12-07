@@ -270,15 +270,14 @@
   }
   .team-builder-parameters .team-builder-field > :first-child { text-wrap: balance; }
   .team-builder-result-option {
-    display: grid;
-    grid-template-columns: clamp(6rem, 38%, 8rem) minmax(0, 1fr);
     width: 100%;
+    justify-content: space-between;
     column-gap: .625rem;
   }
-  :is(.team-builder-parameters, .team-builder-result-option) .team-builder-options:has(> button:nth-of-type(2)) {
+  .team-builder-parameters .team-builder-options:has(> button:nth-of-type(2)) {
     width: min(100%, 11rem);
   }
-  :is(.team-builder-parameters, .team-builder-result-option) .team-builder-options > button { flex: 1 0 auto; }
+  .team-builder-parameters .team-builder-options > button { flex: 1 0 auto; }
   .team-builder-parameters .team-builder-field > [data-numeric-field] { max-width: 14rem; }
   .team-builder-parameters input { min-width: 0; max-width: 100%; }
   .team-builder-lineup { justify-content: center; }
