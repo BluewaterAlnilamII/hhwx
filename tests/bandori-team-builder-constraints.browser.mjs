@@ -542,7 +542,7 @@ try {
             const box = label.querySelector("input").getBoundingClientRect();
             const text = label.querySelector("label") ?? label.querySelector("span");
             const firstLine = text.getClientRects()[0];
-            return Math.abs(box.top + box.height / 2 - firstLine.top - firstLine.height / 2) <= 2;
+            return Math.abs(box.top + box.height / 2 - firstLine.top - firstLine.height / 2) <= 1;
           })), "each checkbox is centered on the first line of its description");
           if (viewport.width >= 640) {
             const tops = await labels.locator("input").evaluateAll(inputs => inputs.map(input => input.getBoundingClientRect().top));
@@ -555,8 +555,9 @@ try {
             const prefix = select.locator("..").getByText("将", { exact: true });
             const box = await prefix.boundingBox();
             const field = await select.boundingBox();
-            assert.ok(field.x >= box.x + box.width && field.y < box.y + box.height && box.y < field.y + field.height,
-              "the rarity selector sits immediately after the start of the sentence");
+            assert.ok(field.x >= box.x + box.width, "the rarity selector follows the start of the sentence");
+            assert.ok(Math.abs(field.y + field.height / 2 - box.y - box.height / 2) <= 1,
+              "the rarity selector is centered on the adjacent text");
           }
         }
         if (viewport.width < 640) {
@@ -1383,6 +1384,19 @@ try {
     await liveTab.click();
     await page.getByRole("button", {name:"协力演出", exact:true}).click();
     await checkLiveTypeLayout(2);
+    const liveTypes = page.getByRole("group", { name: "类型", exact: true });
+    for (const [id, name] of [["2", "竞演演出"], ["5", "团队演出"], ["4", "巡回演出"]]) {
+      await chooseEvent(id);
+      await liveTab.click();
+      const selected = liveTypes.getByRole("button", { name, exact: true, pressed: true });
+      await selected.click();
+      assert.equal(await liveTypes.getByRole("button").count(), 1);
+      assert.equal(await selected.locator("..").evaluate(frame => getComputedStyle(frame).borderTopWidth), "1px");
+    }
+    await chooseEvent("1");
+    await liveTab.click();
+    assert.equal(await liveTypes.getByRole("button", { name: "协力演出" }).getAttribute("aria-pressed"), "true",
+      "visiting fixed live types preserves the user's prior choice");
     const averagePower = page.getByRole("textbox", {name:"平均综合力"});
     assert.equal(await averagePower.inputValue(), "");
     assert.equal(await averagePower.getAttribute("placeholder"), "380,000");

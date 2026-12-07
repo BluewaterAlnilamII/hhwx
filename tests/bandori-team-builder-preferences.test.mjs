@@ -200,8 +200,17 @@ test("invalid, unavailable, or absent profile storage does not block selection",
 test("delayed event data and forced modes preserve the manually selected live type", () => {
   const storage = createStorage(), preferences = loadPreferences(storage);
   let preferredLiveType;
-  const choose = panelValue("updateLiveType", { ...preferences, setPreferredLiveType: (value) => { preferredLiveType = value; } });
+  const chooseFor = eventType => panelValue("updateLiveType", {
+    ...preferences, availableLiveTypes: preferences.allowedLiveTypes(eventType),
+    setPreferredLiveType: (value) => { preferredLiveType = value; },
+  });
+  const choose = chooseFor("challenge");
   choose("challenge");
+  for (const eventType of ["medley", "versus", "festival"]) {
+    chooseFor(eventType)(preferences.resolveLiveType(preferredLiveType, eventType));
+    assert.equal(preferredLiveType, "challenge");
+    assert.equal(loadPreferences(storage).read().liveType, "challenge");
+  }
   assert.deepEqual(["none", "challenge", "medley", "story", "challenge"].map((selectedEventType) => (
     panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl: false })
   )), ["multi", "challenge", "free", "multi", "challenge"]);

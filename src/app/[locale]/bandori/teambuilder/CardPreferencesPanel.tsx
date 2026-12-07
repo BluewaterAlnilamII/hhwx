@@ -202,7 +202,7 @@ export default function TeamBuilderCardPreferencesPanel({
                 {t.rich(setting, {
                   label: (text) => <label className="hhwx-button" htmlFor={checkboxId}>{text}</label>,
                   rarity: () => (
-                    <BandoriParameterSelect aria-label={t(threshold)} className="mx-1 align-middle"
+                    <BandoriParameterSelect aria-label={t(threshold)}
                       disabled={!parameters[setting]} value={parameters[threshold]}
                       onChange={(event) => onUpdateOwnedCardParameters({
                         [threshold]: normalizeRarityThreshold(event.target.value, DEFAULT_OWNED_CARD_PARAMETER_PREFERENCES[threshold]),
