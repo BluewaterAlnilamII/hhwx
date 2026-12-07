@@ -208,13 +208,6 @@ theorem stop_le_envelope (clock : Clock) (hm : MonotoneClock clock) (trigger d u
       clock.finish (queueStart clock trigger upper w) (upper w) :=
   hm.finish _ _ _ _ (start_le_latest clock hm trigger d upper hd w) (hd w)
 
-private theorem sum_mono (xs : List α) (a b : α → Int) (h : ∀ x ∈ xs, a x ≤ b x) :
-    Formations.total a xs ≤ Formations.total b xs := by
-  induction xs with
-  | nil => exact Int.le_refl _
-  | cons x xs ih =>
-    exact Int.add_le_add (h x (by simp)) (ih (fun v hv => h v (List.mem_cons_of_mem _ hv)))
-
 /-- A family of admissible note envelopes bounds the whole order. Each
 envelope may use its original trigger index and an optimistic latest end. -/
 theorem perOrderScore_le_envelopes (s : Song Skill) (l : Nat) (o : List Nat)
@@ -227,7 +220,7 @@ theorem perOrderScore_le_envelopes (s : Song Skill) (l : Nat) (o : List Nat)
         then hi w n else 0) s.notes) (windows s l o) := by
   unfold perOrderScore windowScore
   exact Int.add_le_add_left
-    (sum_mono _ _ _ (fun w hw => windowExtra_le_envelope s l w _ _ (hEnd w hw)
+    (Formations.total_le (fun w hw => windowExtra_le_envelope s l w _ _ (hEnd w hw)
       (hz w hw) (hDelta w hw) _ _)) _
 
 end Bandori.Single.Scoring

@@ -1,4 +1,5 @@
-import Std
+import Formations
+import Search
 
 /-!
 Mathematical suffix recurrence for the single-song score and bonus-bin
@@ -267,5 +268,155 @@ theorem correlated_product (a b p k limit : Nat) (h : a*a*p + b*b*k ≤ limit) :
     4 * (a*b) * (a*b) * (p*k) = 4 * ((a*a*p) * (b*b*k)) := by ac_rfl
     _ ≤ (a*a*p + b*b*k) * (a*a*p + b*b*k) := four_product_le_square _ _
     _ ≤ limit * limit := Nat.mul_le_mul h h
+
+private def peak (xs : List α) (f : α → Nat) := maximum (xs.map f)
+
+private theorem le_peak {xs : List α} (f : α → Nat) {x} (hx : x ∈ xs) : f x ≤ peak xs f :=
+  member_le_maximum (List.mem_map.mpr ⟨x, hx, rfl⟩)
+
+private def occupied (mask : Nat) := ((List.range 5).filter (mask.testBit ·)).length
+private def addSeat (mask seat : Nat) := mask ||| (1 <<< seat)
+private def otherMask (own : Nat) := 31 ^^^ (1 <<< own)
+
+/-- After visiting source masks 0 through n−1, look up the best rate for dest.
+    This groups the five outgoing max updates of the Rust loop by destination.
+    Setting an unused bit always writes to a different mask from the source. -/
+private def through (rate add : Nat → Nat → Nat) : Nat → Nat → Nat
+  | 0, _ => 0
+  | n+1, dest =>
+    let prev := through rate add n
+    max (prev dest) (peak (List.range 5) fun seat =>
+      if occupied n < 4 ∧ n.testBit seat = false ∧ dest = addSeat n seat then
+        add (prev n) (rate (occupied n) seat)
+      else 0)
+
+def externalHi (rate add : Nat → Nat → Nat) (own : Nat) :=
+  through rate add 31 (otherMask own)
+
+private theorem through_mono (r add m n dest) (h : m ≤ n) :
+    through r add m dest ≤ through r add n dest := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | step _ ih => exact Nat.le_trans ih (Nat.le_max_left _ _)
+
+/-- Certificates only describe seat identities and masks. No numerical
+    comparison or bound on a player's skill is assumed by this check. -/
+private def pathOK (actor mask dest : Nat) : List Nat → Bool
+  | [] => mask == dest
+  | s :: ss => decide (s < 5 ∧ occupied mask = actor ∧ actor < 4 ∧
+      mask.testBit s = false ∧ mask < addSeat mask s ∧ addSeat mask s ≤ 31) &&
+      pathOK (actor+1) (addSeat mask s) dest ss
+
+def externalSeats (room : Formations.Order) := [1,2,3,4].map (room.idxOf ·)
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+private theorem legal_paths : ∀ room ∈ Formations.formations,
+    room.idxOf 0 < 5 ∧ pathOK 0 0 (otherMask (room.idxOf 0)) (externalSeats room) = true := by
+  decide
+
+def placed (rate : Nat → Nat → Nat) (actor : Nat) : List Nat → Nat
+  | [] => 0
+  | s :: ss => rate actor s + placed rate (actor+1) ss
+
+private theorem path_bound (rate add : Nat → Nat → Nat) (up : ∀ a b, a+b ≤ add a b)
+    (actor mask dest : Nat) (ss : List Nat) (hm : mask ≤ 31)
+    (ok : pathOK actor mask dest ss = true) :
+    through rate add mask mask + placed rate actor ss ≤ through rate add 31 dest := by
+  induction ss generalizing mask actor with
+  | nil =>
+    have eq : mask = dest := by simpa [pathOK] using ok
+    subst dest
+    simpa [placed] using through_mono rate add mask 31 mask hm
+  | cons s ss ih =>
+    obtain ⟨⟨hs, count, ha, unused, forward, limit⟩, tail⟩ := by
+      simpa only [pathOK, Bool.and_eq_true, decide_eq_true_eq] using ok
+    let next := addSeat mask s
+    have step : add (through rate add mask mask) (rate actor s) ≤ through rate add (mask+1) next := by
+      simp only [through]
+      apply Nat.le_trans _ (Nat.le_max_right _ _)
+      have edge := le_peak (xs := List.range 5) (fun seat =>
+        if occupied mask < 4 ∧ mask.testBit seat = false ∧ next = addSeat mask seat then
+          add (through rate add mask mask) (rate (occupied mask) seat) else 0)
+        (List.mem_range.mpr hs)
+      have active : occupied mask < 4 ∧ mask.testBit s = false ∧ next = addSeat mask s :=
+        ⟨by omega, unused, rfl⟩
+      dsimp only at edge
+      rw [if_pos active] at edge
+      simpa only [count] using edge
+    have carried := Nat.le_trans (up _ _) (Nat.le_trans step (through_mono rate add (mask+1) next next forward))
+    have rest := ih (actor+1) next limit tail
+    simp only [placed]
+    omega
+
+/-- Every legal room supplies a reachable path through the 32-mask table
+    for its actual self seat, including colliding preferences and ties. -/
+theorem external_seats_cover (rate add : Nat → Nat → Nat) (up : ∀ a b, a+b ≤ add a b)
+    {room} (legal : Formations.Legal room) :
+    placed rate 0 (externalSeats room) ≤ externalHi rate add (room.idxOf 0) := by
+  have cert := (legal_paths room ((Formations.mem_formations _).mpr legal)).2
+  have h := path_bound rate add up 0 0 _ _ (by decide) cert
+  change 0 + placed rate 0 (externalSeats room) ≤ externalHi rate add (room.idxOf 0) at h
+  simpa only [Nat.zero_add] using h
+
+/-- Each eligible context uses five possible own seats. The two encore terms
+    are fixed by player identity; only the designated actor has a nonzero term. -/
+def leaderHi (contexts : List α) (own : α → Nat → Nat) (ownEncore : α → Nat)
+    (external : Nat → Nat) (baseWithEncore : Nat) (add : Nat → Nat → Nat) :=
+  peak contexts fun c => peak (List.range 5) fun s =>
+    add (add (own c s) (add baseWithEncore (external s))) (ownEncore c)
+
+theorem room_rate_cover (own : α → Nat → Nat) (ownEncore : α → Nat)
+    (rate add : Nat → Nat → Nat) (up : ∀ a b, a+b ≤ add a b)
+    (base externalEncore baseWithEncore : Nat) (hb : base + externalEncore ≤ baseWithEncore)
+    {contexts c} (eligible : c ∈ contexts)
+    {room} (legal : Formations.Legal room) :
+    own c (room.idxOf 0) + (base + externalEncore + placed rate 0 (externalSeats room)) +
+      ownEncore c ≤ leaderHi contexts own ownEncore (externalHi rate add) baseWithEncore add := by
+  have hs := (legal_paths room ((Formations.mem_formations _).mpr legal)).1
+  apply Nat.le_trans _ (le_peak _ eligible)
+  apply Nat.le_trans _ (le_peak _ (List.mem_range.mpr hs))
+  have h := external_seats_cover rate add up legal
+  let s := room.idxOf 0
+  change placed rate 0 (externalSeats room) ≤ externalHi rate add s at h
+  have h₁ := up baseWithEncore (externalHi rate add s)
+  have h₂ := up (own c s) (add baseWithEncore (externalHi rate add s))
+  have h₃ := up (add (own c s) (add baseWithEncore (externalHi rate add s))) (ownEncore c)
+  change own c s + (base + externalEncore + _) + ownEncore c ≤
+    add (add (own c s) (add baseWithEncore (externalHi rate add s))) (ownEncore c)
+  omega
+
+private def suffixRate (rate : Nat → Nat) : List (List Nat) → Nat
+  | [] => 0
+  | g :: gs => max (peak g rate) (suffixRate rate gs)
+
+private theorem selected_rate {gs k ids} (selected : Search.Selects gs k ids)
+    (rate : Nat → Nat) {leader} (hl : leader ∈ ids) : rate leader ≤ suffixRate rate gs := by
+  induction selected with
+  | done => contradiction
+  | skip _ ih => exact Nat.le_trans (ih hl) (Nat.le_max_right _ _)
+  | take hc _ ih =>
+    rcases List.mem_cons.mp hl with rfl | ht
+    · exact Nat.le_trans (le_peak rate hc) (Nat.le_max_left _ _)
+    · exact Nat.le_trans (ih ht) (Nat.le_max_right _ _)
+
+def availableRate (rate : Nat → Nat) (fixed : List Nat) (groups : List (List Nat)) :=
+  max (peak fixed rate) (if fixed.length < 5 then suffixRate rate groups else 0)
+
+/-- The actual leader of a completion is already fixed or is chosen from
+    an available group. With five fixed cards the suffix contributes nothing. -/
+theorem completion_product {groups fixed rest leader power powerHi actualRate}
+    (rate : Nat → Nat) (selected : Search.Selects groups (5 - fixed.length) rest)
+    (member : leader ∈ fixed ++ rest) (hp : power ≤ powerHi) (hr : actualRate ≤ rate leader) :
+    power * actualRate ≤ powerHi * availableRate rate fixed groups := by
+  apply independent_product hp
+  apply Nat.le_trans hr
+  rcases List.mem_append.mp member with hf | ht
+  · exact Nat.le_trans (le_peak rate hf) (Nat.le_max_left _ _)
+  · have len := Search.selects_length selected
+    have pos := List.length_pos_of_mem ht
+    have openSlot : fixed.length < 5 := by omega
+    simpa only [availableRate, if_pos openSlot] using
+      Nat.le_trans (selected_rate selected rate ht) (Nat.le_max_right (peak fixed rate) _)
 
 end Bandori.Single.Bounds
