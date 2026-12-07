@@ -10,6 +10,7 @@
     "playVoice": "Play {stamp} voice"
   },
   "terms": {
+    "enterValue": "Enter value",
     "card": "Card",
     "cards": "Cards",
     "item": "Item",
@@ -81,7 +82,6 @@
       "checkInputs": "Check the values you entered",
       "title": "Event planner",
       "pointUnit": "EP",
-      "enterValue": "Enter value",
       "close": "Close",
       "expand": "Expand",
       "collapse": "Collapse",
@@ -1033,9 +1033,6 @@
       "versus": "#4: For a two-player room when the other player stays at 0 points\n#5: For playing offline after joining a public room",
       "versusPlacement": "Placement at finish",
       "liveGoalReward": "Avoid triggering other Live Goal rewards",
-      "calculate": "Plan route",
-      "cancel": "Stop planning",
-      "cancelled": "Planning stopped",
       "impossible": "Target unreachable with these settings",
       "noEligibleTeam": "No eligible five-character team with matching skills and levels",
       "alreadyAtTarget": "Already parked at the target",
@@ -1140,7 +1137,6 @@
       "supportBandSummary": "Support Band Power {power, number} +{points, number} Pt",
       "firstSong": "Song {index}",
       "startCombo": "Start combo {combo}",
-      "scoreAndEventPoint": "Score / EP",
       "eventSongSource": "Event songs {source}",
       "selectedProfile": "Selected profile",
       "unselectedProfile": "No profile selected",
@@ -1183,6 +1179,7 @@
     },
     "actions": {
       "calculate": "Calculate",
+      "stop": "Stop",
       "preparing": "Preparing data",
       "calculating": "Calculating {elapsed}"
     },
@@ -1191,13 +1188,15 @@
       "noEvent": "No event",
       "noEventBonusData": "No event bonus data",
       "loadingAccount": "Loading account information...",
-      "preparingData": "Preparing calculation data"
+      "preparingData": "Preparing calculation data",
+      "preparingResults": "Preparing results"
     },
     "proof": {
       "notExact": "Exact global optimum proof not completed",
-      "running": "Calculating",
       "stillProving": "Still proving whether a higher-scoring team exists",
       "completedElapsed": "Completed: {elapsed}",
+      "stoppedElapsed": "Stopped: {elapsed}",
+      "elapsed": "Elapsed: {elapsed}",
       "noMatchingTeam": "No matching team",
       "stoppedWithoutTeams": "{reason}. No team found yet.",
       "stoppedWithTeams": "{reason}. Showing the best team found so far.",
@@ -1301,7 +1300,7 @@
       "invalidSupportPower": "Support power is out of range",
       "invalidEventRule": "Invalid event scoring settings",
       "invalidProfile": "Invalid profile data. Sync the profile again.",
-      "invalidPerfectRate": "Invalid PERFECT rate",
+      "invalidPerfectRate": "Enter a Perfect rate from 0 to 100 with up to 2 decimal places",
       "invalidChart": "Invalid chart data",
       "invalidSkill": "Invalid skill data",
       "invalidSearchInput": "Invalid search input",

@@ -5,9 +5,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronUp, History, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { getBandoriServerTimeZone, type BandoriServer } from "@/lib/bandori-server";
-import { groupedIntegerInputProps } from "@/lib/grouped-integer-input";
+import { BandoriNumericInput } from "@/components/bandori/BandoriParameterControls";
 import { cn } from "@/lib/utils";
-import { CALCULATOR_FIELD_DEFAULTS, CP_COSTS, FLAME_COSTS, getPlayDurationParts, type CalculatorDraft, type EventPtResult } from "./event-pt-calculator";
+import { CALCULATOR_FIELD_DEFAULTS, CALCULATOR_FIELD_MINIMUMS, CP_COSTS, FLAME_COSTS, getPlayDurationParts, parseCalculatorField, type CalculatorDraft, type EventPtResult } from "./event-pt-calculator";
 
 export const CALCULATOR_DESKTOP_QUERY = "(min-width: 1280px)";
 export const CALCULATOR_COLLAPSED_RATIO = 0.57;
@@ -41,6 +41,7 @@ type Props = {
 export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt, endAt, naturalFlames, result, eventType, server, triggerRef, onChange, onRefresh, onClose }: Props) {
   const t = useTranslations("bandori.events.calculator");
   const teamT = useTranslations("bandori.teamBuilder");
+  const termsT = useTranslations("bandori.terms");
   const locale = useLocale();
   const desktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, serverSnapshot);
   const [expanded, setExpanded] = useState(false);
@@ -51,9 +52,9 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
   const challenge = eventType === "challenge";
   const number = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
   const time = new Intl.DateTimeFormat(locale, { timeZone: getBandoriServerTimeZone(server), month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(baselineAt);
-  const drinkFields = [draft.smallDrinks, draft.largeDrinks];
-  const validDrinks = drinkFields.every(value => Number.isSafeInteger(Number(value)) && Number(value) >= 0);
-  const drinkFlames = Number(draft.smallDrinks) + 10 * Number(draft.largeDrinks);
+  const smallDrinks = parseCalculatorField("smallDrinks", draft.smallDrinks);
+  const largeDrinks = parseCalculatorField("largeDrinks", draft.largeDrinks);
+  const drinkFlames = smallDrinks !== null && largeDrinks !== null ? smallDrinks + 10 * largeDrinks : NaN;
   const plan = result?.target ?? result?.budget;
   const games = plan ? challenge ? t("challengeGames", { normal: number(plan.normalGames), challenge: number(plan.challengeGames) }) : t("normalGames", { count: number(plan.normalGames) }) : "";
   const duration = plan ? getPlayDurationParts(plan.minutes).map(({ unit, count }) => t(unit, { count: number(count) })).join(locale.startsWith("zh") ? "" : " ") : "";
@@ -102,24 +103,16 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
     };
   }, [desktop, open, visible, autoFocus]);
 
-  function field(key: keyof CalculatorDraft, label: string, options: { unit?: string; min?: number; step?: number; hideLabel?: boolean; placeholder?: string } = {}) {
+  function field(key: keyof CalculatorDraft, label: string, options: { unit?: string; hideLabel?: boolean; placeholder?: string } = {}) {
     const value = draft[key];
-    const integer = options.step === undefined;
-    const invalid = value !== "" && (!Number.isFinite(Number(value)) || Number(value) < (options.min ?? 0) || (options.step === undefined && !Number.isSafeInteger(Number(value))));
+    const invalid = value !== "" && parseCalculatorField(key, value) === null;
     return <div className="event-calculator-field grid min-w-0 text-[var(--theme-color-text-muted)]">
       <span id={`${id}-${key}-label`} className={options.hideLabel ? "sr-only" : undefined}>{label}</span>
-      <span className="event-calculator-input-row">
-        <input id={`${id}-${key}`} name={key}
-          {...(integer ? groupedIntegerInputProps(value, raw => onChange(key, raw)) : {
-            type: "number", inputMode: "decimal", value, onChange: event => onChange(key, event.currentTarget.value),
-          })}
-          className={controlClass} min={options.min ?? 0} step={options.step ?? 1}
-          placeholder={options.placeholder ?? CALCULATOR_FIELD_DEFAULTS[key]}
-          aria-describedby={invalid ? `${id}-${key}-error` : undefined}
-          aria-labelledby={`${id}-${key}-label`} aria-invalid={invalid || undefined} />
-        {options.unit ? <span className="event-calculator-unit shrink-0 font-normal">{options.unit}</span> : null}
-      </span>
-      {invalid ? <span id={`${id}-${key}-error`} className="text-xs font-normal text-[var(--theme-color-semantic-danger-foreground)]">{t("invalidValue", { min: options.min ?? 0 })}</span> : null}
+      <BandoriNumericInput id={`${id}-${key}`} name={key} aria-labelledby={`${id}-${key}-label`}
+        value={value} onChange={raw => onChange(key, raw)}
+        inputMode={key === "minutesPerGame" ? "decimal" : "numeric"} className={controlClass} unit={options.unit}
+        placeholder={options.placeholder ?? CALCULATOR_FIELD_DEFAULTS[key]}
+        error={invalid ? t("invalidValue", { min: CALCULATOR_FIELD_MINIMUMS[key] ?? 0 }) : undefined} />
     </div>;
   }
   function costSelect(key: keyof CalculatorDraft, label: string, costs: readonly number[], unit: "flames" | "cp", hideLabel = false) {
@@ -168,14 +161,14 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
           <legend className="mb-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">{t("flameEfficiency")}</legend>
           <div className="grid grid-cols-2 gap-3">
             {costSelect("measuredFlames", t("measuredFlames"), [0, ...FLAME_COSTS], "flames", true)}
-            {field("flamePt", t("flamePt"), { min: 1, unit: t("pointUnit"), hideLabel: true, placeholder: t("enterValue") })}
+            {field("flamePt", t("flamePt"), { unit: t("pointUnit"), hideLabel: true, placeholder: termsT("enterValue") })}
           </div>
         </fieldset>
         {challenge ? <fieldset className="min-w-0">
           <legend className="mb-1 text-xs font-semibold text-[var(--theme-color-text-muted)]">{t("cpEfficiency")}</legend>
           <div className="grid grid-cols-2 gap-3">
             {costSelect("measuredCp", t("measuredCp"), CP_COSTS, "cp", true)}
-            {field("cpPt", t("cpPt"), { min: 1, unit: t("pointUnit"), hideLabel: true, placeholder: t("enterValue") })}
+            {field("cpPt", t("cpPt"), { unit: t("pointUnit"), hideLabel: true, placeholder: termsT("enterValue") })}
           </div>
         </fieldset> : null}
       </section>
@@ -188,14 +181,14 @@ export function EventPtCalculator({ open, visible, autoFocus, draft, baselineAt,
           {field("smallDrinks", t("smallDrinks"))}
           {field("largeDrinks", t("largeDrinks"))}
         </div>
-        <output className="block text-right text-xs font-semibold text-[var(--theme-color-semantic-info-foreground)]">{t("equivalentFlames", { count: validDrinks && Number.isSafeInteger(drinkFlames) ? number(drinkFlames) : "—" })}</output>
+        <output className="block text-right text-xs font-semibold text-[var(--theme-color-semantic-info-foreground)]">{t("equivalentFlames", { count: Number.isSafeInteger(drinkFlames) ? number(drinkFlames) : "—" })}</output>
       </section>
       <section aria-labelledby={`${id}-play`} className="space-y-2.5 border-t border-[var(--theme-color-border-subtle)] pt-3">
         <h3 id={`${id}-play`} className="text-sm font-bold text-[var(--theme-color-semantic-info-foreground)]">{t("play")}</h3>
         <div className="grid grid-cols-2 gap-3">
           {costSelect("flameCost", t("flameCost"), FLAME_COSTS, "flames")}
           {challenge ? costSelect("cpCost", t("cpCost"), CP_COSTS, "cp") : null}
-          {field("minutesPerGame", t("minutesPerGame"), { min: 0.01, step: 0.01, unit: t("minuteUnit") })}
+          {field("minutesPerGame", t("minutesPerGame"), { unit: t("minuteUnit") })}
         </div>
       </section>
       <section className="border-t border-[var(--theme-color-border-subtle)] pt-3">

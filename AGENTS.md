@@ -28,6 +28,8 @@ This is the shared rule entry point for `hhwx`. Codex reads it directly; Claude 
 ## Investigation and Decisions
 
 - Start with what the user needs to understand, decide, or accomplish. When a change is needed, find out why the current behavior falls short and choose a change that addresses the cause. Check consequential assumptions against actual use, data, or the governing contract.
+- Start an audit by identifying the behavior the user requested and the contracts that apply. Existing code shows how the product works today. It cannot by itself establish how the product should work. For each finding, explain the expected outcome, its basis, and the concrete consequence of the deviation.
+- Prioritize findings by their impact on actual use. Check that a proposed fix preserves ordinary workflows before recommending it. Omit hypothetical improvements that depend on inventing a product requirement. An audit can conclude that the checked behavior is sound.
 - When the user illustrates a broader problem with an example, return to the original question. Investigate other aspects that could independently change the answer, including those with different causes. Honor explicit limits on scope.
 - Read the contract for the affected behavior and trace its callers. For a new capability, look for an existing flow with the same responsibility and comparable inputs and outputs. Reuse the applicable flow and shared code. Ground any difference in a requirement or a constraint.
 - Distinguish the user's requirements from your proposed approach. Correct your assumptions when evidence challenges them. If a finding changes what the user can expect, explain its practical effect as soon as you know.

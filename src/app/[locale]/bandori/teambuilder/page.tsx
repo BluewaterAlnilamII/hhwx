@@ -9,7 +9,7 @@ import { CompactSongDifficultyBadge, CompactSongDifficultySlots } from "@/compon
 import { Link } from "@/i18n/navigation";
 import dynamic from "next/dynamic";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { BandoriChoiceButton, BandoriChoiceGroup, BandoriParameterInput as TextInput, BandoriParameterSelect as SelectInput } from "@/components/bandori/BandoriParameterControls";
+import { BandoriChoiceButton, BandoriChoiceGroup, BandoriNumericInput, BandoriParameterSelect as SelectInput } from "@/components/bandori/BandoriParameterControls";
 import { useLocale, useMessages, useTranslations } from "next-intl";
 import {
   CircleAlert,
@@ -19,6 +19,7 @@ import {
   FileJson,
   ListFilter,
   Music2,
+  Square,
   Users,
 } from "lucide-react";
 import LoadingIndicator, { LoadingSpinner } from "@/components/LoadingIndicator";
@@ -43,7 +44,8 @@ import { useBandoriProfileCardEntries } from "@/hooks/useBandoriProfileCardEntri
 import { useBandoriEventsMaster } from "@/hooks/useBandoriEventsMaster";
 import { useBandoriMusicMaster } from "@/hooks/useBandoriMusicMaster";
 import { getApiErrorMessage, parseApiSuccessData } from "@/lib/api-contracts";
-import { groupedIntegerInputProps, parseIntegerMinimum, parseNonNegativeInteger } from "@/lib/grouped-integer-input";
+import { decimalInputText, parseIntegerMinimum, parseNonNegativeInteger } from "@/lib/bandori-numeric-input";
+import { parsePerfectRatePercent } from "@/lib/bandori/medley-foundation/numeric";
 import type { BandoriEventSummary } from "@/lib/bandori/events/summary";
 import type { BandoriMusicMasterRecord } from "@/lib/bandori-music-api-client";
 import { isBandoriCardAttribute, type BandoriCardAttribute } from "@/lib/bandori/cards/filter";
@@ -99,7 +101,7 @@ import {
 } from "@/lib/bandori-server";
 import { formatLocalizedDate, formatLocalizedInteger } from "@/lib/localized-format";
 import { getEventPointFormula } from "@/lib/bandori/team-builder/core/events";
-import { MAX_AUTO_LIVES, scoreControlLiveType, supportsScoreControl, type ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
+import { DEFAULT_AUTO_LIVES, MAX_AUTO_LIVES, scoreControlLiveType, supportsScoreControl, type ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
 import { useAutoAllowance } from "./useAutoAllowance";
 import type { SkillChordWarning } from "@/lib/bandori/medley-foundation/chart";
 import { hasExternalSkillScoreCondition } from "@/lib/bandori/medley-foundation/skills";
@@ -124,6 +126,7 @@ import type {
   BandoriMedleyFrontendCandidateDto,
   BandoriMedleyFrontendFinalDto,
   BandoriMedleyFrontendProgressDto,
+  SearchPhase,
   TeamSearchWorkerMessage,
   TeamSearchWorkerMessages,
   TeamSearchWorkerRequest,
@@ -156,7 +159,6 @@ type TeamSearchWorkerProgressResponse = Extract<TeamSearchWorkerResponse, { type
 type MedleyResultInputSnapshot = {
   medleySongIds: MedleySongIdTuple;
   medleyDifficulties: MedleyDifficultyTuple;
-  maxSearchDurationSeconds: string;
 };
 function DynamicTemporaryCardDialogLoading({ message }: { message: string }) {
   return (
@@ -288,6 +290,7 @@ const DEFAULT_MEDLEY_DIFFICULTIES: MedleyDifficultyTuple = [
 ];
 const DEFAULT_SEARCH_DURATION_SECONDS = "30";
 const DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS = "300";
+const DEFAULT_OTHER_AVERAGE_POWER = 380_000;
 const MIN_SEARCH_DURATION_SECONDS = 1;
 const MAX_SEARCH_DURATION_SECONDS = 3_600;
 const DEFAULT_PERFECT_RATE = "100";
@@ -730,7 +733,8 @@ function canShowEventSongPicker(eventType: BandoriTeamSearchEventType, liveType:
 }
 
 function isScoreLinkedEventPointTarget(eventType: BandoriTeamSearchEventType, liveType: LiveType): boolean {
-  return eventType === "versus"
+  return eventType === "medley"
+    || eventType === "versus"
     || eventType === "festival"
     || (eventType === "challenge" && liveType === "challenge");
 }
@@ -913,12 +917,8 @@ function isMedleySearchResponse(result: TeamBuilderSearchResponse): result is Ba
 type TeamBuilderTranslator = (key: string, values?: Record<string, string | number>) => string;
 
 function parseSearchDurationSeconds(value: string): number | null {
-  const token = value.trim();
-  if (!/^[0-9]+$/.test(token)) {
-    return null;
-  }
-  const seconds = Number(token);
-  return Number.isSafeInteger(seconds)
+  const seconds = parseNonNegativeInteger(value);
+  return seconds !== null
     && seconds >= MIN_SEARCH_DURATION_SECONDS
     && seconds <= MAX_SEARCH_DURATION_SECONDS
     ? seconds
@@ -934,35 +934,58 @@ function formatSearchElapsedMs(elapsedMs: number | null | undefined): string | n
     : `${Math.max(0, Math.round(elapsedMs))}ms`;
 }
 
-function buildSearchCompletionSummary(
-  result: TeamBuilderSearchResponse,
+function buildMedleyProofSummary(
+  medleyResult: BandoriMedleyFrontendFinalDto,
   proofT: TeamBuilderTranslator,
 ): string {
-  const medleyResult = isMedleySearchResponse(result) ? result : null;
-  const count = isMedleySearchResponse(result) ? result.candidates.length : result.results.length;
-  const notice = searchOutcomeNotice(result.status, result.incompleteReason, count, proofT);
-  if (notice) return notice;
-  const elapsed = formatSearchElapsedMs(result.stats.elapsedMs) ?? "0ms";
-  const parts = [proofT("completedElapsed", { elapsed })];
-  if (medleyResult) {
-    const timeToBestScoreMs = medleyResult.stats.timeToBestScoreMs;
-    const timeToBestLabel = formatSearchElapsedMs(timeToBestScoreMs);
-    if (timeToBestLabel && timeToBestScoreMs !== null) {
-      parts.push(proofT("timeToBest", { elapsed: timeToBestLabel }));
-      const proofElapsedLabel = formatSearchElapsedMs(medleyResult.stats.elapsedMs - timeToBestScoreMs);
-      if (proofElapsedLabel) {
-        parts.push(proofT("proofElapsed", { elapsed: proofElapsedLabel }));
-      }
+  const parts: string[] = [];
+  const timeToBestScoreMs = medleyResult.stats.timeToBestScoreMs;
+  const timeToBestLabel = formatSearchElapsedMs(timeToBestScoreMs);
+  if (timeToBestLabel && timeToBestScoreMs !== null) {
+    parts.push(proofT("timeToBest", { elapsed: timeToBestLabel }));
+    const proofElapsedLabel = formatSearchElapsedMs(medleyResult.stats.elapsedMs - timeToBestScoreMs);
+    if (proofElapsedLabel) {
+      parts.push(proofT("proofElapsed", { elapsed: proofElapsedLabel }));
     }
   }
-  if (medleyResult?.maximumScoreCandidate) {
+  if (medleyResult.maximumScoreCandidate) {
     parts.push(proofT("hasMaxScoreCandidate"));
   }
   return parts.join("\n");
 }
 
+const calculationStatusClassName = "whitespace-pre-line rounded-xl p-3 text-center text-sm font-semibold leading-6";
+
+function CalculationOutcome({ tone, elapsed, children, details }: {
+  tone: "success" | "warning" | "danger" | "stopped";
+  elapsed: string | null;
+  children?: ReactNode;
+  details?: string;
+}) {
+  const t = useTranslations("bandori.teamBuilder.proof");
+  const colors = {
+    success: "bg-[var(--theme-color-semantic-success-background)] text-[var(--theme-color-semantic-success-foreground)]",
+    warning: "bg-[var(--theme-color-semantic-warning-background)] text-[var(--theme-color-semantic-warning-foreground)]",
+    danger: "bg-[var(--theme-color-semantic-danger-background)] text-[var(--theme-color-semantic-danger-foreground)]",
+    stopped: "bg-[var(--theme-color-panel-background)] text-[var(--theme-color-text-muted)]",
+  };
+  const Icon = tone === "stopped" ? null : tone === "success" ? CheckCircle2 : CircleAlert;
+  const timingKey = tone === "stopped" ? "stoppedElapsed" : children ? "elapsed" : "completedElapsed";
+  const timing = elapsed && t(timingKey, { elapsed });
+  return (
+    <div role={tone === "danger" ? "alert" : "status"} className={`${calculationStatusClassName} ${colors[tone]}`}>
+      <div className="flex items-start justify-center gap-1">
+        {Icon && <span aria-hidden="true" className="flex h-lh shrink-0 items-center"><Icon className="size-4" /></span>}
+        <div className="min-w-0">{children || timing}</div>
+      </div>
+      {children && timing ? <span className="block tabular-nums">{timing}</span> : null}
+      {details && <div>{details}</div>}
+    </div>
+  );
+}
+
 function buildSearchProgressSummary(progress: BandoriMedleyFrontendProgressDto, proofT: TeamBuilderTranslator): string {
-  const parts = [proofT("running")];
+  const parts: string[] = [];
   const timeToBestLabel = formatSearchElapsedMs(progress.timeToBestScoreMs);
   if (timeToBestLabel) {
     parts.push(proofT("timeToBest", { elapsed: timeToBestLabel }));
@@ -1113,22 +1136,6 @@ function FieldRow({ label, children, group = false, className = "" }: { label: s
   );
 }
 
-const INTEGER_ERROR_ID = "team-builder-integer-error";
-const AUTO_LIMIT_ERROR_ID = "team-builder-auto-limit-error";
-
-function IntegerInput({ value, onChange, invalid, errorId = INTEGER_ERROR_ID, ...props }: {
-  value: string;
-  onChange: (value: string) => void;
-  invalid: boolean;
-  errorId?: string;
-  placeholder?: string;
-  "aria-label"?: string;
-  required?: boolean;
-}) {
-  return <TextInput {...props} {...groupedIntegerInputProps(value, onChange)}
-    aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} />;
-}
-
 function EventSongOptions({ children }: { children: ReactNode }) {
   const label = useTranslations("bandori.teamBuilder.labels")("eventSongs");
   return <FieldRow label={label} group className="team-builder-event-songs">
@@ -1271,6 +1278,7 @@ function TeamBuilderCardTile({
 function MultiLiveSettingsPanel({
   server,
   averagePower,
+  averagePowerError,
   onAveragePowerChange,
   encoreSkillSource,
   onEncoreSkillSourceChange,
@@ -1280,6 +1288,7 @@ function MultiLiveSettingsPanel({
 }: {
   server: BandoriServer;
   averagePower: string;
+  averagePowerError?: string;
   onAveragePowerChange: (value: string) => void;
   encoreSkillSource: EncoreSkillSource;
   onEncoreSkillSourceChange: (value: EncoreSkillSource) => void;
@@ -1291,6 +1300,7 @@ function MultiLiveSettingsPanel({
   const labelsT = useTranslations("bandori.teamBuilder.labels");
   const encoreT = useTranslations("bandori.teamBuilder.encoreSkillSources");
   const termsT = useTranslations("bandori.terms");
+  const locale = useLocale() as AppLocale;
   const updatePlayer = (index: number, patch: Partial<OtherPlayerDraft>) => {
     onOtherPlayersChange(otherPlayers.map((player, playerIndex) => (
       playerIndex === index ? { ...player, ...patch } : player
@@ -1301,11 +1311,12 @@ function MultiLiveSettingsPanel({
     <div className="team-builder-live-settings team-builder-inset rounded-2xl border border-[var(--theme-color-border-subtle)]">
       <div className="team-builder-live-group team-builder-room" role="group" aria-label={labelsT("roomSettings")}>
         <FieldRow label={labelsT("averagePower")}>
-          <TextInput
+          <BandoriNumericInput
             aria-label={labelsT("averagePower")}
             value={averagePower}
-            onChange={(event) => onAveragePowerChange(event.target.value)}
-            inputMode="numeric"
+            onChange={onAveragePowerChange}
+            placeholder={formatLocalizedInteger(DEFAULT_OTHER_AVERAGE_POWER, locale)}
+            error={averagePowerError}
           />
         </FieldRow>
 
@@ -1515,6 +1526,7 @@ function ResultCard({
 
 function MedleyProgressCard({
   progress,
+  liveBoostCount,
   cardMetadata,
   characters,
   skills,
@@ -1522,6 +1534,7 @@ function MedleyProgressCard({
   songs,
 }: {
   progress: BandoriMedleyFrontendProgressDto;
+  liveBoostCount: MedleyLiveBoostCount;
   cardMetadata: Record<string, CardMetadata | undefined>;
   characters: Record<string, CharacterMaster | undefined>;
   skills: Record<string, SkillMaster | undefined>;
@@ -1534,7 +1547,9 @@ function MedleyProgressCard({
   return (
     <article className="@container team-builder-inset rounded-2xl border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)]">
       <Heading as="h3" visualRole="subsection">
-        {formatNumber(progress.bestSoFar.totalAverageScore, locale)}
+        {formatNumber(progress.kind === "medley"
+          ? calculateMedleyEventPoint(progress.bestSoFar.totalAverageScore, liveBoostCount)
+          : progress.displayTargetValue, locale)}
       </Heading>
       <div className={progress.kind === "medley" ? "team-builder-medley-songs" : "mt-3"}>
         {progress.bestSoFar.teams.map((team) => {
@@ -1603,6 +1618,7 @@ function MedleyResultCard({
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
   const labelsT = useTranslations("bandori.teamBuilder.labels");
+  const targetsT = useTranslations("bandori.teamBuilder.targetLabels");
   const eventTypesT = useTranslations("bandori.teamBuilder.eventTypes");
   const liveLabelsT = useTranslations("bandori.teamBuilder.liveLabels");
   const actorT = useTranslations("bandori.teamBuilder.actors");
@@ -1619,8 +1635,8 @@ function MedleyResultCard({
   const eventPoint = calculateMedleyEventPoint(result.averageScore, liveBoostCount);
   return (
     <article className="@container team-builder-result team-builder-inset">
-      <ResultHeading indexLabel={rankLabel ?? `#${result.rank}`} title={formatNumber(result.score, locale)}
-        caption={{ mode: labelsT("scoreAndEventPoint"), eventType: eventTypesT("medley"), liveType: liveLabelsT("medley") }} />
+      <ResultHeading indexLabel={rankLabel ?? `#${result.rank}`} title={formatNumber(eventPoint, locale)}
+        caption={{ mode: targetsT("scoreAndEventPoint"), eventType: eventTypesT("medley"), liveType: liveLabelsT("medley") }} />
       {(badgeLabel || description) && (
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
           {badgeLabel && <span className={badgeClassName}>{badgeLabel}</span>}
@@ -1707,13 +1723,13 @@ function getCardCharacterLabel(
 
 type TeamBuilderPanelProps = {
   userId: string;
-  navigation: ReactNode;
+  renderNavigation: (submitting: boolean) => ReactNode;
   activeStep: StepId;
   setActiveStep: (step: StepId) => void;
   selectStep: (step: StepId) => void;
 };
 
-function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
+function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep, selectStep }: TeamBuilderPanelProps) {
   useEventKeyboardViewport();
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
@@ -1790,12 +1806,20 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     initialLivePreferences.medleyDifficulties ?? DEFAULT_MEDLEY_DIFFICULTIES
   ));
   const [preferredDifficulty, setPreferredDifficulty] = useState<BandoriTeamSearchDifficulty>(() => initialLivePreferences.difficulty ?? DEFAULT_DIFFICULTY);
-  const [perfectRate, setPerfectRate] = useState(() => initialLivePreferences.perfectRate ?? DEFAULT_PERFECT_RATE);
+  const [perfectRateText, setPerfectRate] = useState(() => initialLivePreferences.perfectRate ?? "");
+  const perfectRate = perfectRateText === "" ? DEFAULT_PERFECT_RATE : decimalInputText(perfectRateText)?.replace(/\.$/, "") ?? "";
+  const perfectProbability = useMemo(() => {
+    try { return parsePerfectRatePercent(perfectRate); }
+    catch { return null; }
+  }, [perfectRate]);
   const [preferredLiveType, setPreferredLiveType] = useState<LiveType>(() => initialLivePreferences.liveType ?? "multi");
   const liveBoostCount: LiveBoostCountOption = "3";
   const challengeCpCost: ChallengeCpCostOption = "1600";
   const roomPower = "";
-  const [otherPlayersAveragePower, setOtherPlayersAveragePower] = useState(() => initialLivePreferences.otherPlayersAveragePower ?? "380000");
+  const [averagePowerText, setOtherPlayersAveragePower] = useState(() => initialLivePreferences.otherPlayersAveragePower ?? "");
+  const otherPlayersAveragePower = averagePowerText === "" ? DEFAULT_OTHER_AVERAGE_POWER : parseNonNegativeInteger(averagePowerText);
+  const averagePowerError = otherPlayersAveragePower === null ? errorsT("invalidIntegerFields", { fields: labelsT("averagePower") })
+    : otherPlayersAveragePower > 0xffff_ffff ? errorsT("invalidRoomPower") : undefined;
   const useSpecialRoomBonus = true;
   const [encoreSkillSource, setEncoreSkillSource] = useState<EncoreSkillSource>(() => initialLivePreferences.encoreSkillSource ?? "self");
   const [otherPlayers, setOtherPlayers] = useState<OtherPlayerDraft[]>(() => initialLivePreferences.otherPlayers ?? DEFAULT_OTHER_PLAYERS);
@@ -1807,8 +1831,8 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
   const cardPickerScrollRef = useRef<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<BandoriTeamSearchTarget>("eventPoint");
   const [singleMode, setSingleMode] = useState<"maximize" | "scoreControl">("maximize");
-  const [currentPtText, setCurrentPtText] = useState("0");
-  const [targetPtText, setTargetPtText] = useState<string | null>(null);
+  const [currentPtText, setCurrentPtText] = useState("");
+  const [targetPtText, setTargetPtText] = useState("");
   const [controlPlacement, setControlPlacement] = useState(() => initialLivePreferences.controlPlacement ?? "4");
   const [allowApproachBoost, setAllowApproachBoost] = useState(() => initialLivePreferences.allowApproachBoost ?? true);
   const [allowAutoFinishBoost, setAllowAutoFinishBoost] = useState(() => initialLivePreferences.allowAutoFinishBoost ?? false);
@@ -1819,23 +1843,22 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     perfectRate: string;
   } | null>(null);
   const [resultCardServer, setResultCardServer] = useState<BandoriServer>(0);
-  const [controlStopNotice, setControlStopNotice] = useState<"cancelled" | "incomplete" | null>(null);
+  const [stopReason, setStopReason] = useState<"cancelled" | "incomplete" | null>(null);
   const currentPt = parseNonNegativeInteger(currentPtText);
-  const targetPt = parseNonNegativeInteger(targetPtText ?? "");
-  const invalidTargetPt = targetPtText !== null && targetPt === null;
+  const targetPt = parseNonNegativeInteger(targetPtText);
   const medleyCalculationMode: MedleyCalculationMode = "maximize";
   const [resultLimit, setResultLimit] = useState("10");
-  const [maxSearchDurationSeconds, setMaxSearchDurationSeconds] = useState(DEFAULT_SEARCH_DURATION_SECONDS);
+  const [maxSearchDurationSeconds, setMaxSearchDurationSeconds] = useState("");
   const [minLeaderScoreUpPercent, setMinLeaderScoreUpPercent] = useState(() => initialLivePreferences.minLeaderScoreUpPercent ?? "");
   const [minTotalPower, setMinTotalPower] = useState(() => initialLivePreferences.minTotalPower ?? "");
   const minLeaderThreshold = parseIntegerMinimum(minLeaderScoreUpPercent);
   const minPowerThreshold = parseIntegerMinimum(minTotalPower);
   const invalidThreshold = minLeaderThreshold === null || minPowerThreshold === null;
-  const [pendingCalculation, setPendingCalculation] = useState<"maximize" | "scoreControl" | null>(null);
+  const [pendingCalculation, setPendingCalculation] = useState<{ clock: SearchPhase; limitSeconds: number } | null>(null);
   const submitting = pendingCalculation !== null;
-  const [calculationStartedAt, setCalculationStartedAt] = useState<number | null>(null);
-  const [calculationNow, setCalculationNow] = useState<number | null>(null);
-  const [lastChartKey, setLastChartKey] = useState<string | null>(null);
+  const [calculationNow, setCalculationNow] = useState(0);
+  const [finishedElapsedMs, setFinishedElapsedMs] = useState<number | null>(null);
+  const [lastSetupKey, setLastSetupKey] = useState<string | null>(null);
   const [lastResult, setResult] = useState<TeamBuilderSearchResponse | null>(null);
   const [lastProgress, setMedleyProgress] = useState<BandoriMedleyFrontendProgressDto | null>(null);
   const [medleyResultInputSnapshot, setMedleyResultInputSnapshot] = useState<MedleyResultInputSnapshot | null>(null);
@@ -1857,12 +1880,11 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
   const [chartRetry, setChartRetry] = useState(0);
   const [profileRetry, setProfileRetry] = useState(0);
   const workerRef = useRef<Worker | null>(null);
-  const controlRequestRef = useRef<string | null>(null);
+  const searchRequestRef = useRef<string | null>(null);
   const workerCallbacksRef = useRef(new Map<string, {
     resolve: (response: TeamSearchWorkerResponse) => void;
     reject: (error: Error) => void;
     onProgress?: (response: TeamSearchWorkerProgressResponse) => void;
-    cleanup?: () => void;
   }>());
   const [profilePayloadCache, setProfilePayloadCache] = useState(() => new Map<string, UserGameProfilePayload>());
   const loadDataRequestRef = useRef(0);
@@ -2051,9 +2073,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
   }, []);
   const showCoopLiveSettings = shouldUseCoopLiveSettings(selectedEventType, liveType);
   const scoreLinkedEventPointTarget = isScoreLinkedEventPointTarget(selectedEventType, liveType);
-  const targetOptions: BandoriTeamSearchTarget[] = isMedleyEvent
-    ? ["score"]
-    : scoreLinkedEventPointTarget ? ["eventPoint"] : ["score", "eventPoint"];
+  const targetOptions: BandoriTeamSearchTarget[] = scoreLinkedEventPointTarget ? ["eventPoint"] : ["score", "eventPoint"];
   const targetLabels: Record<BandoriTeamSearchTarget, string> = {
     score: targetLabelsT("score"),
     eventPoint: scoreLinkedEventPointTarget ? targetLabelsT("scoreAndEventPoint") : targetLabelsT("eventPoint"),
@@ -2137,14 +2157,27 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     DIFFICULTIES.filter((item) => getSongDifficulty(selectedSong, item))
   ), [selectedSong]);
   const difficulty = resolveDifficulty(preferredDifficulty, selectedSongDifficulties);
-  const chartSelection = isMedleyEvent
-    ? calculationMedleySongIds.map((id, index) => [id, medleyDifficulties[index]])
-    : [[songId, difficulty]];
-  const chartKey = JSON.stringify(chartSelection);
+  const setupKey = useMemo(() => JSON.stringify({
+    event: selectedEventSwitcherId,
+    liveType,
+    coop: showCoopLiveSettings ? { otherPlayersAveragePower, encoreSkillSource, otherPlayers } : null,
+    songs: isMedleyEvent
+      ? { medleySongIds, medleyDifficulties, medleySongSource }
+      : { songId, difficulty },
+    perfectProbability,
+    profile: selectedProfileCacheKey,
+    ownedCardParameters: cardPreferences.ownedCardParameters,
+    excludedCardIds: [...cardPreferences.excludedCardIds].sort((a, b) => a - b),
+    // A temporary card can be removed and re-added with the same settings and a new editor ID.
+    temporaryCards: [...cardPreferences.temporaryCards].sort((a, b) => a.cardId - b.cardId)
+      .map(card => ({ ...card, instanceId: undefined })),
+  }), [selectedEventSwitcherId, liveType, showCoopLiveSettings, otherPlayersAveragePower, encoreSkillSource,
+    otherPlayers, isMedleyEvent, medleySongIds, medleyDifficulties, medleySongSource,
+    songId, difficulty, perfectProbability, selectedProfileCacheKey, cardPreferences]);
   const chartLoadFailed = preloadState.master === "error" || preloadState.chart === "error";
   const profileLoadFailed = preloadState.profile === "error";
   const preloadFailed = chartLoadFailed || profileLoadFailed;
-  const showRun = lastChartKey === chartKey && !preloadFailed;
+  const showRun = lastSetupKey === setupKey;
   const result = showRun ? lastResult : null;
   const controlRun = showRun ? lastControlRun : null;
   const medleyProgress = showRun ? lastProgress : null;
@@ -2173,11 +2206,10 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       </div>
       <div className="space-y-2">
         <DetailFieldLabel as="div">{labelsT("perfectRate")}</DetailFieldLabel>
-        <div className="flex items-center gap-2">
-          <TextInput className="max-w-24" aria-label={labelsT("perfectRate")} value={perfectRate}
-            onChange={event => updatePerfectRate(event.target.value)} inputMode="decimal" />
-          <span className="shrink-0 text-sm font-semibold text-[var(--theme-color-text-muted)]">%</span>
-        </div>
+        <BandoriNumericInput className="max-w-24" aria-label={labelsT("perfectRate")} value={perfectRateText}
+          onChange={updatePerfectRate} inputMode="decimal" placeholder={DEFAULT_PERFECT_RATE} unit="%"
+          unitClassName="text-sm font-semibold text-[var(--theme-color-text-muted)]"
+          error={perfectProbability ? undefined : errorsT("invalidPerfectRate")} />
       </div>
     </div>
   );
@@ -2230,16 +2262,8 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
   const profileServer = normalizeBandoriServer(selectedProfilePayload?.bestdoriProfile.server) ?? selectedProfile?.server ?? null;
   const formulaServer = profileServer ?? preferredServer;
   const [autoRemainingText, updateAutoAllowance] = useAutoAllowance(userId, selectedProfileCacheKey, profileServer);
-  const enteredAllowance = parseNonNegativeInteger(autoRemainingText);
-  const exceedsAutoLimit = canAutoLive && enteredAllowance !== null && enteredAllowance > MAX_AUTO_LIVES;
-  const autoRemaining = canAutoLive ? (exceedsAutoLimit ? null : enteredAllowance) : 0;
-  const invalidIntegerFields = [
-    isControl && currentPt === null && controlT("currentPt"),
-    isControl && invalidTargetPt && controlT("targetPt"),
-    canAutoLive && enteredAllowance === null && controlT("autoAllowance"),
-    usesTeamThresholds && minLeaderThreshold === null && labelsT("minLeaderScoreUp"),
-    usesTeamThresholds && minPowerThreshold === null && labelsT("minTotalPower"),
-  ].filter((field): field is string => typeof field === "string");
+  const enteredAllowance = autoRemainingText === "" ? DEFAULT_AUTO_LIVES : parseNonNegativeInteger(autoRemainingText);
+  const autoRemaining = !canAutoLive ? 0 : enteredAllowance !== null && enteredAllowance <= MAX_AUTO_LIVES ? enteredAllowance : null;
   const eventFormula = getEventPointFormula(selectedEvent, formulaServer);
   const searchSongId = isMedleyEvent ? medleySongIds[0] : songId;
   const searchDifficulty = isMedleyEvent ? medleyDifficulties[0] : difficulty;
@@ -2337,18 +2361,22 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       if (!callback) {
         return;
       }
+      if (event.data.type === "search-phase") {
+        const { clock } = event.data;
+        setPendingCalculation(current => current && { ...current, clock });
+        setCalculationNow(performance.timeOrigin + performance.now());
+        return;
+      }
       if (event.data.type === "search-progress") {
         callback.onProgress?.(event.data);
         return;
       }
       workerCallbacksRef.current.delete(event.data.requestId);
-      callback.cleanup?.();
       callback.resolve(event.data);
     };
     worker.onerror = (event) => {
       const error = new Error(event.message || messagesT("workerStartFailed"));
       workerCallbacksRef.current.forEach((callback) => {
-        callback.cleanup?.();
         callback.reject(error);
       });
       workerCallbacksRef.current.clear();
@@ -2378,19 +2406,24 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     })
   ), [getTeamSearchWorker]);
 
-  const postPreparationMessage = useCallback((
+  const postPreparationMessage = useCallback(async (
     message: Exclude<TeamSearchWorkerMessage, { type: "search" }>, isActive: () => boolean,
-  ) => postTeamSearchWorkerMessage(message).catch((error: unknown) => {
-    // Stopping a synchronous search also terminates queued chart requests.
-    if (isActive() && error instanceof DOMException && error.name === "AbortError") return postTeamSearchWorkerMessage(message);
-    throw error;
-  }), [postTeamSearchWorkerMessage]);
+  ) => {
+    for (;;) {
+      try {
+        return await postTeamSearchWorkerMessage(message);
+      } catch (error) {
+        // Each stop also interrupts pending chart reads. Resume only the current selection.
+        if (!isActive() || !(error instanceof DOMException && error.name === "AbortError")) throw error;
+      }
+    }
+  }, [postTeamSearchWorkerMessage]);
 
   // A synchronous WASM search cannot service a posted cancellation message.
-  function stopControlSearch(reason: "cancelled" | "incomplete") {
-    const requestId = controlRequestRef.current;
+  function stopSearch(reason: "cancelled" | "incomplete") {
+    const requestId = searchRequestRef.current;
     if (!requestId || !workerCallbacksRef.current.has(requestId)) return;
-    controlRequestRef.current = null;
+    searchRequestRef.current = null;
     if (workerRef.current) {
       workerRef.current.onmessage = null;
       workerRef.current.onerror = null;
@@ -2399,29 +2432,29 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     workerRef.current = null;
     const stopped = new DOMException(reason, "AbortError");
     workerCallbacksRef.current.forEach(callback => {
-      callback.cleanup?.();
       callback.reject(stopped);
     });
     workerCallbacksRef.current.clear();
-    setControlStopNotice(reason);
+    setStopReason(reason);
   }
 
   useEffect(() => () => {
     workerRef.current?.terminate();
     workerRef.current = null;
-    workerCallbacksRef.current.forEach((callback) => callback.cleanup?.());
+    const stopped = new DOMException("Unmounted", "AbortError");
+    workerCallbacksRef.current.forEach(callback => callback.reject(stopped));
     workerCallbacksRef.current.clear();
   }, []);
 
   useEffect(() => {
-    if (!submitting || calculationStartedAt === null) {
+    if (pendingCalculation?.clock.phase !== "searching") {
       return undefined;
     }
     const intervalId = window.setInterval(() => {
-      setCalculationNow(Date.now());
+      setCalculationNow(performance.timeOrigin + performance.now());
     }, 1000);
     return () => window.clearInterval(intervalId);
-  }, [calculationStartedAt, submitting]);
+  }, [pendingCalculation]);
 
   const loadData = useCallback(async () => {
     const requestId = ++loadDataRequestRef.current;
@@ -2637,11 +2670,11 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     setPreviousIsMedleyEvent(isMedleyEvent);
     if (isMedleyEvent) {
       setResultLimit("1");
-      setMaxSearchDurationSeconds(DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS);
+      setMaxSearchDurationSeconds("");
     } else {
       setResultLimit((current) => (current === "1" ? "10" : current));
       setMaxSearchDurationSeconds((current) => (
-        current === DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS ? DEFAULT_SEARCH_DURATION_SECONDS : current
+        current === DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS ? "" : current
       ));
     }
   }
@@ -2655,8 +2688,8 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     }
   }
 
-  if (!targetOptions.includes(target)) {
-    setTarget(targetOptions.includes("eventPoint") ? "eventPoint" : targetOptions[0]);
+  if (scoreLinkedEventPointTarget && target !== "eventPoint") {
+    setTarget("eventPoint");
   }
 
   if (shouldLimitSongsToEventSongs && eventSongOptions.length > 0
@@ -2671,6 +2704,8 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     return singleResult?.eventPointOptions.mode ?? "none";
   }, [result]);
   const resultIsMedley = result !== null && isMedleySearchResponse(result);
+  const resultNotice = result && searchOutcomeNotice(result.status, result.incompleteReason,
+    resultIsMedley ? result.candidates.length : result.results.length, proofT);
   const resultMedleyLiveBoostCount = Number(resultLiveBoostCount) as MedleyLiveBoostCount;
   const isPreloadReady = preloadState.master === "ready"
     && preloadState.chart === "ready"
@@ -2684,13 +2719,12 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     if (chartLoadFailed) setChartRetry(attempt => attempt + 1);
     if (profileLoadFailed) setProfileRetry(attempt => attempt + 1);
   }
-  const calculationElapsedSeconds = submitting && calculationStartedAt !== null && calculationNow !== null
-    ? Math.max(0, Math.floor((calculationNow - calculationStartedAt) / 1000))
-    : 0;
-  const calculationElapsedLabel = formatDurationLabel(calculationElapsedSeconds);
-  const medleySearchDurationLabel = formatDurationLabel(Number(
-    medleyResultInputSnapshot?.maxSearchDurationSeconds ?? DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS,
-  ));
+  const finishedElapsed = formatSearchElapsedMs(finishedElapsedMs);
+  const defaultSearchDuration = isMedleyEvent ? DEFAULT_MEDLEY_SEARCH_DURATION_SECONDS : DEFAULT_SEARCH_DURATION_SECONDS;
+  const searchDurationSeconds = isControl ? 30 : parseSearchDurationSeconds(maxSearchDurationSeconds || defaultSearchDuration);
+  const canCalculate = isPreloadReady && perfectProbability !== null && !(showCoopLiveSettings && averagePowerError)
+    && searchDurationSeconds !== null && !(usesTeamThresholds && invalidThreshold)
+    && !(isControl && (currentPt === null || targetPt === null || autoRemaining === null));
   const displayedResultIsMedley = result !== null && isMedleySearchResponse(result);
   const displayedMedleySongs = useMemo(() => {
     const sourceSongIds = displayedResultIsMedley && medleyResultInputSnapshot
@@ -2714,12 +2748,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
     ));
   }, [result]);
   async function handleCalculate() {
-    setLastChartKey(chartKey);
-    setResult(null);
-    setControlRun(null);
-    setControlStopNotice(null);
-    setMedleyProgress(null);
-    setResultError("");
+    if (!canCalculate || searchDurationSeconds === null) return;
     if (!profileChoice) {
       setResultError(errorsT("selectProfile"));
       setActiveStep("profile");
@@ -2736,19 +2765,6 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       return;
     }
 
-    const searchDurationSeconds = isControl ? 30 : parseSearchDurationSeconds(maxSearchDurationSeconds);
-    if (searchDurationSeconds === null) {
-      setResultError(errorsT("invalidTimeLimit", {
-        min: MIN_SEARCH_DURATION_SECONDS,
-        max: MAX_SEARCH_DURATION_SECONDS,
-      }));
-      setActiveStep("calculate");
-      return;
-    }
-
-    if (!isPreloadReady) {
-      return;
-    }
     const profilePayload = profilePayloadCache.get(selectedProfileCacheKey);
     if (!profilePayload) {
       setResultError(errorsT("profileNotReady"));
@@ -2759,7 +2775,6 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       ? {
         medleySongIds: [...medleySongIds] as MedleySongIdTuple,
         medleyDifficulties: [...medleyDifficulties] as MedleyDifficultyTuple,
-        maxSearchDurationSeconds: String(searchDurationSeconds),
       }
       : null;
     let constraints: TeamSearchWorkerRequest["calculation"]["constraints"];
@@ -2782,15 +2797,24 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       }
       : undefined;
     const requestId = crypto.randomUUID();
-    controlRequestRef.current = scoreControl ? requestId : null;
-    const timeout = scoreControl ? window.setTimeout(() => stopControlSearch("incomplete"), searchDurationSeconds * 1000) : null;
-    setPendingCalculation(scoreControl ? "scoreControl" : "maximize");
-    const startedAt = Date.now();
-    setCalculationStartedAt(startedAt);
-    setCalculationNow(startedAt);
+    setLastSetupKey(setupKey);
+    setResult(null);
+    setControlRun(null);
+    setStopReason(null);
+    setFinishedElapsedMs(null);
+    setMedleyProgress(null);
+    setResultError("");
+    searchRequestRef.current = requestId;
+    const timeout = scoreControl ? window.setTimeout(() => stopSearch("incomplete"), searchDurationSeconds * 1000) : null;
+    const startedAt = performance.now();
+    const clock: SearchPhase = scoreControl
+      ? { phase: "searching", startedAt: performance.timeOrigin + startedAt }
+      : { phase: "preparing" };
+    setPendingCalculation({ clock, limitSeconds: searchDurationSeconds });
+    setCalculationNow(performance.timeOrigin + startedAt);
+    setResultLiveBoostCount(liveBoostCount);
     setResultCardServer(selectedProfileCardServer);
     setMedleyResultInputSnapshot(medleyInputSnapshot);
-    const shouldShowMedleyProgress = !isMedleyEvent || medleyCalculationMode === "maximize";
     try {
       const response = await postTeamSearchWorkerMessage({
         type: "search",
@@ -2806,7 +2830,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
         live: {
           type: isMedleyEvent ? "free" : liveType,
           roomPower: roomPower.trim() ? Number(roomPower) : undefined,
-          otherPlayersAveragePower: otherPlayersAveragePower.trim() ? Number(otherPlayersAveragePower) : undefined,
+          otherPlayersAveragePower: otherPlayersAveragePower ?? undefined,
           useSpecialRoomBonus,
           encoreSkillSource,
           liveBoostCount: Number(liveBoostCount) as TeamSearchWorkerRequest["live"]["liveBoostCount"],
@@ -2838,29 +2862,23 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
           })),
         },
         calculation: {
-          target: isControl ? (rankedControlRoom || medleyFirstSong ? "score" : "eventPoint") : isMedleyEvent ? "score" : target,
+          target: isControl ? (rankedControlRoom || medleyFirstSong ? "score" : "eventPoint") : target,
           scoreControl,
           resultLimit: isMedleyEvent ? 1 : Number(resultLimit),
           maxSearchDurationMs: searchDurationSeconds * 1000,
-          scoreControlDeadlineMs: scoreControl ? startedAt + searchDurationSeconds * 1000 : undefined,
+          scoreControlDeadlineMs: scoreControl ? Date.now() + searchDurationSeconds * 1000 : undefined,
           medleyMode: fullMedley ? medleyCalculationMode : undefined,
           constraints,
         },
       }, {
-        onProgress: shouldShowMedleyProgress
-          ? (progressResponse) => {
-            setMedleyProgress(progressResponse.progress);
-            setActiveStep("calculate");
-          }
-          : undefined,
+        onProgress: (response) => setMedleyProgress(response.progress),
       });
-      if (!response.ok) {
-        throw new Error(response.inputIssue ? errorsT(searchInputMessageKey(response.inputIssue)) : response.error);
+      if (!response.ok || response.type !== "search") {
+        setMedleyProgress(null);
+        setResultError(response.ok ? errorsT("invalidWorkerResponse")
+          : response.inputIssue ? errorsT(searchInputMessageKey(response.inputIssue)) : response.error);
+        return;
       }
-      if (response.type !== "search") {
-        throw new Error(errorsT("invalidWorkerResponse"));
-      }
-      setResultLiveBoostCount(liveBoostCount);
       setResultChallengeCpCost(challengeCpCost);
       setResultPlacement("1");
       setResultFestivalResult("win");
@@ -2869,21 +2887,20 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
       } else {
         setMedleyResultInputSnapshot(isMedleySearchResponse(response.result) ? medleyInputSnapshot : null);
         setResult(response.result);
-        setActiveStep("calculate");
       }
       setMedleyProgress(null);
     } catch (calculateError) {
       setResult(null);
-      setMedleyProgress(null);
       if (!(calculateError instanceof DOMException && calculateError.name === "AbortError")) {
-        setResultError(calculateError instanceof Error ? calculateError.message : errorsT("calculateFailed"));
+        setMedleyProgress(null);
+        console.error(calculateError);
+        setResultError(errorsT("calculateFailed"));
       }
     } finally {
       if (timeout !== null) window.clearTimeout(timeout);
-      controlRequestRef.current = null;
+      searchRequestRef.current = null;
+      setFinishedElapsedMs(performance.now() - startedAt);
       setPendingCalculation(null);
-      setCalculationStartedAt(null);
-      setCalculationNow(null);
     }
   }
 
@@ -2899,7 +2916,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
 
   return (
     <>
-      {navigation}
+      {renderNavigation(submitting)}
       <Tabs.Content value="event" className="space-y-3 focus-visible:-outline-offset-2">
           <BandoriEventSwitcher
             headingAs="h2"
@@ -2935,7 +2952,8 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
           {showCoopLiveSettings ? (
             <MultiLiveSettingsPanel
               server={formulaServer}
-              averagePower={otherPlayersAveragePower}
+              averagePower={averagePowerText}
+              averagePowerError={averagePowerError}
               onAveragePowerChange={updateOtherPlayersAveragePower}
               encoreSkillSource={encoreSkillSource}
               onEncoreSkillSourceChange={updateEncoreSkillSource}
@@ -3146,17 +3164,19 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                   ) : null}
                   <div className="team-builder-pt-pair">
                     <FieldRow label={controlT("currentPt")}>
-                      <IntegerInput aria-label={controlT("currentPt")} value={currentPtText} onChange={setCurrentPtText} invalid={currentPt === null} required />
+                      <BandoriNumericInput aria-label={controlT("currentPt")} value={currentPtText} onChange={setCurrentPtText}
+                        placeholder={termsT("enterValue")} required error={currentPtText && currentPt === null ? errorsT("invalidIntegerFields", { fields: controlT("currentPt") }) : undefined} />
                     </FieldRow>
                     <FieldRow label={controlT("targetPt")}>
-                      <IntegerInput aria-label={controlT("targetPt")} value={targetPtText ?? ""} onChange={setTargetPtText} invalid={invalidTargetPt} required />
+                      <BandoriNumericInput aria-label={controlT("targetPt")} value={targetPtText} onChange={setTargetPtText}
+                        placeholder={termsT("enterValue")} required error={targetPtText && targetPt === null ? errorsT("invalidIntegerFields", { fields: controlT("targetPt") }) : undefined} />
                     </FieldRow>
                   </div>
                   {canAutoLive ? (
                     <FieldRow label={controlT("autoAllowance")}>
-                      <IntegerInput aria-label={controlT("autoAllowance")} value={autoRemainingText}
-                        onChange={updateAutoAllowance}
-                        invalid={autoRemaining === null} errorId={exceedsAutoLimit ? AUTO_LIMIT_ERROR_ID : INTEGER_ERROR_ID} required />
+                      <BandoriNumericInput aria-label={controlT("autoAllowance")} value={autoRemainingText}
+                        onChange={updateAutoAllowance} placeholder={String(DEFAULT_AUTO_LIVES)}
+                        error={autoRemaining === null ? controlT("invalidAutoAllowance", { max: MAX_AUTO_LIVES }) : undefined} />
                     </FieldRow>
                   ) : null}
                   <div className="team-builder-boost-options grid w-fit max-w-full">
@@ -3186,38 +3206,24 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                     )}
                   </FieldRow>
                   <FieldRow label={labelsT("timeLimit")}>
-                    <div className="flex items-center gap-2">
-                      <TextInput
-                        type="number"
-                        aria-label={labelsT("timeLimit")}
-                        value={maxSearchDurationSeconds}
-                        onChange={(event) => setMaxSearchDurationSeconds(event.target.value)}
-                        inputMode="numeric"
-                        min={MIN_SEARCH_DURATION_SECONDS}
-                        max={MAX_SEARCH_DURATION_SECONDS}
-                        step={1}
-                        disabled={submitting}
-                      />
-                      <span className="shrink-0 text-sm font-semibold text-[var(--theme-color-text-muted)]">{termsT("seconds")}</span>
-                    </div>
+                    <BandoriNumericInput aria-label={labelsT("timeLimit")} value={maxSearchDurationSeconds}
+                      onChange={setMaxSearchDurationSeconds} placeholder={defaultSearchDuration}
+                      unit={termsT("seconds")} unitClassName="text-sm font-semibold text-[var(--theme-color-text-muted)]"
+                      error={searchDurationSeconds === null ? errorsT("invalidTimeLimit", { min: MIN_SEARCH_DURATION_SECONDS, max: MAX_SEARCH_DURATION_SECONDS }) : undefined} />
                   </FieldRow>
                 </>
               )}
               {usesTeamThresholds ? (
                 <>
                   <FieldRow label={labelsT("minLeaderScoreUp")}>
-                    <div className="flex items-center gap-2">
-                      <IntegerInput value={minLeaderScoreUpPercent} onChange={updateMinLeaderScoreUpPercent}
-                        invalid={minLeaderThreshold === null}
-                        placeholder={labelsT("unlimited")}
-                        aria-label={labelsT("minLeaderScoreUp")}
-                      />
-                      <span className="shrink-0 text-sm font-semibold text-[var(--theme-color-text-muted)]">%</span>
-                    </div>
+                    <BandoriNumericInput value={minLeaderScoreUpPercent} onChange={updateMinLeaderScoreUpPercent}
+                      error={minLeaderThreshold === null ? errorsT("invalidIntegerFields", { fields: labelsT("minLeaderScoreUp") }) : undefined}
+                      placeholder={labelsT("unlimited")} aria-label={labelsT("minLeaderScoreUp")}
+                      unit="%" unitClassName="text-sm font-semibold text-[var(--theme-color-text-muted)]" />
                   </FieldRow>
                   <FieldRow label={labelsT("minTotalPower")}>
-                    <IntegerInput value={minTotalPower} onChange={updateMinTotalPower}
-                      invalid={minPowerThreshold === null}
+                    <BandoriNumericInput value={minTotalPower} onChange={updateMinTotalPower}
+                      error={minPowerThreshold === null ? errorsT("invalidIntegerFields", { fields: labelsT("minTotalPower") }) : undefined}
                       placeholder={labelsT("unlimited")}
                       aria-label={labelsT("minTotalPower")}
                     />
@@ -3227,30 +3233,27 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
             </fieldset>
           </div>
           <div className="grid gap-3">
-            {(invalidIntegerFields.length > 0 || exceedsAutoLimit) && (
-              <div role="alert" className="team-builder-content-inset text-sm text-[var(--theme-color-semantic-danger-foreground)]">
-                {invalidIntegerFields.length > 0 && <p id={INTEGER_ERROR_ID}>{errorsT("invalidIntegerFields", {
-                  fields: new Intl.ListFormat(locale).format(invalidIntegerFields),
-                })}</p>}
-                {exceedsAutoLimit && <p id={AUTO_LIMIT_ERROR_ID}>{controlT("invalidAutoAllowance", { max: MAX_AUTO_LIVES })}</p>}
-              </div>
-            )}
-            <div className="flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                onClick={handleCalculate}
-                disabled={submitting || !isPreloadReady || (usesTeamThresholds && invalidThreshold) || (isControl && (currentPt === null || targetPt === null || autoRemaining === null))}
-                className="hhwx-action-accent inline-flex min-h-9 items-center gap-2 rounded-full px-5 text-sm font-bold"
-              >
-                {submitting || isPreloadLoading ? <LoadingSpinner className="text-current" /> : <Calculator className="h-4 w-4" />}
-                {isPreloadLoading ? actionsT("preparing") : isControl ? controlT("calculate") : actionsT("calculate")}
-              </button>
-              {pendingCalculation === "scoreControl" ? (
-                <button type="button" className="hhwx-button hhwx-control rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => stopControlSearch("cancelled")}>
-                  {controlT("cancel")}
-                </button>
-              ) : null}
-            </div>
+            {!perfectProbability && <button type="button" className="hhwx-title-link justify-self-center text-sm"
+              onClick={() => selectStep("song")}>{errorsT("invalidPerfectRate")}</button>}
+            {showCoopLiveSettings && averagePowerError && <button type="button" className="hhwx-title-link justify-self-center text-sm"
+              onClick={() => selectStep("live")}>{averagePowerError}</button>}
+            <button
+              type="button"
+              onClick={submitting ? () => stopSearch("cancelled") : handleCalculate}
+              disabled={!submitting && !canCalculate}
+              className={`inline-grid min-h-9 place-items-center justify-self-center rounded-full border px-5 text-sm font-bold ${submitting
+                ? "hhwx-button hhwx-control"
+                : "hhwx-action-accent border-transparent"}`}
+            >
+              <span className={`col-start-1 row-start-1 flex items-center gap-2 ${submitting ? "invisible" : ""}`}>
+                {!submitting && isPreloadLoading ? <LoadingSpinner className="text-current" /> : <Calculator aria-hidden="true" className="size-4" />}
+                {!submitting && isPreloadLoading ? actionsT("preparing") : actionsT("calculate")}
+              </span>
+              <span className={`col-start-1 row-start-1 flex items-center gap-2 ${submitting ? "" : "invisible"}`}>
+                <Square aria-hidden="true" className="size-4" />
+                {actionsT("stop")}
+              </span>
+            </button>
             {!profileChoice ? (
               <button type="button" className="hhwx-title-link justify-self-center py-2 text-sm" onClick={() => selectStep("profile")}>{errorsT("selectProfile")}</button>
             ) : preloadFailed ? (
@@ -3262,29 +3265,43 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
                 {chartWarningText}
               </p>
             ) : null}
-            {submitting ? (
-              <div className="rounded-xl bg-[var(--theme-color-panel-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-text-muted)]">
-                {actionsT("calculating", { elapsed: calculationElapsedLabel })}
-                {pendingCalculation === "scoreControl" ? " / 0:30" : isMedleyEvent ? ` / ${medleySearchDurationLabel}` : ""}
+            {pendingCalculation ? (
+              <div role={pendingCalculation.clock.phase === "searching" ? "timer" : "status"} className={`${calculationStatusClassName} bg-[var(--theme-color-panel-background)] tabular-nums text-[var(--theme-color-text-muted)]`}>
+                {pendingCalculation.clock.phase === "searching" ? <>
+                  {actionsT("calculating", { elapsed: formatDurationLabel(Math.max(0, Math.floor((calculationNow - pendingCalculation.clock.startedAt) / 1000))) })}
+                  {" / "}{formatDurationLabel(pendingCalculation.limitSeconds)}
+                </> : statesT(pendingCalculation.clock.phase === "preparing" ? "preparingData" : "preparingResults")}
               </div>
             ) : null}
-            {showRun && resultError ? <div className="whitespace-pre-line rounded-xl bg-[var(--theme-color-semantic-danger-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-semantic-danger-foreground)]">{resultError}</div> : null}
-            {showRun && controlStopNotice ? <div role="status" className="rounded-xl bg-[var(--theme-color-panel-background)] p-3 text-center text-sm font-semibold text-[var(--theme-color-text-muted)]">{controlT(controlStopNotice)}</div> : null}
-            {medleyProgress ? (
-              <div className="whitespace-pre-line rounded-xl bg-[var(--theme-color-semantic-info-background)] p-3 text-center text-sm font-semibold leading-6 text-[var(--theme-color-semantic-info-foreground)]">
+            {showRun && resultError ? <CalculationOutcome tone="danger" elapsed={finishedElapsed}><span>{resultError}</span></CalculationOutcome> : null}
+            {showRun && !submitting && stopReason ? (
+              <CalculationOutcome tone={stopReason === "incomplete" ? "warning" : "stopped"} elapsed={finishedElapsed}>
+                {stopReason === "incomplete" && <span>{controlT("incomplete")}</span>}
+              </CalculationOutcome>
+            ) : null}
+            {submitting && medleyProgress ? (
+              <div className={`${calculationStatusClassName} bg-[var(--theme-color-semantic-info-background)] text-[var(--theme-color-semantic-info-foreground)]`}>
                 <LoadingSpinner className="mr-1 align-middle" />
                 {buildSearchProgressSummary(medleyProgress, proofT)}
               </div>
             ) : result ? (
-              <div role="status" className={`whitespace-pre-line rounded-xl p-3 text-center text-sm font-semibold leading-6 ${result.status === "exact"
-                ? "bg-[var(--theme-color-semantic-success-background)] text-[var(--theme-color-semantic-success-foreground)]"
-                : "bg-[var(--theme-color-semantic-warning-background)] text-[var(--theme-color-semantic-warning-foreground)]"}`}>
-                {result.status === "exact" ? <CheckCircle2 className="mr-1 inline h-4 w-4" /> : <CircleAlert className="mr-1 inline h-4 w-4" />}
-                {buildSearchCompletionSummary(result, proofT)}
-              </div>
+              <CalculationOutcome tone={result.status === "exact" ? "success" : "warning"} elapsed={finishedElapsed}
+                details={resultIsMedley && !resultNotice ? buildMedleyProofSummary(result, proofT) : undefined}>
+                {resultNotice}
+              </CalculationOutcome>
+            ) : null}
+            {controlRun ? (
+              <CalculationOutcome tone={["found", "alreadyAtTarget"].includes(controlRun.result.status) ? "success" : "warning"} elapsed={finishedElapsed}>
+                {controlRun.result.status !== "found" && <>
+                  <span>{controlRun.result.reason === "invalid_data" ? errorsT("invalidSearchInput") : controlT(controlRun.result.status)}</span>
+                  {controlRun.result.proof?.kind === "belowMinimum" && <div>{controlT("belowMinimum", {
+                    gap: controlRun.result.targetPt - controlRun.result.currentPt, min: controlRun.result.proof.minimumPt,
+                  })}</div>}
+                </>}
+              </CalculationOutcome>
             ) : null}
           </div>
-          {controlRun ? (
+          {controlRun?.result.status === "found" ? (
             <ScoreControlRoute result={controlRun.result} perfectRate={controlRun.perfectRate}
               caption={{ mode: controlT("mode"), eventType: eventTypesT(controlRun.eventType), liveType: getLiveLabel(controlRun.liveType, controlRun.eventType, liveLabelMap) }}
               renderCard={(card, slot) => <TeamBuilderCardTile key={getDisplayCardKey(card)}
@@ -3299,6 +3316,7 @@ function TeamBuilderPanel({ userId, navigation, activeStep, setActiveStep, selec
               <Heading as="h2" visualRole="section" className="team-builder-content-inset">{labelsT("results")}</Heading>
               <MedleyProgressCard
                 progress={medleyProgress}
+                liveBoostCount={resultMedleyLiveBoostCount}
                 cardMetadata={resultCardMetadata}
                 characters={data.characters}
                 skills={data.skills}
@@ -3494,12 +3512,12 @@ export default function BandoriTeamBuilderPage() {
   }
   const loadingAccount = !authReady || loadingProfile;
   const canUseCalculator = !!userId && !profileError && !!profile?.emailVerified;
-  const navigation = (
+  const renderNavigation = (submitting: boolean) => (
     <header className="hhwx-panel border border-b-0">
       <Tabs.List asChild ref={tabsRef} aria-labelledby="team-builder-title">
         <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
           {STEPS.map((id, index) => (
-            <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator} data-team-step={id}>
+            <Tabs.Trigger key={id} asChild value={id} disabled={!canUseCalculator || (submitting && id !== "calculate")} data-team-step={id}>
               <SectionTab label={stepsT(id)} icon={STEP_ICONS[id]}>
                 {index === 0 && <SectionTabIndicator selection={activeStep} />}
               </SectionTab>
@@ -3519,10 +3537,10 @@ export default function BandoriTeamBuilderPage() {
         ) : (
           <Tabs.Root value={activeStep} onValueChange={(value) => setActiveStep(value as StepId)}>
             {canUseCalculator ? (
-              <TeamBuilderPanel key={userId} userId={userId} navigation={navigation} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
+              <TeamBuilderPanel key={userId} userId={userId} renderNavigation={renderNavigation} activeStep={activeStep} setActiveStep={setActiveStep} selectStep={selectStep} />
             ) : (
               <>
-                {navigation}
+                {renderNavigation(false)}
                 <Tabs.Content value={activeStep} className="hhwx-panel border">
                   {!userId ? (
                     <AccountSignInState nextPath="/bandori/teambuilder" />

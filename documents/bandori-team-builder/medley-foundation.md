@@ -37,7 +37,7 @@ For example, suppose the engine has completely scored solutions worth 9,000,000,
 ### Exact and incomplete outcomes
 
 - `exact` means every legal assignment was evaluated or eliminated by a safe upper bound. If `best` is absent in an exact result, exhaustive search proved that no legal medley exists.
-- `incomplete` means search started but timeout, cancellation, search-storage exhaustion, arithmetic or counter/index failure, scorer disagreement, inconsistent data discovered inside search, or another controlled internal failure stopped the proof. `bestSoFar` and retained candidates remain diagnostic results, not certified optima. The engine supports a cancellation reason, although the current page exposes a time limit rather than a user-cancel control.
+- `incomplete` means search started but timeout, cancellation, search-storage exhaustion, arithmetic or counter/index failure, scorer disagreement, inconsistent data discovered inside search, or another controlled internal failure stopped the proof. `bestSoFar` and retained candidates remain diagnostic results, not certified optima. The page's **Stop** button terminates the Worker and retains the candidate already received by the page. Its optimality remains unproven.
 - Profile decoding, source normalization and normalized-input decoding happen before search; hydration happens after it. Failures at those boundaries are request errors rather than `incomplete` search results and do not promise retained candidates.
 - If the Worker, process or page is terminated outright, no final result can be produced. Such termination can never be reported as `exact`.
 
@@ -241,7 +241,7 @@ Two questions for a future medley scoring revision concern the client’s skill 
 
 ### Display-only medley event points
 
-Event points do not affect search order. Because the product always calculates all three songs, the medley completion bonus is fixed at 100:
+Maximize shows one “Score / EP” target for medley. Switching from medley to an event with separate score and EP targets selects EP. Progress and result headings show event points, and the result details include the total average score. At a fixed boost, a higher total average score earns at least as many points, so the search ranks by total average score. Completing all three songs gives a fixed bonus of 100.
 
 ```text
 event points = (floor(total average score / 18,500) + 100) * boost multiplier

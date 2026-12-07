@@ -10,6 +10,7 @@
     "playVoice": "播放 {stamp} 语音"
   },
   "terms": {
+    "enterValue": "请输入",
     "card": "卡牌",
     "cards": "卡牌",
     "item": "道具",
@@ -81,7 +82,6 @@
       "checkInputs": "请检查已填写的数值",
       "title": "活动规划",
       "pointUnit": "Pt",
-      "enterValue": "请输入",
       "close": "关闭",
       "expand": "展开",
       "collapse": "收起",
@@ -1033,9 +1033,6 @@
       "versus": "#4：适用于2人组队，另一人保持0分时\n#5：适用于进入公共房间后断网演出时",
       "versusPlacement": "结算时排名",
       "liveGoalReward": "注意不要触发其他试炼目标奖励",
-      "calculate": "规划路线",
-      "cancel": "停止规划",
-      "cancelled": "已停止规划",
       "impossible": "当前条件下无法精确到达目标",
       "noEligibleTeam": "无法组成五名不同角色的同技能、同等级队伍",
       "alreadyAtTarget": "已达到目标 Pt",
@@ -1140,7 +1137,6 @@
       "supportBandSummary": "支援乐队 综合力 {power, number} +{points, number} Pt",
       "firstSong": "第 {index} 首",
       "startCombo": "起始 Combo {combo}",
-      "scoreAndEventPoint": "分数/活动Pt",
       "eventSongSource": "活动曲目 {source}",
       "selectedProfile": "已选择档案",
       "unselectedProfile": "未选择档案",
@@ -1183,6 +1179,7 @@
     },
     "actions": {
       "calculate": "计算",
+      "stop": "停止",
       "preparing": "准备数据中",
       "calculating": "计算中 {elapsed}"
     },
@@ -1191,13 +1188,15 @@
       "noEvent": "无活动",
       "noEventBonusData": "无活动加成数据",
       "loadingAccount": "正在读取账号信息...",
-      "preparingData": "正在准备计算数据"
+      "preparingData": "正在准备计算数据",
+      "preparingResults": "正在整理结果"
     },
     "proof": {
       "notExact": "未完成精确的全局最优证明",
-      "running": "计算中",
       "stillProving": "仍在证明是否存在更高分队伍",
       "completedElapsed": "完成：用时 {elapsed}",
+      "stoppedElapsed": "已停止：用时 {elapsed}",
+      "elapsed": "用时 {elapsed}",
       "noMatchingTeam": "没有符合条件的队伍",
       "stoppedWithoutTeams": "{reason}，尚未找到队伍",
       "stoppedWithTeams": "{reason}，显示当前最佳队伍",
@@ -1301,7 +1300,7 @@
       "invalidSupportPower": "支援力超出范围",
       "invalidEventRule": "活动计分参数有误",
       "invalidProfile": "档案数据有误，请重新同步",
-      "invalidPerfectRate": "PERFECT 率有误",
+      "invalidPerfectRate": "Perfect率须为 0 到 100 的百分数，最多支持 2 位小数",
       "invalidChart": "谱面数据有误",
       "invalidSkill": "技能数据有误",
       "invalidSearchInput": "输入数据有误",
