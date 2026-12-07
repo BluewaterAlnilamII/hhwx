@@ -114,7 +114,6 @@ function BandoriCardTileContent({
           type="button"
           data-preview-trigger={trigger.tooltipId ? true : undefined}
           aria-label={trigger.label}
-          title={trigger.label}
           aria-controls={trigger.tooltipId}
           aria-expanded={trigger.tooltipId ? trigger.isTooltipOpen : undefined}
           aria-haspopup={trigger.tooltipId ? "dialog" : undefined}

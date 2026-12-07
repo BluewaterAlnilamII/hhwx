@@ -797,6 +797,7 @@ body {
 }
 
 html {
+  scrollbar-gutter: stable;
   background-color: var(--theme-color-shell-canvas-background);
   background-image: var(--theme-effect-shell-canvas-image);
   background-size: var(--theme-effect-shell-canvas-size);
@@ -807,6 +808,13 @@ body {
   color: var(--theme-color-text-default);
   position: relative;
   overflow-x: hidden;
+}
+
+@supports (scrollbar-gutter: stable) {
+  /* The viewport already reserves the space that react-remove-scroll adds to the body. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
 }
 
 /* 飘落图案动画 */
