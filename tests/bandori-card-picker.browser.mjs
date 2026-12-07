@@ -139,6 +139,8 @@ try {
     await target.scrollIntoViewIfNeeded();
     if (viewport.width >= 640) {
       await target.hover();
+      assert.equal(await target.getAttribute("title"), null, "The card picker only shows its own hover preview");
+      assert.equal(await picker.getByRole("button", {name: `Picker card ${cardId} / Kasumi / Card ${cardId}`, exact: true}).count(), 1);
       const preview = picker.locator('[popover][role="dialog"]:popover-open');
       assert.equal(await target.evaluate(el => getComputedStyle(el).cursor), "pointer", "Picking a card is an action");
       const title = preview.getByText(await preview.getAttribute("aria-label"), { exact: true });
@@ -196,6 +198,15 @@ try {
     await picker.waitFor({state: "detached"});
     assert.equal(await page.locator('[role="dialog"]').count(), 0);
     await page.getByText("Unsaved: 1 added · 0 changed · 0 removed", {exact: true}).waitFor();
+    if (viewport.width >= 640) {
+      const card = page.getByRole("button", {name: `Edit Picker card ${cardId}`, exact: true});
+      await card.hover();
+      const preview = page.getByRole("dialog", {name: `Picker card ${cardId}`, exact: true});
+      await preview.waitFor();
+      assert.equal(await card.getAttribute("title"), null, "The collection card only shows its own hover preview");
+      await page.keyboard.press("Escape");
+      await preview.waitFor({state: "hidden"});
+    }
     await page.getByRole("button", {name: messages.bandori.gameProfiles.cards.draftActions.addCard, exact: true}).click();
     await picker.waitFor();
     assert.equal(await search.inputValue(), "", "Explicit close ends the browsing session");

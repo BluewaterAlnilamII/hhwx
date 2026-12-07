@@ -103,7 +103,7 @@ export default function BandoriCardThumbnailTile({
           closeTooltip();
           onSelect();
         }}
-        title={label}
+        aria-label={label}
         aria-pressed={isSelected}
         className={cn(
           "hhwx-button relative block h-full w-full overflow-visible rounded-[5px] bg-[var(--theme-color-control-background)] text-left shadow-[0_2px_7px_rgba(15,23,42,0.22)]",
