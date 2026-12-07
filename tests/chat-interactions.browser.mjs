@@ -148,6 +148,19 @@ async function checkReactionPreview(page, locale, touch) {
  await update(10,14);await page.evaluate(()=>{window.participantGate=null;});await open();await preview.getByText('Participant',{exact:true}).waitFor();
  const reopened=await preview.innerText();await page.evaluate(()=>window.releaseParticipants());await page.waitForTimeout(50);
  assert.equal(await preview.innerText(),reopened,'A late response from a closed preview cannot overwrite a newer opening');await close();
+ // A new hover can arrive while a touch-opened preview is still pinned, without an outside pointerdown.
+ await page.evaluate(()=>window.session.receive({type:'message.reactions',messageId:'00000000-0000-4000-8000-000000000159',version:1,
+   userId:'00000000-0000-4000-8000-000000000002',ownEmojiKeys:[],reactions:[{emojiKey:'Tae',count:1}]}));
+ const other=page.getByRole('button',{name:':Tae: 1',exact:true});
+ await open();
+ await other.dispatchEvent('pointerover',{pointerType:'mouse',isPrimary:true});
+ const otherPreview=other.locator('..').getByRole('dialog');
+ await otherPreview.waitFor();
+ assert.equal(await preview.count(),0,'Opening another reaction preview closes the previous one');
+ await page.locator('#chat-draft').click();
+ await otherPreview.waitFor({state:'detached'});
+ await page.evaluate(()=>window.session.receive({type:'message.reactions',messageId:'00000000-0000-4000-8000-000000000159',version:2,
+   userId:'00000000-0000-4000-8000-000000000002',ownEmojiKeys:[],reactions:[]}));
 }
 async function checkRowHitArea(page, row, t, touch, own=false) {
  await row.scrollIntoViewIfNeeded();const b=await row.boundingBox(),x=own?b.x+10:b.x+b.width-10;

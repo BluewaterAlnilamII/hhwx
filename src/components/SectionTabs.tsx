@@ -1,8 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ComponentPropsWithRef } from "react";
+import type { ComponentPropsWithRef } from "react";
 import type { LucideIcon } from "lucide-react";
-import { getTabSlideTiming } from "@/lib/bind-tab-swipe";
 import { cn } from "@/lib/utils";
 
 export function SectionTabs({ className, ...props }: ComponentPropsWithRef<"div">) {
@@ -33,27 +32,6 @@ export function sectionIndicatorTransform(origin: DOMRect, from: DOMRect, to = f
   return `translateX(${left - origin.left}px) scaleX(${width / origin.width})`;
 }
 
-// A swiping panel can drive the same indicator continuously instead of following discrete selections.
-export function SectionTabIndicator({ selection }: { selection?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const line = ref.current;
-    const bar = line?.closest('[role="tablist"]');
-    if (!line || !bar || selection === undefined) return;
-    const first = bar.querySelector<HTMLElement>('[role="tab"]');
-    const active = bar.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!first || !active) return;
-    const align = () => {
-      const origin = measureSectionTab(first);
-      if (origin.width) line.style.transform = sectionIndicatorTransform(origin, measureSectionTab(active));
-    };
-    align();
-    const resize = new ResizeObserver(align);
-    resize.observe(bar);
-    bar.querySelectorAll(".hhwx-section-tab-label").forEach(label => resize.observe(label));
-    return () => resize.disconnect();
-  }, [selection]);
-  const timing = selection === undefined ? undefined : getTabSlideTiming(1);
-  return <span ref={ref} aria-hidden="true" data-tab-indicator="" data-follow-selection={timing ? "" : undefined} className="hhwx-section-tab-indicator"
-    style={timing && { transitionDuration: `${timing.duration}ms`, transitionTimingFunction: timing.easing }} />;
+export function SectionTabIndicator() {
+  return <span aria-hidden="true" data-tab-indicator="" className="hhwx-section-tab-indicator" />;
 }

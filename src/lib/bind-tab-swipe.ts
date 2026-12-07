@@ -4,14 +4,40 @@ export function getTabSlideTiming(remainingPages: number) {
   return { duration: Math.round(150 + 190 * Math.sqrt(remainingPages)), easing: SELECTION_SLIDE_EASING };
 }
 
+// Keep the outer gesture surface available to the finger that already owns the drag.
+export function lockTabControls(root: HTMLElement) {
+  const controls = Array.from(root.children).filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
+  const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null;
+  const selectedTab = () => root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  const previousTab = selectedTab();
+  // Ignore a new contact for its entire lifetime, even if it lifts after the slide ends.
+  const ignoreTouch = (event: TouchEvent) => {
+    if (event.touches.length === 1 && event.cancelable) event.preventDefault();
+  };
+  root.addEventListener("touchstart", ignoreTouch, { passive: false });
+  root.dataset.tabSwitching = "";
+  controls.forEach(el => { el.inert = true; });
+  return () => {
+    root.removeEventListener("touchstart", ignoreTouch);
+    delete root.dataset.tabSwitching;
+    controls.forEach(el => { el.inert = false; });
+    if (focused && document.activeElement === document.body && root.isConnected) {
+      const tab = selectedTab();
+      const target = previousTab === tab && root.contains(focused) && !focused.closest('[inert], [hidden]') ? focused : tab;
+      target?.focus({ preventScroll: true });
+    }
+  };
+}
+
 export type TabSwipeMotion = {
   onStart: () => number;
   onProgress: (position: number) => void;
   onEnd: (index: number) => void;
 };
 
-export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, ignore, motion }: {
+export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, isLocked, ignore, motion }: {
   viewport?: HTMLElement;
+  isLocked: () => boolean;
   ignore: (target: Element, root: HTMLElement, event: PointerEvent) => boolean;
   motion: () => TabSwipeMotion;
 }) {
@@ -35,6 +61,7 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
   const down = (event: PointerEvent) => {
     if (!event.isPrimary) { cancel(); suppressClick = true; return; }
     suppressClick = false;
+    if (isLocked()) return;
     const view = bar.ownerDocument.defaultView;
     if (event.pointerType === "mouse" || !view?.matchMedia("(max-width: 1279px)").matches
       || (view.visualViewport?.scale ?? 1) > 1) return;
@@ -46,12 +73,12 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
     const x = event.clientX - pointer.x;
     const y = event.clientY - pointer.y;
     if (pointer.origin === null) {
+      if (isLocked()) { clear(); return; }
       if (Math.max(Math.abs(x), Math.abs(y)) < 8) return;
       if (Math.abs(x) <= Math.abs(y) * 1.2) { clear(); return; }
       suppressClick = true;
       bar.setPointerCapture(event.pointerId);
       width = viewport.getBoundingClientRect().width;
-      // A tab can finish settling between touch-down and the first horizontal move.
       pointer.origin = motion().onStart();
     }
     motion().onProgress(Math.max(0, Math.min(count - 1, pointer.origin - x / width)));
@@ -63,7 +90,6 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
     const origin = pointer.origin;
     clear();
     if (origin === null) return;
-    // The previous slide may still be settling when the finger takes over.
     const startPage = Math.round(origin);
     const change = event.type === "pointerup"
       && Math.abs(x) >= Math.min(64, width * 0.2)

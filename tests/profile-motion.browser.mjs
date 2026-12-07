@@ -60,7 +60,10 @@ try {
     const settled = locator => locator.evaluate(el => Promise.allSettled([
       ...el.getAnimations(), ...(el.closest("[data-song-sheet]")?.getAnimations() ?? []),
     ].map(a => a.finished)));
-    const selected = name => page.locator(tab(name) + '[aria-selected="true"]').waitFor();
+    const selected = async name => {
+      await page.locator(tab(name) + '[aria-selected="true"]').waitFor();
+      await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
+    };
     const home = page.locator(tab("home"));
     const details = page.locator(tab("details"));
     const button = await home.boundingBox();
@@ -130,30 +133,16 @@ try {
         assert.ok(frames.every(frame => frame.every((value,i) => Math.abs(value - frames[0][i]) <= 1)),
           "The viewport, shared header and tab strip stay in place throughout a tap: " + JSON.stringify(frames));
       }
-      const reversal = await page.evaluate(async () => {
-        const panel = document.getElementById("profile-panel-home");
-        const strip = document.querySelector("[data-tab-indicator]");
-        const sample = () => [panel.getBoundingClientRect().left, strip.getBoundingClientRect().left];
-        const tap = name => document.getElementById("profile-tab-" + name).dispatchEvent(new MouseEvent("click", {bubbles:true, detail:1}));
-        const start = sample();
-        tap("settings");
-        for (let i = 0; i < 120 && Math.abs(sample()[0] - start[0]) < 40; i++) await new Promise(requestAnimationFrame);
-        const before = sample();
-        tap("home");
-        const after = sample();
-        for (let i = 0; i < 120 && document.querySelector("[data-tab-panels][data-sliding]"); i++) await new Promise(requestAnimationFrame);
-        return {start, before, after, end:sample()};
-      });
-      assert.ok(Math.abs(reversal.before[0] - reversal.start[0]) >= 40);
-      assert.ok(reversal.before.every((value,i) => Math.abs(value - reversal.after[i]) < 2), "Reversing a tap starts from the painted frame");
-      assert.deepEqual(reversal.end, reversal.start);
-      // The user can still choose the skipped tab while a direct jump is in flight.
+      const detailsTab = await page.locator(tab("details")).boundingBox();
       await page.locator(tab("settings")).tap();
+      assert.ok(await page.locator("[data-tab-panels][data-sliding]").count());
+      await page.touchscreen.tap(detailsTab.x + detailsTab.width / 2, detailsTab.y + detailsTab.height / 2);
+      await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
+      await selected("settings");
       assert.equal(await page.locator("#profile-panel-details").evaluate(el => el.childElementCount), 0);
       await page.locator(tab("details")).tap();
-      await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
-      await selected("details");
       await page.locator("#profile-panel-details section").first().waitFor();
+      await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
       await page.locator(tab("home")).tap();
       await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
     }
@@ -176,29 +165,16 @@ try {
             "Dragging back during a direct jump keeps the skipped tab unmounted");
         });
         await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
-        await selected("home");
-        await drag(320, y, -160, 0);
-        // Hold a reproducible frame of the first release before the next real touch.
-        await page.evaluate(() => {
-          const animations = document.querySelector("[data-tab-panels]").getAnimations({subtree:true})
-            .concat(document.querySelector("[data-tab-indicator]").getAnimations());
-          for (const animation of animations) {
-            animation.pause();
-            animation.currentTime = animation.effect.getComputedTiming().duration * .75;
-          }
-        });
-        await drag(320, y, -255, 0);
         await selected("settings");
-        await page.locator(tab("home")).tap();
-        await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
         await page.locator(tab("details")).tap();
         await finger("touchStart", 280, y);
-        assert.ok(await page.locator("[data-tab-panels][data-sliding]").count(), "Finger is down before the tap finishes");
+        assert.ok(await page.locator("[data-tab-panels][data-sliding]").count(), "The second touch begins during the slide");
         await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
         await finger("touchMove", 210, y);
         await finger("touchMove", 75, y);
-        assert.ok(await page.locator("[data-tab-panels][data-sliding]").count(), "Movement after the commit still drags the panel");
         await finger("touchEnd");
+        await selected("details");
+        await drag(280, y, -155, 0);
         await selected("settings");
         await page.locator(tab("home")).tap();
         await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
@@ -471,6 +447,9 @@ try {
     } else {
       await page.locator(tab("details")).click();
       await page.keyboard.press("ArrowLeft");
+      await selected("details");
+      assert.equal(await page.locator(tab("details")).evaluate(el => el === document.activeElement), true);
+      await page.keyboard.press("ArrowLeft");
       await selected("home");
       await row.click({button: "right"});
       await settled(menu);
@@ -480,6 +459,7 @@ try {
       await selected("details");
       await menu.waitFor({ state: "detached" });
       await page.locator(tab("home")).click();
+      await selected("home");
       await more.focus();
       await page.keyboard.press("Enter");
       await menu.waitFor();

@@ -341,9 +341,11 @@ try {
       assert.equal(await infoTab.getAttribute("aria-selected"), "true");
       await session.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:startX + 70, y}]});
       await session.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x, y}]});
-      assert.ok(await page.locator('.event-view-section[data-moving]').count(), "The held touch drags back after the info tab commits");
+      assert.equal(await page.locator('.event-view-section[data-moving]').count(), 0, "A touch begun during a slide cannot start another slide");
       await session.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
-      await page.waitForFunction(() => document.querySelector('.event-view-tabs-bar button')?.getAttribute('aria-selected') === 'true');
+      assert.equal(await infoTab.getAttribute("aria-selected"), "true");
+      await trackerTab.tap();
+      await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
       assert.equal(page.url(), `${base}/tabs`, "Swiping back stays on the event page");
       await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
       await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x - 35, y}]});
@@ -366,10 +368,13 @@ try {
       await page.emulateMedia({reducedMotion: "no-preference"});
       await session.detach();
     }
-    await page.getByRole('tab', {name: '活动信息'}).click();
-    await page.getByRole('tab', {name: '分数追踪'}).click();
+    const trackerBox = await trackerTab.boundingBox();
+    await infoTab.click();
+    assert.equal(await page.locator('.event-view-section[data-moving]').count(), 1);
+    await page.mouse.click(trackerBox.x + trackerBox.width / 2, trackerBox.y + trackerBox.height / 2);
     await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
-    assert.equal(await page.getByRole('tab', {name: '分数追踪'}).getAttribute('aria-selected'), 'true');
+    assert.equal(await infoTab.getAttribute('aria-selected'), 'true', 'A tap during the slide cannot redirect it');
+    await trackerTab.press('Home');
     await page.emulateMedia({reducedMotion: "reduce"});
     await page.getByRole("tab", {name: "活动信息"}).click();
     await page.getByRole("textbox", {name: "info draft"}).waitFor();
@@ -632,7 +637,7 @@ try {
     await assertFocused(add);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`PASS ${width}px: isolated stamp loading, tab frames, cancelled/reversed transitions, retained draft, reduced motion, async popup frames, hidden comparison colors`);
+    console.log(`PASS ${width}px: isolated stamp loading, tab frames, cancelled drags and ignored mid-slide inputs, retained draft, reduced motion, async popup frames, hidden comparison colors`);
   }
 } finally {
   await browser.close();

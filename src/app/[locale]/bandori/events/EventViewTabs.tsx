@@ -3,7 +3,7 @@
 import { Activity, useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { SectionTab } from "@/components/SectionTabs";
-import { bindTabSwipe, getTabSlideTiming, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
+import { bindTabSwipe, getTabSlideTiming, lockTabControls, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
 import type { EventTrackerView } from "./urlQuery";
 
 const views = ["tracker", "info"] as const;
@@ -41,6 +41,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
   const viewport = useRef<HTMLDivElement>(null);
   const selectView = useRef<(view: EventTrackerView, immediate?: boolean) => void>(onChange);
   const swipeMotion = useRef<TabSwipeMotion>(null);
+  const unlock = useRef<(() => void) | null>(null);
   const scroll = useRef<{ key: string; positions: Partial<Record<EventTrackerView, number>>; pending: number | null }>({
     key: scrollKey, positions: {}, pending: null,
   });
@@ -54,6 +55,9 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
     // Keep the animation's final frame until React has committed the active panel.
     delete section.current.dataset.moving;
     delete section.current.dataset.settling;
+    const release = unlock.current;
+    unlock.current = null;
+    release?.();
     if (scroll.current.key !== scrollKey) {
       scroll.current = { key: scrollKey, positions: {}, pending: Math.min(0, window.scrollY - scrollOrigin()) };
     }
@@ -128,6 +132,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
       stop();
       delete root.dataset.settling;
       if (!root.hasAttribute("data-moving")) {
+        unlock.current = lockTabControls(root);
         rememberPosition();
         body.style.setProperty("--event-view-height", `${body.getBoundingClientRect().height}px`);
       }
@@ -167,7 +172,9 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
       });
     };
     position(index);
-    selectView.current = settle;
+    selectView.current = (next, immediate) => {
+      if (!root.hasAttribute("data-tab-switching")) settle(next, immediate);
+    };
     swipeMotion.current = {
       onStart: () => reduced.matches ? index : prepare(),
       onProgress: next => { if (!reduced.matches) position(next); },
@@ -182,7 +189,9 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
   }, [value, onChange, onPreviewChange, scrollKey, scrollOrigin]);
   useLayoutEffect(() => {
     const root = section.current;
-    if (root) return bindTabSwipe(root, views.length, { ignore: ownsSwipe, motion: () => swipeMotion.current! });
+    if (root) return bindTabSwipe(root, views.length, {
+      isLocked: () => root.hasAttribute("data-tab-switching"), ignore: ownsSwipe, motion: () => swipeMotion.current!,
+    });
   }, [scrollKey]);
 
   return <div ref={section} className="event-view-section hhwx-panel border" data-planner-open={plannerOpen || undefined}>

@@ -66,6 +66,8 @@ const bundle = await build({absWorkingDir:root,bundle:true,write:false,platform:
       if(init.method==='POST'&&path==='/api/chat/messages'){
         const body=JSON.parse(init.body),saved=rows[available++];saved.content=body.content;saved.clientRequestId=body.clientRequestId;saved.author={...saved.author,userId:window.actor};
         return Response.json({success:true,data:{message:saved,messageId:saved.id,deleted:false,nextSendAt:null}});}
+      if(path==='/api/chat/presence?connections=1' || path==='/api/chat/users')return Response.json({success:true,data:[]});
+      if(path==='/api/chat/mentions')return Response.json({success:true,data:{items:[],total:0}});
       window.reads.push(path);
       const live=rows.slice(0,available).filter(m=>!removed.has(m.id)),cursor=m=>m?{createdAt:m.createdAt,id:m.id}:null;
       const activity={latest:cursor(live.at(-1)),latestOther:cursor(live.findLast(m=>m.author.userId!==window.actor))};
@@ -118,6 +120,42 @@ try{
     await page.waitForFunction(()=>window.session.getSnapshot().status==='live');
     await page.locator('[data-chat-unread]').waitFor({state:'detached'});
     const scroll=page.getByLabel(labels.messages,{exact:true});
+    const allowsEdgeGesture = await scroll.evaluate(async el => {
+      const target = el.querySelector('ol');
+      const touch = y => new Touch({ target, identifier: 1, clientX: 100, clientY: y });
+      const dispatch = (name, y) => target.dispatchEvent(new TouchEvent(name, {
+        bubbles: true, cancelable: true, touches: [touch(y)], changedTouches: [touch(y)],
+      }));
+      const allowed = [];
+      for (const atTop of [true, false]) {
+        el.scrollTop = atTop ? 0 : el.scrollHeight;
+        await new Promise(requestAnimationFrame);
+        const y = atTop ? 300 : 200;
+        dispatch('touchstart', 250);
+        allowed.push(dispatch('touchmove', y));
+        target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(y)] }));
+      }
+      return allowed;
+    });
+    assert.deepEqual(allowsEdgeGesture,[true,true],'single-finger drags reach the native scroller at both ends of the list');
+    // Chromium clamps scrollTop. Replay the values Safari reports while its native bounce settles.
+    const bounce = await scroll.evaluate(async el => {
+      const bottom = el.scrollHeight - el.clientHeight;
+      let position = bottom;
+      const writes = [], following = [];
+      Object.defineProperty(el, 'scrollTop', {
+        configurable: true, get: () => position, set(value) { writes.push(value); },
+      });
+      try {
+        for (position of [bottom + 20, bottom + 8, bottom]) {
+          el.dispatchEvent(new Event('scroll'));
+          await new Promise(requestAnimationFrame);
+          following.push(window.session.getSnapshot().following);
+        }
+      } finally { delete el.scrollTop; }
+      return { writes, following };
+    });
+    assert.deepEqual(bounce, { writes: [], following: [true, true, true] }, 'native bottom rebound keeps following without a forced scroll');
     await scroll.evaluate(el=>{el.scrollTop=400;});await page.waitForFunction(()=>!window.session.getSnapshot().following);
     const anchor=await scroll.evaluate(el=>{const top=el.getBoundingClientRect().top,row=[...el.querySelectorAll('[data-message-id]')].find(r=>r.getBoundingClientRect().bottom>top);return {id:row.dataset.messageId,offset:row.getBoundingClientRect().top-top};});
     const reads=await page.evaluate(()=>window.reads.length);
