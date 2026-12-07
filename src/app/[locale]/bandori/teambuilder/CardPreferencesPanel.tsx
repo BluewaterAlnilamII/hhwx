@@ -239,7 +239,7 @@ export default function TeamBuilderCardPreferencesPanel({
               type="button"
               onClick={onAddCurrentEventCards}
               disabled={currentEventBonusCardCount === 0}
-              data-tone="warning" className="hhwx-button hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
+              className="hhwx-button hhwx-control inline-flex min-h-9 items-center gap-2 rounded-xl border px-2.5 text-[13px] font-semibold disabled:opacity-50"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               {t("addCurrentEventCards")}

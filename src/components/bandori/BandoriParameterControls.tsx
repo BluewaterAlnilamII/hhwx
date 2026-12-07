@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, type ComponentProps } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, type ComponentProps } from "react";
+import { numericInputProps } from "@/lib/bandori-numeric-input";
 import { SELECTION_SLIDE_EASING } from "@/lib/bind-tab-swipe";
 import { cn } from "@/lib/utils";
 
@@ -64,6 +65,28 @@ const fieldClassName = "hhwx-field hhwx-control min-w-0 max-w-full";
 
 export function BandoriParameterInput({ className, ...props }: ComponentProps<"input">) {
   return <input {...props} className={cn(fieldClassName,"w-full", className)} />;
+}
+
+type NumericInputProps = Omit<ComponentProps<"input">, "value" | "onChange" | "inputMode"> & {
+  value: string;
+  onChange: (text: string) => void;
+  inputMode?: "numeric" | "decimal";
+  error?: string;
+  unit?: string;
+  unitClassName?: string;
+};
+
+export function BandoriNumericInput({ value, onChange, error, unit, unitClassName, inputMode = "numeric", ...props }: NumericInputProps) {
+  const errorId = useId();
+  const editing = numericInputProps(value, onChange, inputMode);
+  return <span data-numeric-field="" className="grid min-w-0 gap-1">
+    <span className="flex min-w-0 items-center gap-1.5">
+      <BandoriParameterInput {...props} {...editing} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined} />
+      {unit && <span className={cn("shrink-0 text-xs font-normal", unitClassName)}>{unit}</span>}
+    </span>
+    {error && <span id={errorId} className="text-xs font-normal text-[var(--theme-color-semantic-danger-foreground)]">{error}</span>}
+  </span>;
 }
 
 export function BandoriParameterSelect({ className, ...props }: ComponentProps<"select">) {

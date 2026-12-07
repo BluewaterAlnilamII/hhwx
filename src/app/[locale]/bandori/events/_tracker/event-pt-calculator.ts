@@ -1,4 +1,5 @@
 import { getEventPointMultiplier } from "@/lib/bandori/team-builder/core/events";
+import { decimalInputText, parseNonNegativeInteger } from "@/lib/bandori-numeric-input";
 
 export const FLAME_COSTS = [1, 2, 3] as const;
 export const CP_COSTS = [200, 400, 800, 1600] as const;
@@ -15,6 +16,16 @@ export const CALCULATOR_FIELD_DEFAULTS: Partial<Record<keyof CalculatorDraft, st
   currentPt: "0", currentCp: "0", storedFlames: "0", smallDrinks: "0", largeDrinks: "0",
   wastedFlames: "0", minutesPerGame: "2.73",
 };
+export const CALCULATOR_FIELD_MINIMUMS: Partial<Record<keyof CalculatorDraft, number>> = {
+  flamePt: 1, cpPt: 1, minutesPerGame: 0.01,
+};
+
+export function parseCalculatorField(key: keyof CalculatorDraft, draft: string): number | null {
+  const text = draft === "" ? CALCULATOR_FIELD_DEFAULTS[key] ?? "" : draft;
+  const decimal = key === "minutesPerGame";
+  const value = decimal ? Number(decimalInputText(text) ?? NaN) : parseNonNegativeInteger(text);
+  return value !== null && Number.isFinite(value) && value >= (CALCULATOR_FIELD_MINIMUMS[key] ?? 0) ? value : null;
+}
 
 export type EventPtInput = {
   challenge: boolean;
@@ -35,25 +46,17 @@ export type EventPtInput = {
 };
 
 export function parseCalculatorDraft(draft: CalculatorDraft, challenge: boolean): EventPtInput | null {
-  const numbers = Object.fromEntries(Object.entries(draft).map(([key, value]) => [
-    key, Number(value.trim() === "" ? CALCULATOR_FIELD_DEFAULTS[key as keyof CalculatorDraft] ?? value : value),
-  ]));
-  const ignored = new Set(["targetPt", ...(!challenge ? ["currentCp", "cpPt", "measuredCp", "cpCost"] : [])]);
-  for (const [key, value] of Object.entries(numbers)) {
-    if (ignored.has(key)) continue;
-    if (draft[key as keyof CalculatorDraft].trim() === "" && CALCULATOR_FIELD_DEFAULTS[key as keyof CalculatorDraft] === undefined) return null;
-    if (!Number.isFinite(value) || value < 0) return null;
-    if (key !== "minutesPerGame" && !Number.isSafeInteger(value)) return null;
+  const numbers = {} as Record<keyof CalculatorDraft, number>;
+  for (const key of Object.keys(DEFAULT_CALCULATOR_DRAFT) as (keyof CalculatorDraft)[]) {
+    if (key === "targetPt" && draft.targetPt === "") continue;
+    if (!challenge && ["currentCp", "cpPt", "measuredCp", "cpCost"].includes(key)) continue;
+    const value = parseCalculatorField(key, draft[key]);
+    if (value === null) return null;
+    numbers[key] = value;
   }
-  if (numbers.flamePt <= 0 || numbers.minutesPerGame <= 0) return null;
   if (![0, ...FLAME_COSTS].includes(numbers.measuredFlames) || !FLAME_COSTS.includes(numbers.flameCost as FlameCost)) return null;
-  if (challenge && (
-    !Number.isSafeInteger(numbers.currentCp) || numbers.currentCp < 0
-    || !Number.isSafeInteger(numbers.cpPt) || numbers.cpPt <= 0
-    || !CP_COSTS.includes(numbers.measuredCp as CpCost) || !CP_COSTS.includes(numbers.cpCost as CpCost)
-  )) return null;
-  const targetPt = draft.targetPt.trim() === "" ? null : numbers.targetPt;
-  if (targetPt !== null && (!Number.isSafeInteger(targetPt) || targetPt < 0)) return null;
+  if (challenge && (!CP_COSTS.includes(numbers.measuredCp as CpCost) || !CP_COSTS.includes(numbers.cpCost as CpCost))) return null;
+  const targetPt = numbers.targetPt ?? null;
   return { ...numbers, challenge, targetPt, currentCp: challenge ? numbers.currentCp : 0,
     ...(!challenge ? { cpPt: 0, measuredCp: 200, cpCost: 200 } : {}),
   } as EventPtInput;

@@ -1,7 +1,6 @@
 import Heading from "@/components/Heading";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { CheckCircle2, CircleAlert } from "lucide-react";
 import type { BandoriTeamSearchResultCard } from "@/lib/bandori-team-search";
 import type { ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
 import { getBandoriPowerDisplayValue } from "@/lib/bandori/power-display";
@@ -15,22 +14,7 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
 }) {
   const t = useTranslations("bandori.teamBuilder.scoreControl");
   const labels = useTranslations("bandori.teamBuilder.labels");
-  const errors = useTranslations("bandori.teamBuilder.errors");
   const format = useFormatter();
-  if (result.status !== "found") {
-    const done = result.status === "alreadyAtTarget";
-    const Icon = done ? CheckCircle2 : CircleAlert;
-    const proof = result.proof;
-    return (
-      <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold leading-6 ${done
-        ? "bg-[var(--theme-color-semantic-success-background)] text-[var(--theme-color-semantic-success-foreground)]"
-        : "bg-[var(--theme-color-semantic-warning-background)] text-[var(--theme-color-semantic-warning-foreground)]"}`}>
-        <Icon aria-hidden="true" className="mr-1 inline h-4 w-4" />
-        {result.reason === "invalid_data" ? errors("invalidSearchInput") : t(result.status)}
-        {proof?.kind === "belowMinimum" ? <div>{t("belowMinimum", { gap: result.targetPt - result.currentPt, min: proof.minimumPt })}</div> : null}
-      </div>
-    );
-  }
   return (
     <section aria-label={t("route")} className="min-w-0 space-y-3">
       <div className="team-builder-content-inset flex flex-wrap items-baseline gap-x-4 gap-y-1">

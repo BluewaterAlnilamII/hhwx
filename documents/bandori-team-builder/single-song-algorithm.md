@@ -6,7 +6,7 @@ Single-song search now runs in the medley Rust/WASM package. It shares profile/m
 
 ## Objective and results
 
-The web form accepts nonnegative integers for minimum total power and minimum leader skill bonus, including numbers with thousands separators. An empty field or zero leaves the minimum unrestricted. Fractional entries require correction before the search starts. The normalized solver compares thresholds at their supplied precision.
+The web form accepts nonnegative integers for minimum total power and minimum leader skill bonus, including numbers with thousands separators. An empty field or zero leaves the minimum unrestricted. Typing or pasting a fractional value leaves the previous input in place. The normalized solver compares thresholds at their supplied precision.
 
 The score objective is **the highest expected score over legal formations**, using the position-dependent distribution below. `eventPoint` applies the existing event formula to that expectation, including bonuses and mission support where applicable. This is not the expectation of separately settled per-order Pt. Versus/festival targets remain score-linked; placement, win/loss and Live Boost affect the displayed Pt options.
 

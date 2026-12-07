@@ -160,6 +160,15 @@ try {
     const planner = page.getByRole('dialog', {name:'活动规划'});
     const wastedFlames = planner.getByRole('textbox', {name:'浪费火数'});
     await wastedFlames.waitFor();
+    assert.equal(await wastedFlames.getAttribute('placeholder'), '0');
+    assert.equal(await planner.locator('[name="flamePt"]').getAttribute('placeholder'), '请输入');
+    await wastedFlames.fill('1,200');
+    for (const text of ['-1', '1e2', '100.0']) {
+      await wastedFlames.fill(text);
+      assert.equal(await wastedFlames.inputValue(), '1,200');
+    }
+    await wastedFlames.fill('');
+    assert.equal(await wastedFlames.getAttribute('aria-describedby'), null);
     const heights = await planner.locator('input, select').evaluateAll(fields =>
       fields.map(field => field.getBoundingClientRect().height));
     assert.ok(heights.every(height => Math.abs(height - 32) < 0.001), `planner fields at ${width}px: ${heights}`);
@@ -257,6 +266,29 @@ try {
         }
       }
     }
+    await page.goto(`${base}/bandori/events/328?server=cn&tier=1000`, {waitUntil:'domcontentloaded'});
+    if (width < 640) await page.getByRole('button', {name:'活动规划', exact:true}).click();
+    const minutes = planner.locator('[name="minutesPerGame"]');
+    const output = planner.getByTestId('event-pt-results');
+    await planner.locator('[name="flamePt"]').fill('1000');
+    await planner.locator('[name="cpPt"]').fill('2000');
+    await planner.locator('[name="targetPt"]').fill('10000');
+    await output.getByText(/27\.3分钟/).waitFor();
+    await minutes.fill('0');
+    assert.equal(await minutes.getAttribute('aria-invalid'), 'true');
+    await output.getByText('请检查已填写的数值').waitFor();
+    assert.doesNotMatch(await output.innerText(), /分钟/);
+    await minutes.press('End');
+    await minutes.pressSequentially('.01');
+    assert.equal(await minutes.inputValue(), '0.01');
+    assert.equal(await minutes.getAttribute('aria-invalid'), null);
+    for (const text of ['0.005', '1e2']) {
+      await minutes.fill(text);
+      assert.equal(await minutes.inputValue(), '0.01');
+    }
+    await output.getByText(/0\.1分钟/).waitFor();
+    await minutes.fill('');
+    await output.getByText(/27\.3分钟/).waitFor();
     assert.deepEqual(errors,[]);
     await page.close();
     console.log(`PASS ${width}: title identity, one-line mobile layout, scoped failure, cached refresh and retry`);

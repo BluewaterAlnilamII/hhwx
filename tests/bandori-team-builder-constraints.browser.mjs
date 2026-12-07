@@ -118,7 +118,8 @@ try {
         const observation = { constraints: message.calculation.constraints ?? {}, formula: message.event.formula, status: null };
         if (message.calculation.scoreControl) observation.scoreControl = message.calculation.scoreControl;
         if (message.event.eventType === "medley") {
-          observation.medley = { first: message.song.songId, difficulty: message.song.difficulty, songs: message.songs ?? null };
+          observation.medley = { first: message.song.songId, difficulty: message.song.difficulty,
+            songs: message.songs ?? null, target: message.calculation.target };
         }
         window.searches.push(observation);
         const observe = ({ data }) => {
@@ -169,7 +170,7 @@ try {
       assert.equal(await noTeam.count(), 0);
     } else {
       await noTeam.waitFor();
-      assert.equal((await noTeam.textContent()).trim(), "没有符合条件的队伍");
+      assert.match(await noTeam.innerText(), /^没有符合条件的队伍\s+用时 [\d.]+m?s$/u);
       assert.equal(await resultHeading.count(), 0);
     }
   }
@@ -216,6 +217,8 @@ try {
       const results = tab.locator(".team-builder-song-results");
       const toggle = tab.getByRole("button", { name: /展开筛选|收起筛选/ });
       const accuracy = tab.getByRole("textbox", { name: "Perfect率" });
+      assert.equal(await accuracy.inputValue(), "");
+      assert.equal(await accuracy.getAttribute("placeholder"), "100");
       async function fieldFeedback(field) {
         return field.evaluate(input => {
           const style = getComputedStyle(input);
@@ -745,7 +748,10 @@ try {
     await page.setViewportSize(initialViewport);
     await checkOutsideField(power, panel.getByText("最低综合力", { exact: true }));
     await checkOutsideField(leader, panel.getByText("%", { exact: true }));
-    await checkOutsideField(panel.getByRole("spinbutton", { name: "时间限制" }), panel.getByText("秒", { exact: true }));
+    const limit = panel.getByRole("textbox", { name: "时间限制" });
+    await checkOutsideField(limit, panel.getByText("秒", { exact: true }));
+    assert.equal(await limit.inputValue(), "");
+    assert.equal(await limit.getAttribute("placeholder"), "30");
     const powerBox = await power.boundingBox();
     await page.mouse.click(powerBox.x - 4, powerBox.y + powerBox.height / 2);
     await page.keyboard.type("9");
@@ -764,6 +770,18 @@ try {
     await search({ minTotalPower: 50000 }, false);
     await power.fill("");
     await search({}, true);
+    const searchesBeforeInvalidLimit = await page.evaluate(() => window.searches.length);
+    for (const invalid of ["0", "3,601"]) {
+      await limit.fill(invalid);
+      assert.ok(await submit.isDisabled());
+      const limitError = await limit.getAttribute("aria-describedby");
+      assert.match(await page.locator(`[id="${limitError}"]`).innerText(), /1 到 3600/);
+      assert.ok(await resultHeading.isVisible());
+    }
+    await limit.fill("");
+    assert.equal(await limit.getAttribute("aria-invalid"), null);
+    assert.ok(await submit.isEnabled());
+    assert.equal(await page.evaluate(() => window.searches.length), searchesBeforeInvalidLimit);
     const result = page.locator(".team-builder-result").first();
     const infoCard = result.locator(".team-builder-lineup article button[aria-haspopup=dialog]").first();
     await infoCard.hover();
@@ -874,12 +892,11 @@ try {
     assert.equal(await power.inputValue(), "50,000");
     await search({ minTotalPower: 50000 }, false);
 
-    for (const [label, field] of [["最低综合力", power], ["最低队长技能倍率", leader]]) {
+    for (const field of [power, leader]) {
+      const before = await field.inputValue();
       await field.fill("12.5");
-      assert.equal(await field.getAttribute("aria-invalid"), "true");
-      assert.equal(await submit.isDisabled(), true);
-      await field.press("Enter");
-      await page.getByText(label + "须为非负整数", {exact:true}).waitFor();
+      assert.equal(await field.inputValue(), before);
+      assert.ok(await submit.isEnabled());
       assert.equal(await page.evaluate(() => window.searches.length), 1);
       await field.fill("");
     }
@@ -894,7 +911,6 @@ try {
     const currentPt = page.getByRole("textbox", { name: "当前累计 Pt" });
     const targetPt = page.getByRole("textbox", { name: "目标累计 Pt" });
     const autoRemaining = page.getByRole("textbox", { name: "剩余AUTO次数", exact: true });
-    const plan = page.getByRole("button", { name: "规划路线", exact: true });
     async function expectLeg(method, count, pt) {
       const stage = page.getByRole("listitem").filter({ has: page.getByRole("heading", {name: `${method} × ${count}局 × 0火`,exact:true}) }).first();
       await stage.getByText("单局 Pt",{exact:true}).locator("..").getByText(String(pt),{exact:true}).waitFor();
@@ -915,13 +931,18 @@ try {
         ]);
       }
     }
-    await power.fill("0.");
+    await power.fill("9007199254740992");
     await controlMode.click();
-    assert.equal(await autoRemaining.inputValue(), "10");
+    assert.equal(await autoRemaining.inputValue(), "");
+    assert.equal(await autoRemaining.getAttribute("placeholder"), "10");
     assert.equal(await leader.count(), 0);
     assert.equal(await power.count(), 0);
     await targetPt.fill("122");
-    await plan.click();
+    for (const field of [currentPt, targetPt]) assert.equal(await field.getAttribute("placeholder"), "请输入");
+    assert.equal(await currentPt.inputValue(), "");
+    assert.ok(await submit.isDisabled());
+    await currentPt.fill("0");
+    await submit.click();
     await page.getByText("无法组成五名不同角色的同技能、同等级队伍").waitFor();
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).constraints), {});
     const sameSkillCards = structuredClone(fixture.cardsById);
@@ -932,32 +953,52 @@ try {
     await openCalculate();
     await controlMode.click();
     assert.equal(await targetPt.getAttribute("aria-invalid"), null);
-    assert.equal(await plan.isDisabled(), true);
+    assert.equal(await submit.isDisabled(), true);
     await currentPt.fill("6500000");
     assert.equal(await currentPt.inputValue(), "6,500,000");
-    await targetPt.fill("6,543,210.");
+    await targetPt.fill("1,200");
+    for (const invalid of ["1e2", "100.0", "-1"]) {
+      await page.evaluate(text => navigator.clipboard.writeText(text), invalid);
+      await targetPt.press("Control+a");
+      await targetPt.press("Control+v");
+      assert.equal(await targetPt.inputValue(), "1,200");
+    }
+    await targetPt.fill("9007199254740992");
     await autoRemaining.fill("0");
     await autoRemaining.press("End");
     await autoRemaining.press(".");
-    assert.equal(await autoRemaining.inputValue(), "0.");
-    const sharedErrorId = await targetPt.getAttribute("aria-describedby");
-    for (const field of [targetPt, autoRemaining]) {
-      assert.equal(await field.getAttribute("aria-invalid"), "true");
-      assert.equal(await field.getAttribute("aria-describedby"), sharedErrorId);
-    }
-    assert.equal(await page.locator(`#${sharedErrorId}`).textContent(), "目标累计 Pt和剩余AUTO次数须为非负整数");
-    assert.equal(await plan.isDisabled(), true);
+    assert.equal(await autoRemaining.inputValue(), "0");
+    const fieldError = async field => page.locator(`[id="${await field.getAttribute("aria-describedby")}"]`).innerText();
+    assert.equal(await targetPt.getAttribute("aria-invalid"), "true");
+    assert.equal(await autoRemaining.getAttribute("aria-invalid"), null);
+    assert.equal(await fieldError(targetPt), "目标累计 Pt须为非负整数");
+    assert.equal(await submit.isDisabled(), true);
     await autoRemaining.fill("101");
     await page.getByText("剩余AUTO次数须在 0 到 100 之间", {exact:true}).waitFor();
+    const validationViewport = page.viewportSize();
+    for (const width of [390, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      const offset = await autoRemaining.evaluate(input => {
+        const label = input.closest(".team-builder-field").firstElementChild.getBoundingClientRect();
+        const box = input.getBoundingClientRect();
+        return (label.top + label.height / 2) - (box.top + box.height / 2);
+      });
+      assert.ok(Math.abs(offset) <= 1, `validation keeps the label aligned with the input at ${width}px`);
+    }
+    await page.setViewportSize(validationViewport);
     await page.getByText("目标累计 Pt须为非负整数", {exact:true}).waitFor();
     await currentPt.fill("0");
     await targetPt.fill("122");
-    assert.equal(await page.locator(`#${sharedErrorId}`).count(), 0);
-    for (const invalid of ["", "-1", "101", "1.5"]) {
+    assert.equal(await targetPt.getAttribute("aria-describedby"), null);
+    for (const invalid of ["-1", "1.5"]) {
       await autoRemaining.fill(invalid);
-      assert.equal(await autoRemaining.getAttribute("aria-invalid"), "true");
-      assert.equal(await plan.isDisabled(), true);
+      assert.equal(await autoRemaining.inputValue(), "101");
     }
+    assert.equal(await fieldError(autoRemaining), "剩余AUTO次数须在 0 到 100 之间");
+    assert.ok(await submit.isDisabled());
+    await autoRemaining.fill("");
+    assert.equal(await autoRemaining.getAttribute("aria-invalid"), null);
+    assert.ok(await submit.isEnabled());
     const approachLabel = "允许在快速缩小分差时消耗火";
     const autoLabel = "允许在自动演出收尾中消耗火";
     const approachBoost = page.getByRole("switch", { name: approachLabel, exact: true });
@@ -1002,9 +1043,9 @@ try {
       const wasmRequest = Promise.withResolvers();
       const holdWasm = route => { wasmRequest.resolve(route); };
       await context.route("**/*.wasm", holdWasm);
-      const timeout = setTimeout(() => wasmRequest.reject(new Error("The score-control Worker did not request WASM")), 15_000);
+      const timeout = setTimeout(() => wasmRequest.reject(new Error("The search Worker did not request WASM")), 15_000);
       try {
-        const [pendingWasm] = await Promise.all([wasmRequest.promise, plan.click()]);
+        const [pendingWasm] = await Promise.all([wasmRequest.promise, submit.click()]);
         return pendingWasm;
       } finally {
         clearTimeout(timeout);
@@ -1012,43 +1053,177 @@ try {
       }
     }
     // Hold the module fetch so neither elapsed time nor user cancellation can deliver a proof.
-    async function stopBeforeWasmLoads(stop, notice) {
-      const pendingWasm = await startWithWasmPaused();
-      for (const tab of ["活动", "演出", "歌曲", "卡牌"]) {
-        await page.getByRole("tab", { name: tab, exact: true }).click();
+    const stopButton = page.getByRole("button", { name: "停止", exact: true });
+    const actionBounds = el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x + window.scrollX, y + window.scrollY, width, height];
+    };
+    function statusLineLayout(row) {
+      const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode();
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const bounds = row.getBoundingClientRect();
+      return { height: bounds.height, textTop: range.getBoundingClientRect().top - bounds.top };
+    }
+    async function expectConfigurationLocked(locked) {
+      for (const name of ["活动", "演出", "歌曲", "卡牌"]) {
+        assert.equal(await page.getByRole("tab", { name, exact: true }).isDisabled(), locked);
       }
-      await calculateTab.click();
+      assert.equal(await panel.locator("fieldset input").first().isDisabled(), locked);
+      if (locked) {
+        await calculateTab.press("Home");
+        await calculateTab.press("ArrowLeft");
+        assert.equal(await calculateTab.getAttribute("aria-selected"), "true");
+        assert.ok(await stopButton.isEnabled());
+      }
+    }
+    async function stopBeforeWasmLoads(stop, notice, limit) {
+      const park = await page.getByRole("button", { name: "控分", pressed: true }).count() > 0;
+      await submit.click({ trial: true });
+      const button = await submit.elementHandle();
+      const idle = await submit.evaluate(actionBounds);
+      const pendingWasm = await startWithWasmPaused();
+      assert.ok(await stopButton.evaluate((el, original) => el === original, button));
+      assert.deepEqual(await stopButton.evaluate(actionBounds), idle);
+      assert.equal(await stopButton.locator("svg:visible").count(), 1);
+      const timer = page.getByRole("timer");
+      const preparing = page.getByRole("status").filter({ hasText: "正在准备计算数据" });
+      const timerLayout = await (park ? timer : preparing).evaluate(statusLineLayout);
+      await expectConfigurationLocked(true);
+      await page.clock.fastForward(park ? 2_000 : 20_000);
+      if (park) {
+        const reading = /^计算中 (\d+):(\d{2}) \/ (\d+:\d{2})$/u.exec(await timer.innerText());
+        assert.ok(reading && Number(reading[1]) * 60 + Number(reading[2]) >= 2);
+        assert.equal(reading[3], limit);
+      } else {
+        assert.equal(await timer.count(), 0);
+        assert.ok(await preparing.isVisible(), "loading WASM does not spend the Maximize search budget");
+      }
+      const runningButton = await stopButton.elementHandle();
       await stop();
       await page.getByRole("status").filter({ hasText: notice }).waitFor();
+      await expectConfigurationLocked(false);
+      assert.ok(await submit.evaluate((el, original) => el === original, runningButton));
+      assert.equal(await page.getByRole("timer").count(), 0);
+      const status = page.getByRole("status").filter({ hasText: notice });
+      if (notice === "已停止") {
+        assert.deepEqual(await status.evaluate(statusLineLayout), timerLayout, "stopping keeps the text at the same height");
+        assert.match(await status.innerText(), /^已停止：用时 [\d.]+s$/u);
+        assert.equal(await status.locator("svg").count(), 0);
+        const viewport = page.viewportSize();
+        for (const width of [320, viewport.width]) {
+          await page.setViewportSize({ ...viewport, width });
+          const lines = await status.getByText(/^已停止：用时/u).evaluate(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length;
+          });
+          assert.equal(lines, 1, `the stop message and elapsed time share one line at ${width}px`);
+        }
+      } else {
+        assert.match(await status.innerText(), /用时 [\d.]+s/u);
+      }
       assert.equal(await page.getByText("当前条件下无法精确到达目标").count(), 0);
       await pendingWasm.abort();
+      await button.dispose();
+      await runningButton.dispose();
     }
-    await stopBeforeWasmLoads(() => page.getByRole("button", { name: "停止规划", exact: true }).click(), "已停止规划");
     await page.clock.install();
-    await stopBeforeWasmLoads(() => page.clock.fastForward(30_000), "本次搜索尚未找到路线");
+    await stopBeforeWasmLoads(() => stopButton.click(), "已停止", "0:30");
+    await page.getByRole("button", { name: "最大化", exact: true }).click();
+    await power.fill("");
+    await limit.fill("17");
+    await stopBeforeWasmLoads(() => stopButton.click(), "已停止", "0:17");
+    const failedWasm = await startWithWasmPaused();
+    await expectConfigurationLocked(true);
+    await failedWasm.fulfill({ contentType: "application/wasm", body: "invalid test module" });
+    await panel.getByRole("alert").getByText("计算失败", { exact: true }).waitFor();
+    await expectConfigurationLocked(false);
+    await power.fill("9007199254740992");
+    await controlMode.click();
+    await stopBeforeWasmLoads(() => page.clock.fastForward(28_000), "本次搜索尚未找到路线", "0:30");
     await approachBoost.check();
     await page.getByText("本次搜索尚未找到路线", { exact: true }).waitFor();
     await approachBoost.uncheck();
     const heldRoute = await startWithWasmPaused();
-    await page.getByRole("tab", { name: "歌曲", exact:true}).click();
+    const timerLayout = await page.getByRole("timer").evaluate(statusLineLayout);
+    await expectConfigurationLocked(true);
     await heldRoute.continue();
     await page.waitForFunction(() => window.searches.at(-1)?.status === "found");
-    assert.equal(await page.getByRole("textbox", { name:"Perfect率" }).isVisible(), true);
-    await calculateTab.click();
     await page.getByText("0 → 122 Pt",{exact:true}).waitFor();
+    await expectConfigurationLocked(false);
+    const completion = page.getByRole("status").filter({ hasText: /^完成：用时 [\d.]+m?s$/u });
+    assert.deepEqual(await completion.evaluate(statusLineLayout), timerLayout, "completion keeps the text at the same height");
+    const completedText = await completion.getByText(/^完成：用时/u).boundingBox();
+    const completedIcon = await completion.locator("svg").boundingBox();
+    assert.ok(Math.abs(completedIcon.y + completedIcon.height / 2 - completedText.y - completedText.height / 2) <= 0.5,
+      "the completion icon and text are vertically centered on the same line");
     await expectLeg("手动", 2, 61);
     await page.getByText("期望分 · 100% PERFECT").locator("..").getByText("117,096").waitFor();
     await currentPt.fill("57");
     await page.getByText("0 → 122 Pt",{exact:true}).waitFor();
     await page.getByRole("tab", { name: "歌曲", exact:true}).click();
     const perfectRate = page.getByRole("textbox", {name:"Perfect率"});
+    await perfectRate.fill("");
+    await perfectRate.pressSequentially("98.75");
+    await perfectRate.press("6");
+    assert.equal(await perfectRate.inputValue(), "98.75");
+    await perfectRate.fill("1e2");
+    assert.equal(await perfectRate.inputValue(), "98.75");
+    for (const equivalent of ["100.0", ""]) {
+      await perfectRate.fill(equivalent);
+      await openCalculate();
+      await page.getByText("0 → 122 Pt", { exact: true }).waitFor();
+      await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    }
+    await perfectRate.fill("100.1");
+    assert.ok(await fieldError(perfectRate));
+    await openCalculate();
+    assert.ok(await submit.isDisabled());
+    await panel.getByRole("button", {name:/PERFECT/i}).click();
     await perfectRate.fill("95");
     await openCalculate();
-    await page.getByText("期望分 · 100% PERFECT", {exact:true}).waitFor();
+    const previousRoute = page.getByRole("region", { name: "控分路线" });
+    async function expectPreviousRun(visible) {
+      const state = visible ? "visible" : "hidden";
+      await previousRoute.waitFor({ state });
+      await completion.waitFor({ state });
+    }
+    await expectPreviousRun(false);
+    await chooseEvent("3");
     await page.getByRole("tab", { name: "歌曲", exact:true}).click();
     await perfectRate.fill("100");
     await openCalculate();
-    await plan.click();
+    await expectPreviousRun(false);
+    await chooseEvent("1");
+    await expectPreviousRun(true);
+    for (const [live, visible] of [["协力演出", false], ["自由演出", true]]) {
+      await page.getByRole("tab", { name: "演出", exact: true }).click();
+      await page.getByRole("button", { name: live, exact: true }).click();
+      await openCalculate();
+      await expectPreviousRun(visible);
+    }
+    await chooseProfile("Fixture JP");
+    await expectPreviousRun(false);
+    await chooseProfile("Fixture CN");
+    await expectPreviousRun(true);
+    for (const [action, visible] of [["添加当期卡牌", false], ["清除所有临时卡牌", true]]) {
+      await page.getByRole("tab", { name: "卡牌", exact: true }).click();
+      await page.getByRole("button", { name: action, exact: true }).click();
+      await openCalculate();
+      await expectPreviousRun(visible);
+    }
+    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    const songSearch = page.getByRole("searchbox", { name: "歌曲搜索" });
+    await songSearch.fill("#2");
+    await songSearch.press("Enter");
+    await openCalculate();
+    await expectPreviousRun(true);
+    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    await songSearch.fill("");
+    await songSearch.press("Enter");
+    await openCalculate();
+    await submit.click();
     await page.getByText("57 → 122 Pt",{exact:true}).waitFor();
     await expectLeg("手动", 1, 65);
     const replanned = await page.evaluate(() => window.searches.at(-1).scoreControl);
@@ -1056,14 +1231,14 @@ try {
     assert.equal(replanned.autoRemaining, 0);
     assert.equal(Object.hasOwn(replanned, "entryTeam"), false);
     await currentPt.fill("121");
-    await plan.click();
+    await submit.click();
     await page.getByText("当前条件下无法精确到达目标").waitFor();
     await page.getByText(/还差 1 Pt，完成一局至少获得 [\d,]+ Pt/).waitFor();
     await currentPt.fill("122");
-    await plan.click();
+    await submit.click();
     await page.getByText("已达到目标 Pt").waitFor();
     await currentPt.fill("123");
-    await plan.click();
+    await submit.click();
     await page.getByText("当前 Pt 已超过目标").waitFor();
 
     await currentPt.fill("0");
@@ -1079,15 +1254,15 @@ try {
     // manually, 55 Pt on CN Auto Live, and 57 Pt on JP Auto Live.
     await autoRemaining.fill("100");
     await targetPt.fill("5600");
-    await plan.click();
+    await submit.click();
     await expectLeg("AUTO", 100, 56);
     assert.equal(await page.evaluate(() => window.searches.at(-1).scoreControl.autoRemaining), 100);
     await targetPt.fill("110");
     await autoRemaining.fill("1");
-    await plan.click();
+    await submit.click();
     await page.getByText("当前条件下无法精确到达目标").waitFor();
     await autoRemaining.fill("2");
-    await plan.click();
+    await submit.click();
     await expectLeg("AUTO", 2, 55);
     await page.getByText("自动演出 2 次", { exact: true }).waitFor();
     await page.getByText("期望分 · 自动演出", {exact:true}).waitFor();
@@ -1096,7 +1271,7 @@ try {
     assert.equal(await page.getByText(/期望分 · 100% PERFECT/).count(), 0);
     assert.equal(await autoRemaining.inputValue(), "2");
     await targetPt.fill("111");
-    await plan.click();
+    await submit.click();
     await page.getByText("0 → 111 Pt",{exact:true}).waitFor();
     const autoStages = page.getByRole("region", { name: "控分路线" }).getByRole("listitem");
     assert.equal(await autoStages.count(), 2);
@@ -1104,7 +1279,7 @@ try {
     await page.getByText("自动演出 2 次", { exact: true }).waitFor();
     await targetPt.fill("116");
     await autoRemaining.fill("1");
-    await plan.click();
+    await submit.click();
     await page.getByText("0 → 116 Pt", { exact: true }).waitFor();
     const mixed = await page.evaluate(() => window.searches.at(-1));
     assert.equal(mixed.autoUsed, 1);
@@ -1144,7 +1319,7 @@ try {
         await autoBoost.setChecked(paidAuto);
         await targetPt.fill("1815");
         const before = await page.evaluate(() => window.searches.length);
-        await plan.click();
+        await submit.click();
         await page.waitForFunction(n => window.searches.length > n && window.searches.at(-1).status, before);
         const observed = await page.evaluate(() => window.searches.at(-1));
         assert.equal(observed.scoreControl.finishOnly, !approach);
@@ -1180,15 +1355,24 @@ try {
       const row = page.getByRole("group", {name:"类型", exact:true});
       for (const width of [320, 375, 390, 540]) {
         await page.setViewportSize({width, height:844});
-        const {left, width:innerWidth, selector, tops} = await row.evaluate(el => {
+        const {left, width:innerWidth, caption, selector, tops} = await row.evaluate(el => {
           const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
           const leftInset = parseFloat(style.paddingLeft), rightInset = parseFloat(style.paddingRight);
+          const text = document.createRange();
+          text.selectNodeContents(el.firstElementChild);
           return {left:rect.left + leftInset, width:rect.width - leftInset - rightInset,
+            caption:text.getBoundingClientRect().toJSON(),
             selector:el.lastElementChild.getBoundingClientRect().toJSON(),
             tops:[...el.querySelectorAll("button")].map(button => button.getBoundingClientRect().top)};
         });
         assert.equal(tops.length, count);
         assert.equal(new Set(tops).size, 1, "all live types stay together at " + width);
+        if (caption.width + 10 + selector.width > innerWidth) {
+          assert.ok(selector.top >= caption.bottom && Math.abs(selector.x - left) <= 1,
+            "when the caption and selector cannot fit together, the complete selector starts on the next line");
+          continue;
+        }
+        assert.ok(selector.top <= caption.top && selector.bottom >= caption.bottom);
         const originalStart = Math.max(80, innerWidth * 0.32) + 10;
         const expectedStart = left + Math.min(originalStart, innerWidth - selector.width);
         assert.ok(Math.abs(selector.x - expectedStart) <= 1, "use the original field column whenever the complete selector fits");
@@ -1199,6 +1383,20 @@ try {
     await liveTab.click();
     await page.getByRole("button", {name:"协力演出", exact:true}).click();
     await checkLiveTypeLayout(2);
+    const averagePower = page.getByRole("textbox", {name:"平均综合力"});
+    assert.equal(await averagePower.inputValue(), "");
+    assert.equal(await averagePower.getAttribute("placeholder"), "380,000");
+    await averagePower.fill("1.5");
+    assert.equal(await averagePower.inputValue(), "");
+    await averagePower.fill("4294967296");
+    assert.equal(await fieldError(averagePower), "队友综合力超出范围");
+    await openCalculate();
+    assert.ok(await submit.isDisabled());
+    await panel.getByRole("button", {name:"队友综合力超出范围"}).click();
+    await averagePower.fill("380000");
+    assert.equal(await averagePower.inputValue(), "380,000");
+    await averagePower.fill("");
+    assert.equal(await averagePower.getAttribute("aria-invalid"), null);
     const roomViewport = page.viewportSize();
     await page.setViewportSize({width:375, height:844});
     const liveChoice = await page.getByRole("button", {name:"自由演出", exact:true}).boundingBox();
@@ -1363,16 +1561,17 @@ try {
     }
     const ordinaryControlLayout = await scoreControlLayout();
     await chooseProfile("Fixture JP");
-    assert.equal(await autoRemaining.inputValue(), "10");
+    assert.equal(await autoRemaining.inputValue(), "");
     await targetPt.fill("57");
-    await plan.click();
+    await submit.click();
     await expectLeg("AUTO", 1, 57);
+    await expectStepLabels("普通活动", "自由演出");
     await page.getByText("自动演出 1 次", { exact: true }).waitFor();
     await chooseProfile("Fixture CN");
     assert.equal(await autoRemaining.inputValue(), "1");
     await chooseEvent("3");
     assert.equal(await autoRemaining.inputValue(), "1");
-    await expectStepLabels("普通活动", "自由演出");
+    await expectPreviousRun(false);
     const settlement = page.getByRole("group", { name: "结算条件", exact: true });
     await settlement.getByText("注意不要触发其他试炼目标奖励", { exact: true }).waitFor();
     const device = await context.newCDPSession(page);
@@ -1380,7 +1579,7 @@ try {
       await page.setViewportSize({width, height:900});
       await device.send("Emulation.setTouchEmulationEnabled", {enabled:touch});
       const centers = await Promise.all([
-        controlMode, settlement,
+        controlMode, settlement.locator("dt"),
         currentPt, targetPt, autoRemaining, approachBoost, autoBoost,
       ].map(control => control.evaluate(el => {
         const rect = el.getBoundingClientRect();
@@ -1432,19 +1631,19 @@ try {
       await minimum.waitFor();
       return Number((await minimum.innerText()).match(/至少获得 ([\d,]+)/)[1].replaceAll(",", ""));
     };
-    await plan.click();
+    await submit.click();
     const fourthMinimum = await minimumPt();
     await fifth.click();
     assert.equal(await minimumPt(), fourthMinimum);
     assert.equal(await fifth.getAttribute("aria-pressed"), "true");
-    await plan.click();
+    await submit.click();
     assert.equal(await minimumPt(), fourthMinimum - 23);
     assert.equal(await page.evaluate(() => window.searches.at(-1).scoreControl.versusPlacement), 5);
     await targetPt.fill(String(fourthMinimum - 23));
-    await plan.click();
+    await submit.click();
     await expectStepLabels("竞演活动", "竞演演出");
     await targetPt.fill("0");
-    await plan.click();
+    await submit.click();
     await page.getByText("已达到目标 Pt").waitFor();
     assert.equal(await page.evaluate(() => window.searches.at(-1).scoreControl.autoRemaining), 0);
     await chooseEvent("5");
@@ -1454,12 +1653,12 @@ try {
     assert.equal(await autoBoost.count(), 0);
     assert.equal(await fifth.count(), 0);
     await targetPt.fill("1");
-    await plan.click();
+    await submit.click();
     const festivalMinimum = await minimumPt();
     // The same chart, team and no-FEVER score as VS fifth, plus the festival's 50 base Pt.
     assert.equal(festivalMinimum, fourthMinimum - 23 + 50);
     await targetPt.fill(String(festivalMinimum));
-    await plan.click();
+    await submit.click();
     await expectLeg("手动", 1, festivalMinimum);
     await expectStepLabels("团队FES活动", "团队演出");
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).modes), ["manual"]);
@@ -1481,15 +1680,15 @@ try {
     await openCalculate();
     // Only the first chart is available. The mock profile owns six cards.
     await targetPt.fill("32");
-    await plan.click();
+    await submit.click();
     await expectLeg("AUTO", 1, 32);
     await expectStepLabels("巡回活动", "巡回演出");
     const medley = await page.evaluate(() => window.searches.at(-1));
-    assert.deepEqual(medley.medley, { first: 1, difficulty: "expert", songs: null });
+    assert.deepEqual(medley.medley, { first: 1, difficulty: "expert", songs: null, target: "score" });
     assert.equal(medley.autoUsed, 1);
     await autoRemaining.fill("0");
     await targetPt.fill("39");
-    await plan.click();
+    await submit.click();
     await page.getByText("0 → 39 Pt", { exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).modes), ["manual"]);
     await autoRemaining.fill("1");
@@ -1502,6 +1701,8 @@ try {
     });
     const controlSongPosition = await firstSongPosition();
     await maximizeMode.click();
+    await panel.getByRole("button", { name: "重试" }).waitFor();
+    await expectPreviousRun(true);
     assert.deepEqual(await firstSongPosition(), controlSongPosition, "showing all three songs keeps the first title anchored to the event");
     const optionRows = await panel.locator("fieldset > .team-builder-field").evaluateAll(fields =>
       fields.map(field => field.getBoundingClientRect().top));
@@ -1512,6 +1713,18 @@ try {
     await calculateTab.click();
     await controlMode.click();
     assert.deepEqual(await firstSongPosition(), controlSongPosition);
+    await songTab.click();
+    await page.getByRole("button", { name: /第 2 首/ }).click();
+    const medleySongOptions = page.locator(".team-builder-song-picker").getByRole("option");
+    const originalSong = await medleySongOptions.and(page.locator('[aria-selected="true"]')).getAttribute("title");
+    await page.locator(".team-builder-song-picker").getByRole("option", { selected: false }).first().click();
+    await openCalculate();
+    await expectPreviousRun(false);
+    await songTab.click();
+    await page.getByRole("button", { name: /第 2 首/ }).click();
+    await page.getByTitle(originalSong, { exact: true }).and(medleySongOptions).click();
+    await openCalculate();
+    await expectPreviousRun(true);
     await chooseEvent("1");
     assert.equal(await fifth.count(), 0);
     assert.equal(await autoRemaining.inputValue(), "1");
@@ -1523,7 +1736,7 @@ try {
     await checkOutsideField(page.getByRole("searchbox"), page.getByText("歌曲搜索", { exact: true }));
     await perfectRate.fill("98.5");
     await calculateTab.click();
-    await plan.click();
+    await submit.click();
     await page.getByText(/期望分 · 98\.5% PERFECT/).waitFor();
 
     api.set("/api/bandori/charts/1/expert", { chart: [...fixture.songs[0].chart, { type: "Single", beat: 2 ** 36 }] });
@@ -1606,12 +1819,13 @@ try {
     await controlMode.click();
     await autoRemaining.fill("0");
     await targetPt.fill(String(points));
-    await plan.click();
+    await currentPt.fill("0");
+    await submit.click();
     await expectLeg("手动", 1, points);
     assert.equal(await page.evaluate(() => window.searches.at(-1).formula), 0);
     await chooseEvent("8");
     await targetPt.fill(String(120 + Math.floor(score / 15_000)));
-    await plan.click();
+    await submit.click();
     await expectStepLabels("任务活动", "自由演出");
     api.set("/api/account/game-profiles/fixture/payload", { compressed });
     await page.reload();
@@ -1627,7 +1841,8 @@ try {
     await controlMode.click();
     await autoRemaining.fill("0");
     await targetPt.fill(String(mission.points));
-    await plan.click();
+    await currentPt.fill("0");
+    await submit.click();
     await expectLeg("手动", 1, mission.points);
     const controlMission = await page.evaluate(() => window.searches.at(-1).mission);
     assert.deepEqual(controlMission.support, mission.support);
@@ -1640,13 +1855,13 @@ try {
       api.set(cardsPath, staleCards);
       await page.reload();
       await chooseEvent("8");
-      const action = mode === "Park" ? plan : submit;
       if (mode === "Park") {
         await controlMode.click();
         await autoRemaining.fill("0");
         await targetPt.fill(String(mission.points));
+        await currentPt.fill("0");
       }
-      await action.click({ trial: true });
+      await submit.click({ trial: true });
       api.set(cardsPath, sameSkillCards);
       let refreshes = 0;
       const countRefresh = async route => {
@@ -1654,7 +1869,7 @@ try {
         await route.fallback();
       };
       await context.route(`**${cardsPath}`, countRefresh);
-      await action.click();
+      await submit.click();
       if (mode === "Park") await expectLeg("手动", 1, mission.points);
       else await resultHeading.waitFor();
       const recovered = await page.evaluate(() => window.searches.at(-1).mission);
@@ -1686,6 +1901,7 @@ try {
       await route.fallback();
     }, { times: 1 });
     for (const [level, text] of [["Normal", "只适合自动控分"], ["Hard", "不适合控分"], ["Expert", null]]) {
+      await currentPt.fill("0");
       await songTab.click();
       await page.getByRole("radio").and(page.locator(`[title^="${level} "]`)).click();
       await openCalculate();
@@ -1700,26 +1916,26 @@ try {
         assert.equal(await warning.count(), 0);
         normalChart.resolve();
       }
-      await plan.waitFor();
+      await submit.waitFor();
       if (text) {
         await warning.filter({ hasText: `注意：该谱面${text}-包含双押中带技能触发的配置` }).waitFor();
         assert.equal(await warning.count(), 1);
         colors.push(await warning.evaluate(el => getComputedStyle(el).color));
         if (level === "Normal") {
-          const buttonBox = await plan.boundingBox();
+          const buttonBox = await submit.boundingBox();
           assert.equal((await warning.boundingBox()).y - (buttonBox.y + buttonBox.height), preparingGap);
           for (const eventId of ["2", "5"]) {
             await chooseEvent(eventId);
             await warning.filter({ hasText: "该谱面不适合控分" }).waitFor();
             rankedColors.push(await warning.evaluate(el => getComputedStyle(el).color));
             assert.equal(await autoRemaining.count(), 0);
-            await plan.click();
+            await submit.click();
             await page.getByText("已达到目标 Pt", { exact: true }).waitFor();
           }
           await chooseEvent("8");
           await warning.filter({ hasText: "该谱面只适合自动控分" }).waitFor();
         }
-        await plan.click();
+        await submit.click();
         await page.getByText("已达到目标 Pt", { exact: true }).waitFor();
         await page.getByRole("button", { name: "最大化", exact: true }).click();
         assert.equal(await warning.count(), 0);
@@ -1864,7 +2080,7 @@ try {
     await page.getByRole("button", { name: /第 2 首/ }).click();
     await warning.filter({ hasText: "只适合自动控分" }).waitFor();
     await openCalculate();
-    await plan.waitFor();
+    await submit.waitFor();
     assert.equal(await warning.count(), 0);
     assert.equal(await suitable.count(), 0);
     // A full medley needs fifteen cards and all three charts. Exercise the same Worker and result view as the app.
@@ -1886,14 +2102,40 @@ try {
     api.set("/api/account/game-profiles/medley/payload", { compressed: await encodeCompressedGameProfilePayload(medleyProfile) });
     for (const song of fixture.songs) api.set(`/api/bandori/charts/${song.songIdText}/${song.difficulty}`, { chart: song.chart });
     await page.reload();
+    await chooseEvent("1");
+    await maximizeMode.click();
+    const targets = panel.getByRole("group", { name: "目标", exact: true });
+    await targets.getByRole("button", { name: "分数", exact: true }).click();
+    await chooseEvent("4");
+    assert.deepEqual(await targets.getByRole("button").allTextContents(), ["分数/活动Pt"]);
+    assert.ok(await targets.getByRole("button", { name: "分数/活动Pt", pressed: true }).isVisible());
+    await chooseEvent("1");
+    assert.ok(await targets.getByRole("button", { name: "活动Pt", pressed: true }).isVisible());
     await chooseEvent("4");
     await chooseProfile("Medley Roster");
-    await maximizeMode.click();
-    await panel.getByRole("spinbutton", { name: "时间限制" }).fill("10");
-    await submit.click();
+    assert.equal(await limit.getAttribute("placeholder"), "300");
+    await limit.fill("10");
+    await stopBeforeWasmLoads(() => stopButton.click(), "已停止", "0:10");
+    const heldMedley = await startWithWasmPaused();
+    await expectConfigurationLocked(true);
+    await heldMedley.continue();
+    await page.waitForFunction(() => window.searches.at(-1)?.status, null, { timeout: 60_000 });
     const medleyResult = page.locator(".team-builder-result").filter({ has: page.locator(".team-builder-medley-songs") }).first();
     await medleyResult.waitFor({ timeout: 60_000 });
     await medleyResult.getByText("#1", { exact: true }).waitFor();
+    await expectConfigurationLocked(false);
+    const medleyOutcome = await panel.getByRole("status").filter({ hasText: "找到当前最佳队伍" }).innerText();
+    assert.match(medleyOutcome, /^完成：用时 [\d.]+m?s\n找到当前最佳队伍用时/u);
+    assert.equal(await page.evaluate(() => window.searches.at(-1).medley.target), "eventPoint");
+    const totals = medleyResult.locator(".team-builder-medley-total");
+    const averageScore = Number((await totals.getByText("平均分", { exact: true }).locator("..").locator("dd").innerText()).replaceAll(",", ""));
+    const boost = page.getByText("Live Boost", { exact: true }).locator("..");
+    for (const [label, multiplier] of [["9", 45], ["0", 3], ["3", 15], ["6", 30]]) {
+      await boost.getByRole("button", { name: label, exact: true }).click();
+      const expected = ((Math.floor(averageScore / 18_500) + 100) * multiplier).toLocaleString("zh-CN");
+      assert.equal(await medleyResult.locator("header h3").innerText(), expected);
+      assert.equal(await totals.getByText("活动Pt", { exact: true }).locator("..").locator("dd").innerText(), expected);
+    }
     assert.equal(await medleyResult.getByText("区域道具配置", { exact: true }).count(), 1);
     assert.match(await medleyResult.locator(".team-builder-result-area").textContent(), /PoppinParty/);
     const songsInResult = medleyResult.locator(".team-builder-medley-song");
@@ -1918,6 +2160,10 @@ try {
       assert.ok(width === 1536 ? bounds.every(row => row.y === bounds[0].y) && bounds[2].x > bounds[1].x && bounds[1].x > bounds[0].x
         : bounds[0].y < bounds[1].y && bounds[1].y < bounds[2].y);
     }
+    await controlMode.click();
+    await medleyResult.waitFor();
+    await maximizeMode.click();
+    await medleyResult.waitFor();
     await chooseProfile("Fixture CN");
     api.set(profilesPath, profiles);
     api.set("/api/bandori/master/music", songs);
@@ -1950,7 +2196,7 @@ try {
     assert.equal(await maximizeMode.getAttribute("aria-pressed"), "true");
     await controlMode.click();
     assert.equal(await fifth.getAttribute("aria-pressed"), "true");
-    assert.equal(await currentPt.inputValue(), "0");
+    assert.equal(await currentPt.inputValue(), "");
     assert.equal(await targetPt.inputValue(), "");
     await chooseEvent("8");
     assert.equal(await autoRemaining.inputValue(), "100");
@@ -1960,9 +2206,16 @@ try {
     assert.equal(await autoRemaining.inputValue(), "0");
     await chooseProfile("Fixture CN");
     await page.clock.fastForward(20 * 60_000 + 1_000);
-    await autoRemaining.and(page.locator('[value="10"]')).waitFor();
+    await autoRemaining.and(page.locator('[value=""][placeholder="10"]')).waitFor();
     await chooseProfile("Fixture JP");
     assert.equal(await autoRemaining.inputValue(), "0");
+    await autoRemaining.fill("");
+    await page.reload();
+    await chooseEvent("8");
+    await controlMode.click();
+    await chooseProfile("Fixture JP");
+    assert.equal(await autoRemaining.inputValue(), "");
+    assert.equal(await autoRemaining.getAttribute("placeholder"), "10");
     assert.ok(wasmResponses.length, "A real Worker loaded the candidate WASM");
     const quickPicks = ["スターラブレイション", "まぶしいねっ☆ そのえがお!", "誓いのWingbeat"];
     api.get("/api/bandori/master/events")[6].musics = [quickPicks.map((_, i) => ({musicId:i + 1})), [], [], []];
@@ -2001,7 +2254,66 @@ try {
     }
     await buttons.nth(1).click();
     await page.getByRole("heading", {name:quickPicks[1], exact:true}).waitFor();
-    console.log("Verified all four Boost permissions, backward AUTO finishes, thresholds, replanning from edited Pt, regional Auto Live scores, daily limits, mixed routes, first-song Medley manual/AUTO, three-song selection, terminal states and invalid note timing with the candidate Worker/WASM.");
+    // Equal-power formations keep the real search running long enough to publish its first candidate.
+    const progressCards = {};
+    const progressCharacters = {};
+    const templateCard = getGameProfileCards(profile)[0];
+    const owned = Array.from({ length: 180 }, (_, i) => {
+      const cardId = i + 1;
+      const characterId = i % 35 + 1;
+      progressCards[cardId] = { ...fixture.cardsById[1], characterId };
+      progressCharacters[characterId] = { bandId: 1 };
+      return { ...templateCard, cardId };
+    });
+    api.set(cardsPath, progressCards);
+    for (const path of ["/api/bandori/master/characters", "/api/bandori/master/characters/main"]) {
+      api.set(path, { payload: progressCharacters });
+    }
+    api.set("/api/account/game-profiles/fixture/payload", {
+      compressed: await encodeCompressedGameProfilePayload(replaceGameProfileCards(profile, owned)),
+    });
+    await page.reload();
+    await chooseEvent("1");
+    await liveTab.click();
+    await page.getByRole("button", { name: "自由演出", exact: true }).click();
+    await chooseProfile("Fixture CN");
+    await maximizeMode.click();
+    await targets.getByRole("button", { name: "活动Pt", exact: true }).click();
+    await limit.fill("15");
+    await submit.click();
+    const candidate = panel.locator("article").filter({ hasText: "期望分" }).first();
+    await candidate.waitFor({ timeout: 30_000 });
+    await expectConfigurationLocked(true);
+    const candidateValue = await candidate.getByRole("heading", { level: 3 }).innerText();
+    const expectedScore = await candidate.locator("dd").innerText();
+    assert.notEqual(candidateValue, expectedScore);
+    await stopButton.click();
+    await panel.getByRole("status").filter({ hasText: "已停止" }).waitFor();
+    assert.equal(await candidate.getByRole("heading", { level: 3 }).innerText(), candidateValue);
+    await expectConfigurationLocked(false);
+    await submit.click();
+    const finalTeam = panel.locator(".team-builder-result").first();
+    await finalTeam.waitFor({ timeout: 35_000 });
+    assert.equal(await finalTeam.locator("header h3").innerText(), candidateValue);
+    assert.equal(await finalTeam.locator("dt").filter({ hasText: "活动Pt" }).locator("..").locator("dd").innerText(), candidateValue);
+    assert.equal(await finalTeam.locator("dt").filter({ hasText: "期望分" }).first().locator("..").locator("dd").innerText(), expectedScore);
+    await page.evaluate(() => {
+      const key = "hhwx-bandori-teambuilder-live-preferences:v1";
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), perfectRate: "99.9876" }));
+    });
+    await page.reload();
+    await page.getByRole("tab", { name: "歌曲", exact: true }).click();
+    assert.equal(await perfectRate.inputValue(), "99.9876");
+    await perfectRate.press("End");
+    await perfectRate.press("Backspace");
+    assert.equal(await perfectRate.inputValue(), "99.987");
+    assert.equal(await perfectRate.getAttribute("aria-invalid"), "true");
+    await perfectRate.press("Backspace");
+    assert.equal(await perfectRate.inputValue(), "99.98");
+    assert.equal(await perfectRate.getAttribute("aria-invalid"), null);
+    await perfectRate.press("7");
+    assert.equal(await perfectRate.inputValue(), "99.98");
+    console.log("Verified all four Boost permissions, backward AUTO finishes, thresholds, replanning from edited Pt, regional Auto Live scores, daily limits, mixed routes, first-song Medley manual/AUTO, three-song selection, terminal states, saved Perfect rate corrections and invalid note timing with the candidate Worker/WASM.");
   } catch (error) {
     console.error((await page.locator("body").innerText()).slice(-2500));
     throw error;

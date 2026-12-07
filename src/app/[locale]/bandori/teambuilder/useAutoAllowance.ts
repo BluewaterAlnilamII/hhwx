@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { getBandoriServerCode, type BandoriServer } from "@/lib/bandori-server";
-import { DEFAULT_AUTO_LIVES, MAX_AUTO_LIVES } from "@/lib/bandori/team-builder/score-control";
-import { parseNonNegativeInteger } from "@/lib/grouped-integer-input";
+import { MAX_AUTO_LIVES } from "@/lib/bandori/team-builder/score-control";
+import { parseNonNegativeInteger } from "@/lib/bandori-numeric-input";
 
 const DAY_MS = 86_400_000;
 // 04:00 local in JP, TW and CN. The international server resets at 08:00 UTC.
@@ -21,7 +21,7 @@ function readAllowance(key: string, expiresAt: number): string {
       return String(saved.count);
     }
   } catch { /* Storage is optional. */ }
-  return String(DEFAULT_AUTO_LIVES);
+  return "";
 }
 
 export function useAutoAllowance(userId: string, profileKey: string, server: BandoriServer | null) {
@@ -30,7 +30,7 @@ export function useAutoAllowance(userId: string, profileKey: string, server: Ban
   const [now, setNow] = useState(Date.now);
   const expiresAt = server === null ? 0 : nextAutoReset(server, now);
   const [drafts, setDrafts] = useState<Record<string, { text: string; expiresAt: number }>>({});
-  const saved = useMemo(() => key ? readAllowance(key, expiresAt) : String(DEFAULT_AUTO_LIVES), [key, expiresAt]);
+  const saved = useMemo(() => key ? readAllowance(key, expiresAt) : "", [key, expiresAt]);
 
   useEffect(() => {
     if (!key) return;
@@ -49,9 +49,10 @@ export function useAutoAllowance(userId: string, profileKey: string, server: Ban
     setNow(timestamp);
     setDrafts(previous => ({ ...previous, [key]: { text, expiresAt: reset } }));
     const count = parseNonNegativeInteger(text);
-    if (!key || count === null || count > MAX_AUTO_LIVES) return;
+    if (!key) return;
     try {
-      window.localStorage.setItem(key, JSON.stringify({ count, expiresAt: reset }));
+      if (text === "") window.localStorage.removeItem(key);
+      else if (count !== null && count <= MAX_AUTO_LIVES) window.localStorage.setItem(key, JSON.stringify({ count, expiresAt: reset }));
     } catch { /* Keep the editable value when storage is unavailable. */ }
   }
 

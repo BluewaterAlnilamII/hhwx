@@ -221,6 +221,13 @@ test("blank resource and time fields use defaults without filling the draft or o
 test("partial/invalid drafts do not create results; blank target and non-challenge mode work", () => {
   const draft = { ...DEFAULT_CALCULATOR_DRAFT, flamePt: "9000", cpPt: "48000" };
   assert.ok(parseCalculatorDraft(draft, true));
+  for (const currentPt of ["1e2", "100.0", "-2"]) {
+    assert.equal(parseCalculatorDraft({ ...draft, currentPt }, true), null);
+  }
+  for (const minutesPerGame of ["0.005", "1e2", "1.234", "0.00"]) {
+    assert.equal(parseCalculatorDraft({ ...draft, minutesPerGame }, true), null);
+  }
+  assert.equal(parseCalculatorDraft({ ...draft, minutesPerGame: "0.01" }, true).minutesPerGame, 0.01);
   assert.equal(parseCalculatorDraft(draft, true).targetPt, null);
   for (const patch of [{ flamePt: "" }, { storedFlames: "-1" }, { smallDrinks: "1.5" }, { targetPt: "NaN" }, { cpCost: "600" }, { flameCost: "0" }, { minutesPerGame: "0" }, { currentPt: "Infinity" }]) {
     assert.equal(parseCalculatorDraft({ ...draft, ...patch }, true), null);

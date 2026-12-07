@@ -22,6 +22,7 @@
   gap: var(--field-gap);
   font-size: .875rem;
 }
+.team-builder-field:has(> [data-numeric-field] [aria-invalid="true"]) > * { align-self: baseline; }
 .team-builder-event-songs {
   display: flex;
   flex-wrap: wrap;
@@ -69,10 +70,11 @@
 .team-builder-summary-row .flex { align-items: baseline; }
 .team-builder-summary-row :is(img, .hhwx-bandori-difficulty) { align-self: center; }
 .team-builder-parameters, .team-builder-live-group {
+  --parameter-row-height: var(--spacing-control);
   display: grid;
   min-width: 0;
   align-content: start;
-  grid-auto-rows: minmax(var(--spacing-control), auto);
+  grid-auto-rows: minmax(var(--parameter-row-height), auto);
   row-gap: .5rem;
 }
 .team-builder-parameters { column-gap: 2rem; }
@@ -222,6 +224,13 @@
 .team-builder-route-steps .team-builder-facts {
   grid-template-columns: min(45%, 9rem) minmax(0, 1fr);
 }
+@container team-builder (width < 48rem) {
+  .team-builder-settlement {
+    align-content: start;
+    /* Keep the first line on the same rhythm as the preceding parameter labels. */
+    padding-block: calc((var(--parameter-row-height) - 1.25rem) / 2);
+  }
+}
 @media (width < 40rem) {
   .team-builder-step:not([hidden]) { padding-block: 1.25rem; gap: 1.25rem; }
   .team-builder-live-type { display: flex; flex-wrap: wrap; row-gap: .375rem; }
@@ -269,7 +278,7 @@
     width: min(100%, 11rem);
   }
   :is(.team-builder-parameters, .team-builder-result-option) .team-builder-options > button { flex: 1 0 auto; }
-  .team-builder-parameters .team-builder-field > :is(input, div:has(> input)) { max-width: 14rem; }
+  .team-builder-parameters .team-builder-field > [data-numeric-field] { max-width: 14rem; }
   .team-builder-parameters input { min-width: 0; max-width: 100%; }
   .team-builder-lineup { justify-content: center; }
   .team-builder-result-primary { position: relative; }
@@ -301,6 +310,9 @@ html:has(.team-builder-card-toolbar > button[aria-expanded]:focus) { overflow-an
     justify-content: center;
     padding: .125rem .25rem;
   }
+}
+@container team-builder (width < 19rem) {
+  .hhwx-section-tabs:lang(zh-CN) [data-with-icon] > .hhwx-section-tab-label { padding-inline: 1px; }
 }
 @media (min-width: 640px) {
   .team-builder-step:not([hidden]) { padding: 1.25rem 1.5rem; }
@@ -427,7 +439,7 @@ html:has(.team-builder-card-toolbar > button[aria-expanded]:focus) { overflow-an
 
 @media (pointer: coarse) {
   .team-builder-parameters, .team-builder-live-group {
-    grid-auto-rows: minmax(2.75rem, auto);
+    --parameter-row-height: 2.75rem;
     row-gap: 0;
   }
 }

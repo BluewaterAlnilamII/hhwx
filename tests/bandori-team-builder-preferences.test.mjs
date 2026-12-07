@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { groupedIntegerInputProps, parseIntegerMinimum } from "../src/lib/grouped-integer-input.ts";
+import { numericInputProps, parseIntegerMinimum } from "../src/lib/bandori-numeric-input.ts";
 import { scoreControlLiveType, supportsScoreControl } from "../src/lib/bandori/team-builder/score-control.ts";
 import { nextAutoReset } from "../src/app/[locale]/bandori/teambuilder/useAutoAllowance.ts";
 
@@ -74,24 +74,25 @@ test("team minimums preserve formatted and invalid saved drafts until corrected"
   }
 });
 
-test("grouped integer edits retain the cursor and distinguish pasted errors from a cleared field", () => {
+test("grouped integer edits retain the cursor, reject non-integers and allow clearing", () => {
   function edit(value, text, cursor) {
     let raw;
-    const props = groupedIntegerInputProps(value, next => { raw = next; });
+    const props = numericInputProps(value, next => { raw = next; }, "numeric");
     const input = { value: text, selectionStart: cursor, setSelectionRange(start) { this.selectionStart = start; } };
     props.onChange({ currentTarget: input });
     return [raw, input.value, input.selectionStart];
   }
-  assert.equal(groupedIntegerInputProps("50000", () => {}).value, "50,000");
+  assert.equal(numericInputProps("50000", () => {}, "numeric").value, "50,000");
   assert.deepEqual(edit("", "50,000", 6), ["50000", "50,000", 6]);
   assert.deepEqual(edit("", " 50,000 ", 8), ["50000", "50,000", 6]);
   assert.deepEqual(edit("", " 50,000 ", 2), ["50000", "50,000", 1]);
   assert.deepEqual(edit("1234", "1,5234", 3), ["15234", "15,234", 2]);
-  assert.deepEqual(edit("", ",", 1), [",", ",", 1]);
+  assert.equal(edit("", ",", 1)[0], undefined);
   assert.deepEqual(edit("", "12,34", 5), ["1234", "1,234", 5]);
   assert.deepEqual(edit("", "50,,000", 7), ["50000", "50,000", 6]);
-  assert.deepEqual(edit("", "12,3.4", 6), ["12,3.4", "12,3.4", 6]);
-  assert.deepEqual(edit("", "1a,23", 5), ["1a,23", "1a,23", 5]);
+  for (const text of ["12,3.4", "1a,23", "1e2", "100.0"]) {
+    assert.equal(edit("42", text, text.length)[0], undefined);
+  }
   assert.deepEqual(edit("0", "", 0), ["", "", 0]);
 });
 

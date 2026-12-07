@@ -180,8 +180,7 @@ type WasmMedleySearchRunResult = {
   };
 };
 
-export type BandoriMedleyFrontendProgressDto = {
-  kind: "medley" | "single";
+export type BandoriMedleyFrontendProgressDto = ({ kind: "medley" } | { kind: "single"; displayTargetValue: number }) & {
   elapsedMs: number;
   timeToBestScoreMs: number;
   bestSoFar: {
@@ -305,7 +304,10 @@ type ChartCheckRequest = TeamSearchWorkerMessageEnvelope & {
 
 export type TeamSearchWorkerMessage = TeamSearchWorkerPreloadRequest | TeamSearchWorkerSearchRequest | ChartCheckRequest;
 
+export type SearchPhase = { phase: "preparing" | "finishing" } | { phase: "searching"; startedAt: number };
+
 export type TeamSearchWorkerResponse =
+  | { requestId: string; type: "search-phase"; clock: SearchPhase; ok: true }
   | {
       requestId: string;
       type: "preload";
@@ -340,6 +342,7 @@ export type TeamSearchWorkerResponse =
     };
 
 type TeamSearchWorkerRunOptions = {
+  onPhaseChange?: (clock: SearchPhase) => void;
   onMedleyProgress?: (progress: BandoriMedleyFrontendProgressDto) => void;
 };
 
@@ -371,6 +374,8 @@ function getWorkerMessages(messages?: TeamSearchWorkerMessages): TeamSearchWorke
   return messages ?? DEFAULT_WORKER_MESSAGES;
 }
 
+class SearchFeedbackError extends Error {}
+
 function searchFailure(error: unknown, messages: TeamSearchWorkerMessages) {
   if (error instanceof MedleyFoundationInputError) {
     return { error: error.message, inputIssue: { code: error.code, path: error.path } };
@@ -386,7 +391,9 @@ function searchFailure(error: unknown, messages: TeamSearchWorkerMessages) {
       return { error: messages.calculateFailed };
     }
   }
-  return { error: error instanceof Error ? error.message : messages.calculateFailed };
+  if (error instanceof SearchFeedbackError) return { error: error.message };
+  console.error(error);
+  return { error: messages.calculateFailed };
 }
 
 async function requestJsonUncached<T>(
@@ -546,7 +553,7 @@ async function withIntegrityRefreshRetry<T>(
     if (!(error instanceof TeamSearchDataIntegrityError)) {
       throw error;
     }
-    throw new Error(formatWorkerMessage(messages.dataInconsistent, {
+    throw new SearchFeedbackError(formatWorkerMessage(messages.dataInconsistent, {
       details: error.issues.join(", "),
     }));
   }
@@ -780,6 +787,7 @@ async function runMedleySearch({
   await initMedleyWasm();
   const inputJson = JSON.stringify(input);
   const searchStartedAt = performance.now();
+  options.onPhaseChange?.({ phase: "searching", startedAt: performance.timeOrigin + searchStartedAt });
   const requestedSearchDurationMs = request.calculation.maxSearchDurationMs;
   const searchDurationMs = Number.isFinite(requestedSearchDurationMs)
     ? Math.min(MEDLEY_FRONTEND_MAX_SEARCH_DURATION_MS, Math.max(1_000, requestedSearchDurationMs))
@@ -827,6 +835,7 @@ async function runMedleySearch({
     },
     () => {
       searchFinishedAt = performance.now();
+      options.onPhaseChange?.({ phase: "finishing" });
     },
   );
   const hydrationFinishedAt = performance.now();
@@ -871,17 +880,26 @@ async function runSingleSearch(
   await initMedleyWasm();
   const json = JSON.stringify(input);
   const started = performance.now();
+  options.onPhaseChange?.({ phase: "searching", startedAt: performance.timeOrigin + started });
   const duration = Math.min(MEDLEY_FRONTEND_MAX_SEARCH_DURATION_MS, Math.max(1000, request.calculation.maxSearchDurationMs || 9000));
   let finished = started;
   let lastProgress = started;
   let bestAt = 0;
   let pending: SingleSearchSolutionV1 | null = null;
   const card = (id: number) => mapMedleyDisplayCard(id, input, effectiveCards, cardsById);
+  const eventPointsFor = (solution: SingleSearchSolutionV1) => {
+    const pointOptions = createEventPointOptions(solution.averageScore, solution.eventPointBase, settings);
+    const selected = pointOptions.options.find(option => option.key === pointOptions.defaultKey);
+    return { pointOptions, selected };
+  };
   const publish = () => {
     const now = performance.now();
     if (!pending || !options.onMedleyProgress || now - started < MEDLEY_PROGRESS_INITIAL_DELAY_MS || now - lastProgress < MEDLEY_PROGRESS_INTERVAL_MS) return;
     const cards = pending.memberInstanceIds.map(card);
-    options.onMedleyProgress({ kind: "single", elapsedMs: now - started, timeToBestScoreMs: bestAt,
+    const displayTargetValue = settings.target === "eventPoint"
+      ? eventPointsFor(pending).selected?.eventPoint ?? pending.targetValue
+      : pending.targetValue;
+    options.onMedleyProgress({ kind: "single", displayTargetValue, elapsedMs: now - started, timeToBestScoreMs: bestAt,
       bestSoFar: { totalAverageScore: pending.averageScore,
         selectedAreaItemIds: input.areaConfigurations[pending.configurationIndex].selectedAreaItemIds,
         teams: [{ slot: 0, cardIds: cards.map(c => c.cardId), leaderCardId: cards[2].cardId,
@@ -892,7 +910,10 @@ async function runSingleSearch(
   const result: SingleSearchRunV1 = JSON.parse(runSingleSearchJson(json, MEDLEY_FRONTEND_MEMORY_BUDGET_BYTES,
     () => { publish(); return performance.now() - started >= duration ? "timed_out" : undefined; },
     (value: string) => { pending = JSON.parse(value) as SingleSearchSolutionV1; bestAt = performance.now() - started; publish(); },
-    () => { finished = performance.now(); },
+    () => {
+      finished = performance.now();
+      options.onPhaseChange?.({ phase: "finishing" });
+    },
   ));
   const { outcome, details } = result;
   if (details.length !== outcome.discovered.length) throw new Error("Single-song hydration count mismatch");
@@ -904,8 +925,7 @@ async function runSingleSearch(
     const multi = input.otherSkills !== null;
     const actors = ["self", "other1", "other2", "other3", "other4"] as const;
     const activation = multi ? [] : [...detail.peakActivationOrder, detail.peakMemberInstanceIds[2]].map(card);
-    const pointOptions = createEventPointOptions(solution.averageScore, solution.eventPointBase, settings);
-    const point = pointOptions.options.find(option => option.key === pointOptions.defaultKey)?.eventPoint ?? null;
+    const { pointOptions, selected } = eventPointsFor(solution);
     return {
       rank: index + 1, score: solution.averageScore, targetValue: solution.targetValue, averageScore: solution.averageScore,
       maxScore: detail.maximumScore, minScore: detail.minimumScore,
@@ -921,8 +941,8 @@ async function runSingleSearch(
       skillOrderActors: multi ? [...detail.peakActivationOrder, input.encoreActor].map(i => actors[i]) : undefined,
       totalPower: solution.totalPower, rawCardPower: solution.cardPower, areaItemPower: solution.areaItemPower,
       eventPower: solution.eventPower, eventPowerWithRoom: solution.eventPower, pointBonusRate: solution.pointBonusRate,
-      roomScore: solution.roomScore, eventPoint: point, eventPointBase: solution.eventPointBase,
-      eventPointMultiplier: pointOptions.options.find(option => option.key === pointOptions.defaultKey)?.multiplier ?? 1,
+      roomScore: solution.roomScore, eventPoint: selected?.eventPoint ?? null, eventPointBase: solution.eventPointBase,
+      eventPointMultiplier: selected?.multiplier ?? 1,
       eventPointOptions: pointOptions, eventMode, eventType: settings.eventType ?? "none", liveType: settings.liveType ?? "free", target: settings.target ?? "score",
       areaItemConfiguration: describeAreaItemConfiguration(input.areaConfigurations[solution.configurationIndex].selectedAreaItemIds),
       supportBandPower: input.missionSupport ? solution.supportPower : null,
@@ -1139,7 +1159,7 @@ async function runSearchAttempt(
 
   if (fullMedley) {
     if (medleySongs.length !== 3) {
-      throw new Error(messages.selectMedleySongs);
+      throw new SearchFeedbackError(messages.selectMedleySongs);
     }
     const perfectRatePercentText = request.song.perfectRatePercentText;
     if (typeof perfectRatePercentText !== "string") {
@@ -1249,6 +1269,7 @@ self.onmessage = (event: MessageEvent<TeamSearchWorkerMessage>) => {
   }
 
   void runSearch(event.data, {
+    onPhaseChange: clock => self.postMessage({ requestId: event.data.requestId, type: "search-phase", ok: true, clock } satisfies TeamSearchWorkerResponse),
     onMedleyProgress: (progress) => {
         self.postMessage({
           requestId: event.data.requestId,
