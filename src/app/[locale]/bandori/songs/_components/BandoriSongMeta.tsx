@@ -81,12 +81,12 @@ export default function BandoriSongMeta() {
           <div className="flex flex-col gap-3">
             <FilterRow label={t("fever")} inlineOnMobile>
               {[true, false].map((value) => <SelectionButton key={String(value)} isSelected={settings.fever === value}
-                title={t(value ? "enabled" : "disabled")} onClick={() => update({ fever: value })} className="px-2 text-xs sm:px-3">
+                title={t(value ? "enabled" : "disabled")} onClick={() => update({ fever: value })} className="px-2 text-xs sm:h-control sm:px-3">
                 {t(value ? "enabled" : "disabled")}
               </SelectionButton>)}
             </FilterRow>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-2">
-              <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:pt-2 sm:text-sm">{t("liveSkill")}</div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:gap-2">
+              <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:text-sm">{t("liveSkill")}</div>
               <select aria-label={t("liveSkill")} value={selected?.id ?? ""} onChange={(event) => update({ liveSkill: event.target.value })}
                 className="hhwx-field hhwx-control col-span-2 row-start-2 w-full min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
                 {options.map((option) => <option key={option.id} value={option.id}>{bandoriMetaSkillDescription(option, liveLevel, server)}</option>)}

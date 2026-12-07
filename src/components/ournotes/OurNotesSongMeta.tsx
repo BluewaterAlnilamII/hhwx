@@ -75,8 +75,8 @@ export default function OurNotesSongMeta() {
   }
   function skillRow(kind: "live" | "support", choices: [string, OurNotesSkill][], selected: string, level: number) {
     const label = t(kind === "live" ? "liveSkill" : "supportSkill");
-    return <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-2">
-      <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:pt-2 sm:text-sm">{label}</div>
+    return <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:gap-2">
+      <div className="hhwx-filter-label text-[13px] leading-5 font-medium text-[var(--theme-color-text-muted)] sm:text-sm">{label}</div>
       <select aria-label={label} value={selected} onChange={(event) => update({ [`${kind}Skill`]: event.target.value })}
         className="hhwx-field hhwx-control col-span-2 row-start-2 w-full min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         {kind === "support" ? <option value="none">{t("none")}</option> : null}
@@ -109,8 +109,8 @@ export default function OurNotesSongMeta() {
         <section aria-label={t("parameters")} className="hhwx-panel border border-t-0 p-3 sm:p-4">
           <div className="flex flex-col gap-3">
             <FilterRow label={t("mode")} inlineOnMobile>
-              <SelectionButton isSelected title={t("free")} onClick={() => update({ mode: "free" })} className="px-2 text-xs sm:px-3">{t("free")}</SelectionButton>
-              <SelectionButton isSelected={false} disabled title={t("gekisou")} className="px-2 text-xs sm:px-3">{t("gekisou")}</SelectionButton>
+              <SelectionButton isSelected title={t("free")} onClick={() => update({ mode: "free" })} className="px-2 text-xs sm:h-control sm:px-3">{t("free")}</SelectionButton>
+              <SelectionButton isSelected={false} disabled title={t("gekisou")} className="px-2 text-xs sm:h-control sm:px-3">{t("gekisou")}</SelectionButton>
             </FilterRow>
             {skillRow("live", liveSkills, live?.[0] ?? "", liveLevel)}
             {skillRow("support", supportSkills, support?.[0] ?? "none", supportLevel)}

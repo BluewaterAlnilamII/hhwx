@@ -1925,9 +1925,10 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
     versus: getLiveLabel("versus", selectedEventType, liveLabelMap),
   }), [liveLabelMap, selectedEventType]);
   const updateLiveType = useCallback((value: LiveType) => {
+    if (availableLiveTypes.length === 1) return;
     setPreferredLiveType(value);
     writeLivePreferences({ liveType: value });
-  }, []);
+  }, [availableLiveTypes]);
   const updateSongId = useCallback((value: string) => {
     setSongId(value);
     writeLivePreferences({ songId: value });
@@ -2943,11 +2944,7 @@ function TeamBuilderPanel({ userId, renderNavigation, activeStep, setActiveStep,
 
       <Tabs.Content value="live" className="team-builder-step hhwx-panel border">
           <FieldRow label={labelsT("type")} group className="team-builder-live-type team-builder-content-inset">
-            {isMedleyEvent ? (
-              <span className="font-semibold">{liveLabelsT("medley")}</span>
-            ) : (
-              <Segment value={liveType} options={availableLiveTypes} onChange={updateLiveType} labels={liveTypeLabels} />
-            )}
+            <Segment value={liveType} options={availableLiveTypes} onChange={updateLiveType} labels={liveTypeLabels} />
           </FieldRow>
           {showCoopLiveSettings ? (
             <MultiLiveSettingsPanel
