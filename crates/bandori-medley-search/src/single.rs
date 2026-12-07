@@ -410,7 +410,7 @@ fn evaluate(
         windows.restrict_leaders(std::array::from_fn(|i| {
             parameters[i].deck_total_parameter == power
         }));
-        for score in windows.scores() {
+        for score in windows.scores(input.target) {
             let params = parameters[score.formation[2]];
             let room = score
                 .room_rate
@@ -548,23 +548,21 @@ impl Search<'_, '_> {
         if self.groups.len() - group < needed {
             return Ok(());
         }
-        // ponytail: prove the best result; global top N would require a kth-result threshold.
         if let Some(upper) = upper {
-            let bound = upper.bound(self.input, group, members);
+            // A tied target can still enter on a secondary comparison.
+            let retained_floor = (self.discovered.len() == self.input.result_limit)
+                .then(|| self.discovered[self.input.result_limit - 1].target_value);
+            let bound = upper.bound(self.input, group, members, retained_floor);
             if bound == f64::NEG_INFINITY
-                || (bound.is_finite()
-                    && self
-                        .discovered
-                        .first()
-                        .is_some_and(|best| bound < best.target_value))
+                || (bound.is_finite() && retained_floor.is_some_and(|floor| bound < floor))
             {
                 self.diagnostics.pruned_nodes += 1;
                 return Ok(());
             } else if !bound.is_finite() {
                 self.diagnostics.unknown_bounds += 1;
-            } else if self.discovered.first().is_some_and(|best| {
-                upper.bonus_bound(self.input, group, members) < best.target_value
-            }) {
+            } else if retained_floor
+                .is_some_and(|floor| upper.bonus_bound(self.input, group, members) < floor)
+            {
                 self.diagnostics.pruned_nodes += 1;
                 return Ok(());
             }
@@ -927,7 +925,7 @@ mod tests {
                     )
                     .unwrap();
                     windows.restrict_leaders(std::array::from_fn(|i| i == leader_at));
-                    let score = windows.scores()[0].average;
+                    let score = windows.scores(roster.target)[0].average;
                     let details = windows.details(
                         ids,
                         std::array::from_fn(|i| {
@@ -1160,8 +1158,8 @@ mod tests {
                     for count in 0..=5 {
                         let fixed: Vec<_> = (0..count as u32).collect();
                         assert_eq!(
-                            reused.bound(&input, count, &fixed).to_bits(),
-                            rebuilt.bound(&input, count, &fixed).to_bits()
+                            reused.bound(&input, count, &fixed, None).to_bits(),
+                            rebuilt.bound(&input, count, &fixed, None).to_bits()
                         );
                         assert_eq!(
                             reused.bonus_bound(&input, count, &fixed).to_bits(),
@@ -1220,11 +1218,13 @@ mod tests {
                                                 let group = fixed.last().map_or(0, |&id| {
                                                     if id == 7 { 1 } else { id as usize + 1 }
                                                 });
-                                                assert!(
-                                                    upper.bound(&input, group, fixed)
-                                                        >= value.target_value,
-                                                    "seed {seed} multi {multi} points {points} depth {depth}"
-                                                );
+                                                for floor in [None, Some(f64::INFINITY)] {
+                                                    assert!(
+                                                        upper.bound(&input, group, fixed, floor)
+                                                            >= value.target_value,
+                                                        "seed {seed} multi {multi} points {points} depth {depth} floor {floor:?}"
+                                                    );
+                                                }
                                                 assert!(
                                                     upper.bonus_bound(&input, group, fixed)
                                                         >= value.target_value,
@@ -1240,6 +1240,18 @@ mod tests {
                     }
                     all.sort_by(compare);
                     assert_eq!(best.as_ref(), all.first());
+                    let mut rosters = std::collections::HashSet::new();
+                    all.retain(|row| {
+                        let mut ids = row.member_instance_ids;
+                        ids.sort_unstable();
+                        rosters.insert(ids)
+                    });
+                    all.truncate(input.result_limit);
+                    assert_eq!(
+                        outcome.solutions(),
+                        all,
+                        "seed={seed} multi={multi} points={points}"
+                    );
                     let details =
                         hydrate_single_search_solutions(&input, outcome.solutions()).unwrap();
                     for (solution, detail) in outcome.solutions().iter().zip(details) {
@@ -1414,8 +1426,12 @@ mod tests {
                         let fixed = &ordered[..depth];
                         let group = fixed.last().map_or(0, |&id| group_of(id) + 1);
                         for (name, bound) in [
-                            ("plain", upper.bound(input, group, fixed)),
+                            ("plain", upper.bound(input, group, fixed, None)),
                             ("bonus", upper.bonus_bound(input, group, fixed)),
+                            (
+                                "seated",
+                                upper.bound(input, group, fixed, Some(f64::INFINITY)),
+                            ),
                         ] {
                             assert!(
                                 bound >= value.target_value,

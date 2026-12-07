@@ -124,6 +124,34 @@ theorem weighted_indicator (w p : Nat) (c : Int) :
   funext o
   split <;> simp_all
 
+theorem total_le {xs : List α} {f g : α → Int} (h : ∀ a ∈ xs, f a ≤ g a) :
+    total f xs ≤ total g xs := by
+  induction xs with
+  | nil => exact Int.le_refl _
+  | cons x xs ih => exact Int.add_le_add (h _ (.head _)) (ih (fun a ha => h a (.tail _ ha)))
+
+private theorem weighted_le {hist : Histogram} {f g : Order → Int}
+    (h : ∀ ow ∈ hist, f ow.1 ≤ g ow.1) : weighted f hist ≤ weighted g hist :=
+  total_le fun ow ho => Int.mul_le_mul_of_nonneg_left (h ow ho) (Int.ofNat_zero_le ow.2)
+
+/-- A queued window may score differently on every draw. If its actual
+    contribution when this seat is drawn is enclosed by the window cap,
+    the fixed five marginal weights still enclose this seat's numerator. -/
+theorem seat_window_upper (seat : Nat) (actual : Nat → Order → Int) (cap : Nat → Int)
+    (localCap : ∀ w ∈ List.range 5, ∀ ow ∈ distribution,
+      ow.1[w]? = some seat → actual w ow.1 ≤ cap w) :
+    weighted (fun o => total (fun w => if o[w]? = some seat then actual w o else 0)
+      (List.range 5)) distribution ≤ total (fun w => weightAt w seat * cap w) (List.range 5) := by
+  rw [weighted_sum]
+  apply total_le
+  intro w hw
+  rw [← weighted_indicator]
+  apply weighted_le (hist := distribution)
+  intro ow ho
+  by_cases used : ow.1[w]? = some seat
+  · simpa only [if_pos used] using localCap w hw ow ho used
+  · simp only [if_neg used, Int.le_refl]
+
 /-- In a fixed window the table entry for the actor occupying position p is
 scored precisely when p is drawn. This identity holds for arbitrary signed
 integer entries, including the zero contribution of an inactive skill. -/
@@ -565,16 +593,13 @@ private theorem enumeration_feasible (m : Nat → Nat → Int) (e : Nat → Bool
       | succ i =>
         exact he i c (by simpa [attach] using hget) (by omega)
 
-private theorem suffix_unique (m : Nat → Nat → Int) (e : Nat → Bool) (n p : Nat)
-    (pool : Order) (a b : Assignment)
-    (ha : a ∈ suffixAssignment m e n p pool) (hb : b ∈ suffixAssignment m e n p pool) :
-    a = b := by
+private theorem suffix_singleton {m e n p pool a} (h : a ∈ suffixAssignment m e n p pool) :
+    suffixAssignment m e n p pool = [a] := by
   cases n with
-  | zero =>
-    exact (List.eq_of_mem_singleton ha).trans (List.eq_of_mem_singleton hb).symm
+  | zero => simp only [suffixAssignment, List.mem_singleton] at h; subst a; rfl
   | succ n =>
-    simp only [suffixAssignment, Option.mem_toList, Option.mem_def] at ha hb
-    exact Option.some_inj.mp (ha.symm.trans hb)
+    simp only [suffixAssignment, Option.mem_toList, Option.mem_def] at h
+    simp only [suffixAssignment, h, Option.toList_some]
 
 private theorem enumerated_solo_legal (m : Nat → Nat → Int) (e : Nat → Bool) (a : Assignment)
     (hall : a ∈ allAssignments m e 5 0 (List.range 5)) :
@@ -597,6 +622,94 @@ theorem solo_assignment_winner (m : Nat → Nat → Int) (e : Nat → Bool) (a :
   refine ⟨hl, he, ?_⟩
   intro xs hleg he
   obtain ⟨b, hb, hopt⟩ := solo_assignment_complete m e xs hleg he
-  exact suffix_unique m e _ _ _ b a hb ha ▸ hopt
+  rw [suffix_singleton ha, List.mem_singleton] at hb
+  simpa only [hb] using hopt
+
+/-- A fixed leader supplies the five actor skills. A fixed encore always uses
+    the configured actor, even when someone else occupies the center room seat. -/
+inductive RoomTiming where
+  | fixed (window : Nat → Nat → Int) (encore : Int)
+  | delayedEncore (window : Nat → Nat → Int) (last : Nat → Int)
+  | queued (score : Order → Int) -- full actor order, with this leader and encore
+
+def RoomTiming.pathValue : RoomTiming → Order → Order → Int
+  | .fixed w encore, seats, draw => fixedOrderScore w (fun _ => encore) draw 0 seats
+  | .delayedEncore w last, seats, draw => delayedEncoreOrderScore w last draw 0 seats
+  | .queued score, seats, draw => score (draw.map fun i => seats[i]?.getD 0)
+
+def RoomTiming.numerator (t : RoomTiming) (seats : Order) : Int :=
+  weighted (t.pathValue seats) distribution
+
+private def roomAssignment (m : Nat → Nat → Int) :=
+  (suffixAssignment m (fun _ => true) 5 0 (List.range 5)).map Assignment.order
+
+def RoomTiming.winners (t : RoomTiming) : List Order :=
+  match t with
+  | .fixed w encore => roomAssignment (marginalEntry w (fun _ => encore))
+  | .delayedEncore w last => roomAssignment (delayedEncoreEntry w last)
+  | .queued _ => (best t.numerator wordKey formations).toList
+
+private theorem scored_enumeration (m e n p pool a) (h : a ∈ allAssignments m e n p pool) :
+    scoreOrder m p a.order = a := by
+  induction n generalizing p pool a with
+  | zero => simp [allAssignments] at h; subst a; rfl
+  | succ n ih =>
+    obtain ⟨c, _, t, ht, rfl⟩ := by simpa only [allAssignments, List.mem_flatMap,
+      List.mem_map] using h
+    have len := (assignment_key_and_length _ _ _ _ _ _ ht).1
+    simp only [attach, scoreOrder, len, ih _ _ _ ht]
+
+private theorem scoreOrder_key (m p xs) : (scoreOrder m p xs).key = wordKey xs := by
+  induction xs generalizing p with
+  | nil => rfl
+  | cons c xs ih => simp [scoreOrder, attach, wordKey, ih]
+
+private theorem room_assignment_spec (t : RoomTiming) (m : Nat → Nat → Int)
+    (value : ∀ xs, (scoreOrder m 0 xs).value = t.numerator xs) :
+    ∃ a, roomAssignment m = [a] ∧ Legal a ∧
+      ∀ b, Legal b → AtLeast t.numerator wordKey a b := by
+  obtain ⟨a, ha, _⟩ := solo_assignment_complete m (fun _ => true) [0,1,2,3,4]
+    (by unfold Legal; decide) rfl
+  obtain ⟨leg, _, opt⟩ := solo_assignment_winner _ _ _ ha
+  have eq := scored_enumeration _ _ _ _ _ _ ((suffix_assignment_optimal ..).1 _ ha)
+  refine ⟨a.order, ?_, leg, ?_⟩
+  · unfold roomAssignment
+    rw [suffix_singleton ha]; rfl
+  · intro b hb
+    have h := opt b hb rfl
+    rw [← eq] at h
+    simpa only [AtLeast, value, scoreOrder_key] using h
+
+private theorem best_exists {xs : List α} {x : α} (mem : x ∈ xs) (v : α → Int) (k : α → Nat) :
+    ∃ a, best v k xs = some a := by
+  cases h : best v k xs with
+  | none => rw [(best_none _ _ _).mp h] at mem; contradiction
+  | some a => exact ⟨a, rfl⟩
+
+private theorem enumerated_room (v : Order → Int) :
+    ∃ a, (best v wordKey formations).toList = [a] ∧ Legal a ∧
+      ∀ b, Legal b → AtLeast v wordKey a b := by
+  have mem := (mem_formations [0,1,2,3,4]).mpr (by unfold Legal; decide)
+  obtain ⟨a, h⟩ := best_exists mem v wordKey
+  obtain ⟨leg, opt⟩ := best_spec _ _ _ _ h
+  exact ⟨a, congrArg Option.toList h, (mem_formations _).mp leg,
+    fun b hb => opt b ((mem_formations _).mpr hb)⟩
+
+/-- All three paths return one legal room and the same optimum (including
+    positional ties) as checking every room for this leader. -/
+theorem room_winner (t : RoomTiming) : ∃ a, t.winners = [a] ∧ Legal a ∧
+    ∀ b, Legal b → AtLeast t.numerator wordKey a b := by
+  cases t with
+  | fixed w encore =>
+    apply room_assignment_spec (.fixed w encore) (marginalEntry w (fun _ => encore))
+    intro xs
+    rw [RoomTiming.numerator, distribution, weighted_counts]
+    exact fixed_assignment_equals_paths w (fun _ => encore) 0 xs
+  | delayedEncore w last =>
+    apply room_assignment_spec (.delayedEncore w last) (delayedEncoreEntry w last)
+    intro xs
+    rw [RoomTiming.numerator, distribution, weighted_counts]
+    exact delayed_encore_assignment_equals_paths w last 0 xs
+  | queued score => exact enumerated_room (RoomTiming.queued score).numerator
 
 end Bandori.Single.Formations

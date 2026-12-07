@@ -205,7 +205,9 @@ function leaderStrength(skill) {
     ? Math.max(b.activeScoreUpPercent, b.fallbackScoreUpPercent)
     : b.scoreUpPercent + (skill.isRateUpWithPerfect ? 50 : 0);
 }
-function referenceSearch(input, settings) {
+function referenceRanking(input, settings) {
+  const compare = (a, b) => b.target - a.target || b.average - a.average || b.power - a.power
+    || lex(a.members, b.members) || lex(a.playerFormation ?? [], b.playerFormation ?? []);
   const teams = combinations(input.cards.filter(c => !c.isExcluded), 5)
     .filter(cards => new Set(cards.map(c => c.characterId)).size === 5);
   const results = teams.flatMap(cards => {
@@ -221,9 +223,12 @@ function referenceSearch(input, settings) {
         : calculateEventPointBeforeMultiplier(variant.average, variant.roomScore ?? null, bonus, settings, support.power);
       return { ...variant, bonus, support, points,
         target: settings.target === "eventPoint" ? points ?? variant.average : variant.average };
-    });
+    }).sort(compare).slice(0, 1);
   });
-  return results.toSorted((a, b) => b.target - a.target || b.average - a.average || b.power - a.power || lex(a.members, b.members) || lex(a.playerFormation ?? [], b.playerFormation ?? []))[0];
+  return results.sort(compare);
+}
+function referenceSearch(input, settings) {
+  return referenceRanking(input, settings)[0];
 }
 
 test("actual single WASM agrees with independent weighted formation and note enumeration", () => {
@@ -656,7 +661,7 @@ test("single WASM reports interruptions and rejects malformed data without false
   assert.throws(() => buildSingleSearchInput(source({ otherPlayersAveragePower: true, liveType: "multi", otherPlayerSkills: Array(4).fill({ skillId: 1, skillLevel: 1 }) })), /expected a number/);
 });
 
-test("constrained WASM winners match exhaustive rosters, leaders and weighted formations", () => {
+test("constrained WASM rankings match exhaustive rosters, leaders and weighted formations", () => {
   let state = 0x4b1d2026;
   const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   let feasible = 0, infeasible = 0;
@@ -703,22 +708,20 @@ test("constrained WASM winners match exhaustive rosters, leaders and weighted fo
       settings.target = target;
       input.target = target === "score" ? "score" : "event_point";
       input.missionSupport = settings.eventType === "mission_live" && target === "eventPoint";
-      const expected = referenceSearch(input, settings), label = `seed=${seed} multi=${multi} target=${target}`;
-      for (const resultLimit of [1, 5]) {
+      const ranking = referenceRanking(input, settings), label = `seed=${seed} multi=${multi} target=${target}`;
+      for (const resultLimit of [1, 5, 50]) {
         const { outcome, details } = run({ ...input, resultLimit });
         assert.equal(outcome.status, "exact", label);
-        if (!expected) { assert.equal(outcome.best, null, label); assert.equal(details.length, 0, label); continue; }
-        const best = outcome.best;
-        assert.equal(best.targetValue, expected.target, label);
-        assert.equal(best.averageScore, expected.average, label);
-        assert.equal(best.totalPower, expected.power, label);
-        assert.equal(best.roomScore, expected.roomScore ?? null, label);
-        assert.deepEqual(best.memberInstanceIds, expected.members, label);
-        assert.deepEqual(best.playerFormation, expected.playerFormation ?? null, label);
-        assert.equal(best.supportPower, expected.support.power, label);
-        assert.deepEqual(best.supportInstanceIds.toSorted((a, b) => a - b), expected.support.ids, label);
+        const expected = ranking.slice(0, resultLimit);
+        assert.deepEqual(outcome.best, outcome.discovered[0] ?? null, label);
+        assert.equal(details.length, expected.length, label);
+        assert.deepEqual(outcome.discovered.map(row => [row.targetValue, row.averageScore, row.totalPower,
+          row.roomScore, row.memberInstanceIds, row.playerFormation, row.supportPower,
+          row.supportInstanceIds.toSorted((a, b) => a - b)]),
+        expected.map(row => [row.target, row.average, row.power, row.roomScore ?? null,
+          row.members, row.playerFormation ?? null, row.support.power, row.support.ids]), label);
       }
-      if (expected) feasible++; else infeasible++;
+      if (ranking.length) feasible++; else infeasible++;
     }
   }
   assert.ok(feasible > 0 && infeasible > 0, "cover both feasible and proved-infeasible requests");

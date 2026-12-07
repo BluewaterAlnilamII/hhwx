@@ -5,6 +5,7 @@ use bandori_medley_model::{ResolvedScoreSkillV1, SkillBehaviorV1};
 use serde::{Deserialize, Serialize};
 
 use crate::exact_score::{ExactScoreFailure, PreparedSong, visit_skill_orders};
+use crate::single::SingleTargetV1;
 
 pub(crate) const SKILL_WAIT_SECONDS: f64 = 0.75;
 
@@ -458,7 +459,30 @@ impl SingleWindows {
         })
     }
 
-    pub(crate) fn scores(&self) -> Vec<SingleScore> {
+    fn best_room_score(&self, leader: usize) -> SingleScore {
+        let formation = centered(leader);
+        let (players, average) = match self.scheduled {
+            Some(ScheduledScores::Orders { .. }) => permutations()
+                .iter()
+                .map(|&players| (players, self.average(formation, Some(players))))
+                .min_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)))
+                .expect("room has five players"),
+            _ => {
+                // The leader is already selected; self may occupy any room seat.
+                let (players, contribution) = assignment(self.matrix(leader), [true; 5])
+                    .expect("all room seats are eligible");
+                (players, (1024 * self.base + contribution) as f64 / 1024.0)
+            }
+        };
+        SingleScore {
+            formation,
+            player_formation: Some(players),
+            average,
+            room_rate: Some(self.room_rate(leader, players)),
+        }
+    }
+
+    pub(crate) fn scores(&self, target: SingleTargetV1) -> Vec<SingleScore> {
         if self.other.is_none() {
             let selected = match &self.scheduled {
                 None => assignment(self.matrix(0), self.eligible).map(|(f, _)| f),
@@ -490,6 +514,12 @@ impl SingleWindows {
                     room_rate: None,
                 })
                 .into_iter()
+                .collect();
+        }
+        if target == SingleTargetV1::Score {
+            return (0..5)
+                .filter(|&leader| self.eligible[leader])
+                .map(|leader| self.best_room_score(leader))
                 .collect();
         }
         (0..5)
@@ -928,7 +958,7 @@ mod tests {
                             b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1))
                         });
                         let selected = variants[0];
-                        let scores = windows.scores();
+                        let scores = windows.scores(SingleTargetV1::Score);
                         let best = scores
                             .iter()
                             .min_by(|a, b| {

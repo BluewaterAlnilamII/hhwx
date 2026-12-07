@@ -21,18 +21,36 @@ fn other_score_upper(rate: f64, other_power: f64) -> Result<f64, UpperBoundFailu
     add_up(mul_up(rate, other_power)?, 1.0)
 }
 
-fn position_upper(rates: [f64; 6]) -> Result<f64, UpperBoundFailure> {
-    let mut best = 0.0_f64;
-    for (position, _) in ORDER_WEIGHTS[0].iter().enumerate() {
-        let rate = (0..5).try_fold(0.0, |sum, w| {
+fn position_rates(rates: [f64; 6]) -> Result<[f64; 5], UpperBoundFailure> {
+    let mut positions = [0.0; 5];
+    for (position, rate) in positions.iter_mut().enumerate() {
+        *rate = (0..5).try_fold(0.0, |sum, w| {
             add_up(
                 sum,
                 mul_up(rates[w], ORDER_WEIGHTS[w][position] as f64 / 1024.0)?,
             )
         })?;
-        best = best.max(rate);
     }
-    Ok(best)
+    Ok(positions)
+}
+
+/// Best external contribution for each seat left to the leader.
+fn external_seat_bounds(players: [[f64; 5]; 4]) -> Result<[f64; 5], UpperBoundFailure> {
+    let mut best = [0.0; 32];
+    for mask in 0_usize..31 {
+        let player = mask.count_ones() as usize;
+        if player == 4 {
+            continue;
+        }
+        for (seat, rate) in players[player].iter().enumerate() {
+            let bit = 1 << seat;
+            if mask & bit == 0 {
+                let next = mask | bit;
+                best[next] = f64::max(best[next], add_up(best[mask], *rate)?);
+            }
+        }
+    }
+    Ok(std::array::from_fn(|seat| best[31 ^ (1 << seat)]))
 }
 
 fn suffix(groups: &[Vec<u32>], values: &[[f64; 2]]) -> Result<Suffix, UpperBoundFailure> {
@@ -185,12 +203,41 @@ impl BonusUpper {
     }
 }
 
+struct RoomScoreRates {
+    leaders: Vec<f64>,
+    suffix: Vec<f64>,
+}
+
+impl RoomScoreRates {
+    fn new(leaders: Vec<f64>, groups: &[Vec<u32>]) -> Self {
+        let mut suffix = vec![f64::NEG_INFINITY; groups.len() + 1];
+        for (i, group) in groups.iter().enumerate().rev() {
+            suffix[i] = group
+                .iter()
+                .fold(suffix[i + 1], |best, &id| best.max(leaders[id as usize]));
+        }
+        Self { leaders, suffix }
+    }
+
+    fn best_available(&self, group: usize, fixed: &[u32]) -> f64 {
+        let remaining = if fixed.len() < 5 {
+            self.suffix[group]
+        } else {
+            f64::NEG_INFINITY
+        };
+        fixed
+            .iter()
+            .fold(remaining, |best, &id| best.max(self.leaders[id as usize]))
+    }
+}
+
 /// Request-invariant bounds; character groups retain their order across
 /// configurations, and reordering cards inside a group does not change a max.
 pub(crate) struct SingleUpperShared {
     coefficient: Metric,
     bonus: Metric,
     constant: f64,
+    room: Option<RoomScoreRates>,
     support: f64,
     maximum_alpha: f64,
     maximum_multiplier: f64,
@@ -268,22 +315,34 @@ impl SingleUpperShared {
             windows.insert(key, rates);
             Ok(rates)
         };
+        let mut external_by_seat = None;
         if let Some(others) = input.other_skills {
+            let mut positions = [[0.0; 5]; 4];
+            let mut base_and_encore = constant;
             for (i, skill) in others.into_iter().enumerate() {
                 let rates = skill_rates(skill)?;
-                // Relax room assignment: each actor may independently take its
-                // best position. Equal 1/5 weights would underestimate some rooms.
-                constant = add_up(constant, position_upper(rates)?)?;
+                positions[i] = position_rates(rates)?;
+                constant = add_up(constant, positions[i].into_iter().fold(0.0, f64::max))?;
                 if input.encore_actor == i + 1 {
                     constant = add_up(constant, rates[5])?;
+                    base_and_encore = add_up(base_and_encore, rates[5])?;
                 }
+            }
+            if input.target == SingleTargetV1::Score {
+                let mut external = external_seat_bounds(positions)?;
+                for rate in &mut external {
+                    *rate = add_up(base_and_encore, *rate)?;
+                }
+                external_by_seat = Some(external);
             }
         }
         let mut values = Vec::with_capacity(input.cards.len());
+        let mut room_leaders = external_by_seat.map(|_| Vec::with_capacity(input.cards.len()));
         for card in &input.cards {
             let ctx = card.skill_contexts;
             let mut regular = 0.0_f64;
             let mut leader = f64::NEG_INFINITY;
+            let mut room_leader = f64::NEG_INFINITY;
             for skill in [
                 ctx.mixed,
                 ctx.same_band,
@@ -293,22 +352,30 @@ impl SingleUpperShared {
                 let rates = skill_rates(skill)?;
                 if input.other_skills.is_some() {
                     if max_skill_percent(skill) >= input.min_leader_score_up_percent {
-                        let average = position_upper(rates)?;
-                        leader = leader.max(add_up(
-                            average,
-                            if input.encore_actor == 0 {
-                                rates[5]
-                            } else {
-                                0.0
-                            },
-                        )?);
+                        let positions = position_rates(rates)?;
+                        let encore = if input.encore_actor == 0 {
+                            rates[5]
+                        } else {
+                            0.0
+                        };
+                        leader =
+                            leader.max(add_up(positions.into_iter().fold(0.0, f64::max), encore)?);
+                        if let Some(external) = external_by_seat {
+                            for (own, others) in positions.into_iter().zip(external) {
+                                room_leader =
+                                    room_leader.max(add_up(add_up(own, others)?, encore)?);
+                            }
+                        }
                     }
                 } else {
-                    regular = regular.max(position_upper(rates)?);
+                    regular = regular.max(position_rates(rates)?.into_iter().fold(0.0, f64::max));
                     if max_skill_percent(skill) >= input.min_leader_score_up_percent {
                         leader = leader.max(rates[5]);
                     }
                 }
+            }
+            if let Some(leaders) = &mut room_leaders {
+                leaders.push(room_leader);
             }
             values.push([
                 regular,
@@ -336,6 +403,7 @@ impl SingleUpperShared {
             0.0
         };
         Ok(Self {
+            room: room_leaders.map(|leaders| RoomScoreRates::new(leaders, groups)),
             coefficient,
             bonus,
             constant,
@@ -355,6 +423,13 @@ pub(crate) struct SingleUpper<'a> {
 
 impl<'a> SingleUpper<'a> {
     pub(crate) fn extra_storage(input: &SingleSearchInputV1, groups: usize) -> usize {
+        if input.other_skills.is_some() && input.target == SingleTargetV1::Score {
+            return input
+                .cards
+                .len()
+                .saturating_add(groups + 1)
+                .saturating_mul(std::mem::size_of::<f64>());
+        }
         bonus_bins(input).map_or(0, |bins| {
             (groups + 1)
                 .saturating_mul(6 * (bins + 1))
@@ -442,8 +517,14 @@ impl<'a> SingleUpper<'a> {
                     .max(self.shared.coefficient.values[id as usize][0]))
     }
 
-    pub(crate) fn bound(&self, input: &SingleSearchInputV1, group: usize, fixed: &[u32]) -> f64 {
-        self.checked_bound(input, group, fixed)
+    pub(crate) fn bound(
+        &self,
+        input: &SingleSearchInputV1,
+        group: usize,
+        fixed: &[u32],
+        retained_floor: Option<f64>,
+    ) -> f64 {
+        self.checked_bound(input, group, fixed, retained_floor)
             .unwrap_or(f64::INFINITY)
     }
 
@@ -526,13 +607,13 @@ impl<'a> SingleUpper<'a> {
         input: &SingleSearchInputV1,
         group: usize,
         fixed: &[u32],
+        retained_floor: Option<f64>,
     ) -> Result<f64, UpperBoundFailure> {
         let power = self.power.complete(group, fixed, false)?;
         let k = self.shared.coefficient.complete(group, fixed, true)?;
         if !power.is_finite() || !k.is_finite() || power < input.min_total_power {
             return Ok(f64::NEG_INFINITY);
         }
-        let rate = add_up(self.shared.constant, k)?;
         // A potentially overflowing exact scorer cannot be hidden by a cut.
         if mul_up(
             mul_up(power, self.shared.maximum_alpha)?,
@@ -541,6 +622,14 @@ impl<'a> SingleUpper<'a> {
         {
             return Err(UpperBoundFailure::Unknown);
         }
+        if let (Some(room), Some(floor)) = (&self.shared.room, retained_floor) {
+            let rate = room.best_available(group, fixed);
+            let seated = mul_up(mul_up(power, rate)?, rounding_factor(2)?)?;
+            if seated < floor {
+                return Ok(seated);
+            }
+        }
+        let rate = add_up(self.shared.constant, k)?;
         let mut score = mul_up(power, rate)?;
         for (t, metric) in &self.correlated {
             let linear = add_up(
@@ -571,6 +660,20 @@ impl<'a> SingleUpper<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_players_compete_for_seats_and_leave_the_leader_seat_free() {
+        let players = [
+            [100.0, 9.0, 0.0, 0.0, 0.0],
+            [100.0, 0.0, 8.0, 0.0, 0.0],
+            [100.0, 0.0, 0.0, 7.0, 0.0],
+            [100.0, 0.0, 0.0, 0.0, 6.0],
+        ];
+        let bounds = external_seat_bounds(players).unwrap();
+        for (bound, expected) in bounds.into_iter().zip([30.0, 121.0, 122.0, 123.0, 124.0]) {
+            assert!(bound >= expected && bound < expected + 1e-10);
+        }
+    }
 
     #[test]
     fn room_and_residual_are_enclosed_at_the_score_limit() {

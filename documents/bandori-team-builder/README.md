@@ -38,7 +38,7 @@ The Rust crate READMEs provide shorter implementation-level entry points:
 - **Area configuration** is one legal, owned combination of band, attribute and parameter area items. One selected configuration applies to all three medley teams.
 - **Exact result** means every legal alternative was either evaluated or eliminated by a proved-safe bound. It is a statement about search completeness, not merely a high score.
 - **Incomplete result** means a controlled search-time stop such as timeout, cancellation, search-storage pressure or internal arithmetic/invariant failure ended the proof. A best-so-far team may still be displayed, but it is not certified optimal. Input or hydration failures are request errors instead.
-- **Retained candidates** are at most ten strong complete solutions encountered naturally while searching. They support result display and maximum-score hydration; they are not a proved global top ten.
+- **Retained candidates** in a completed single-song search are the global top N distinct five-card rosters for the selected objective (N = 1–50), or all qualifying rosters if fewer exist. Medley search retains up to ten encountered solutions for display and maximum-score hydration and proves first place.
 
 ## Medley data flow
 

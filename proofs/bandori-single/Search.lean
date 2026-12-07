@@ -1,6 +1,6 @@
 import Std
 
-/-! Top-1 semantics of the single-song search on normalized inputs. Scores
+/-! Feasible space and comparison for the single-song search on normalized inputs. Scores
     and powers are represented by order-preserving integer keys. -/
 namespace Bandori.Single.Search
 
@@ -99,162 +99,6 @@ def cut : Hint → Option Candidate → Bool
   | .impossible, _ => true
   | .upper u, some a => decide (u < a.target)
   | _, _ => false
-
-def retain (best : Option Candidate) (a : Candidate) : Option Candidate :=
-  match best with
-  | none => some a
-  | some b => if atLeast (key b) (key a) then some b else some a
-
-def search : Tree → Option Candidate → Option Candidate
-  | .empty, best => best
-  | .leaf a, best => retain best a
-  | .branch h l r, best =>
-    if cut h best then best else search r (search l best)
-
-/-- Both directions matter: an optimum is attainable, and every legal
-    competitor is covered. Together they also characterize an empty result. -/
-def Optimal (p : Candidate → Prop) (out : Option Candidate) : Prop :=
-  (∀ a, out = some a → p a) ∧
-  (∀ a, p a → ∃ b, out = some b ∧ wins b a)
-
-private theorem retained (inc : Option Candidate) (a : Candidate) :
-    Optimal (fun s => inc = some s ∨ s = a) (retain inc a) := by
-  cases inc with
-  | none =>
-    constructor
-    · intro s hs; exact Or.inr (Option.some.inj hs).symm
-    · intro s hs; rcases hs with hs | rfl
-      · contradiction
-      · exact ⟨_, rfl, wins_refl _⟩
-  | some b =>
-    cases h : atLeast (key b) (key a) with
-    | true =>
-      simp [retain, h, Optimal]
-      intro s hs
-      rcases hs with hs | hs
-      · subst s; exact wins_refl _
-      · subst s; exact h
-    | false =>
-      have hab : wins a b := (atLeast_total (key b) (key a)).resolve_left (by simp [h])
-      simp [retain, h, Optimal]
-      intro s hs
-      rcases hs with hs | hs
-      · subst s; exact hab
-      · subst s; exact wins_refl _
-
-private theorem skipped {p : Candidate → Prop} {h : Hint} {inc : Option Candidate}
-    (sound : h.Sound p) (hc : cut h inc = true) :
-    Optimal (fun s => inc = some s ∨ p s) inc := by
-  constructor
-  · intro a ha; exact Or.inl ha
-  · intro a ha
-    rcases ha with ha | ha
-    · exact ⟨a, ha, wins_refl _⟩
-    · cases h with
-      | unknown => cases inc <;> contradiction
-      | impossible => exact False.elim (sound a ha)
-      | upper u =>
-        cases inc with
-        | none => contradiction
-        | some b =>
-          have hlow : a.target ≤ u := sound a ha
-          have hhigh : u < b.target := by simpa [cut] using hc
-          exact ⟨b, rfl, better_target (by omega)⟩
-
-theorem search_optimal (t : Tree) (inc : Option Candidate) (hv : Valid t) :
-    Optimal (fun s => inc = some s ∨ Contains t s) (search t inc) := by
-  induction t generalizing inc with
-  | empty =>
-    constructor
-    · intro a ha; exact Or.inl ha
-    · intro a ha; exact ⟨a, ha.resolve_right id, wins_refl _⟩
-  | leaf a => exact retained inc a
-  | branch h l r il ir =>
-    rcases hv with ⟨hh, hl, hr⟩
-    simp only [search]
-    split
-    next hc => exact skipped hh hc
-    next =>
-      obtain ⟨lf, lb⟩ := il inc hl
-      obtain ⟨rf, rb⟩ := ir (search l inc) hr
-      constructor
-      · intro a ha
-        rcases rf a ha with ha | ha
-        · rcases lf a ha with hi | hm
-          · exact Or.inl hi
-          · exact Or.inr (Or.inl hm)
-        · exact Or.inr (Or.inr ha)
-      · intro a ha
-        have fromLeft (ha : inc = some a ∨ Contains l a) :
-            ∃ b, search r (search l inc) = some b ∧ wins b a := by
-          obtain ⟨b, hb, hba⟩ := lb a ha
-          obtain ⟨c, hc, hcb⟩ := rb b (Or.inl hb)
-          exact ⟨c, hc, wins_trans hcb hba⟩
-        rcases ha with hi | hm
-        · exact fromLeft (Or.inl hi)
-        · rcases hm with hl | hr
-          · exact fromLeft (Or.inr hl)
-          · exact rb a (Or.inr hr)
-
-theorem exact_best {t : Tree} (hv : Valid t) {best : Candidate}
-    (h : search t none = some best) :
-    Contains t best ∧ ∀ a, Contains t a → wins best a := by
-  obtain ⟨hf, hb⟩ := search_optimal t none hv
-  refine ⟨(hf best h).resolve_left (by simp), ?_⟩
-  intro a ha
-  obtain ⟨b, heq, hw⟩ := hb a (Or.inr ha)
-  rw [h] at heq
-  cases heq
-  exact hw
-
-theorem exact_none_iff {t : Tree} (hv : Valid t) :
-    search t none = none ↔ ∀ a, ¬ Contains t a := by
-  obtain ⟨hf, hb⟩ := search_optimal t none hv
-  constructor
-  · intro h a ha
-    obtain ⟨b, heq, _⟩ := hb a (Or.inr ha)
-    simp [h] at heq
-  · intro empty
-    cases heq : search t none with
-    | none => rfl
-    | some b => exact False.elim ((empty b) ((hf b heq).resolve_left (by simp)))
-
-/-- A stop can stand for cancellation, budget exhaustion, or failed arithmetic
-    at any visited node. An incomplete child prevents an exact parent result. -/
-inductive Outcome where
-  | exact (best : Option Candidate)
-  | incomplete (bestSoFar : Option Candidate)
-
-def run (stop : Tree → Bool) (t : Tree) (inc : Option Candidate) : Outcome :=
-  if stop t then .incomplete inc else
-    match t with
-    | .empty => .exact inc
-    | .leaf a => .exact (retain inc a)
-    | .branch h l r =>
-      if cut h inc then .exact inc else
-        match run stop l inc with
-        | .incomplete b => .incomplete b
-        | .exact b => run stop r b
-
-theorem completed {stop t inc out} (h : run stop t inc = .exact out) :
-    search t inc = out := by
-  induction t generalizing inc out with
-  | empty => cases hs : stop .empty <;> simp_all [run, search]
-  | leaf a => cases hs : stop (.leaf a) <;> simp_all [run, search]
-  | branch b l r il ir =>
-    rw [run] at h
-    split at h
-    · contradiction
-    · simp only [search]
-      split at h
-      next hc => simpa [hc] using h
-      next hc =>
-        simp only [if_neg hc]
-        cases hl : run stop l inc with
-        | incomplete _ => simp [hl] at h
-        | exact a =>
-          rw [il hl]
-          exact ir (by simpa [hl] using h)
 
 /-- One physical card per selected character, in character-group order. The
     input groups already exclude disabled cards and partition the active roster. -/
@@ -368,14 +212,6 @@ theorem space_contains (hint configs gs evaluate s) :
   · rintro ⟨cfg, hc, ids, hi, hs⟩
     refine ⟨_, List.mem_map.mpr ⟨cfg, hc, rfl⟩, (teams_contains ..).mpr ⟨ids, hi, ?_⟩⟩
     exact (forest_contains ..).mpr ⟨_, List.mem_map.mpr ⟨s, hs, rfl⟩, rfl⟩
-
-/-- Top-1 for the specified card/configuration space, including ties and no
-    solution. Only a completed search supplies its result to this theorem. -/
-theorem single_top_one (hint configs gs evaluate)
-    (sound : Valid (space hint configs gs evaluate)) :
-    Optimal (Legal configs gs evaluate) (search (space hint configs gs evaluate) none) := by
-  simpa [space_contains] using
-    search_optimal (space hint configs gs evaluate) none sound
 
 /-- Prove the search invariant locally when constructing a branch. An unknown
     bound needs no numeric evidence and keeps both children open. -/
