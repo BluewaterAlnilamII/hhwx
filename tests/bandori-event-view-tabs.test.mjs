@@ -42,10 +42,11 @@ function tabs(context, value = "tracker", mobile = true) {
 
 test("mobile swipe selects the adjacent view once and releases capture", context => {
   const t = tabs(context);
-  t.emit("pointerdown");
-  t.emit("pointermove", { clientX: 90 });
-  assert.equal(t.positions.at(-1), 110 / 360);
-  t.emit("pointerup", { clientX: 90 });
+  t.emit("pointerdown", { clientX: 300 });
+  t.emit("pointermove", { clientX: 288 });
+  t.emit("pointermove", { clientX: 88 });
+  assert.equal(t.positions.at(-1), 200 / 360);
+  t.emit("pointerup", { clientX: 88 });
   assert.deepEqual(t.changes, ["info"]);
   assert.equal(t.captures.size, 0);
   assert.deepEqual(t.endings, ["info"]);
@@ -54,9 +55,12 @@ test("mobile swipe selects the adjacent view once and releases capture", context
 });
 
 test("swiping back selects tracking; swiping past either edge does not wrap", context => {
-  for (const [value, x, expected] of [["info", 300, ["tracker"]], ["tracker", 300, []], ["info", 90, []]]) {
+  for (const [value, start, end, expected] of [["info", 85, 310, ["tracker"]], ["tracker", 85, 310, []], ["info", 300, 85, []]]) {
     const t = tabs(context, value);
-    t.emit("pointerdown"); t.emit("pointermove", { clientX: x }); t.emit("pointerup", { clientX: x });
+    t.emit("pointerdown", { clientX: start });
+    t.emit("pointermove", { clientX: start + Math.sign(end - start) * 10 });
+    t.emit("pointermove", { clientX: end });
+    t.emit("pointerup", { clientX: end });
     assert.deepEqual(t.changes, expected);
     if (!expected.length) {
       assert.deepEqual(t.positions, [], "an outward drag never starts a preview");
@@ -92,7 +96,7 @@ test("a gesture begun during a transition stays ignored after the panel settles"
   t.emit("pointermove", {clientX: 90}); t.emit("pointerup", {clientX: 90});
   assert.deepEqual(t.positions, []);
   assert.deepEqual(t.endings, []);
-  t.emit("pointerdown"); t.emit("pointermove", {clientX: 90}); t.emit("pointerup", {clientX: 90});
+  t.emit("pointerdown"); t.emit("pointermove", {clientX: 190}); t.emit("pointerup", {clientX: 5});
   assert.deepEqual(t.changes, ["info"]);
 });
 
@@ -109,10 +113,10 @@ test("vertical gestures, ordinary taps, and keyboard clicks retain their own beh
 test("a second finger, browser cancellation, or lost capture aborts selection", context => {
   for (const cancellation of ["second", "pointercancel", "lostpointercapture"]) {
     const t = tabs(context);
-    t.emit("pointerdown"); t.emit("pointermove", { clientX: 90 });
+    t.emit("pointerdown"); t.emit("pointermove", { clientX: 190 }); t.emit("pointermove", { clientX: 5 });
     if (cancellation === "second") t.emit("pointerdown", { pointerId: 2, isPrimary: false });
-    else t.emit(cancellation);
-    t.emit("pointerup", { clientX: 90 });
+    else t.emit(cancellation, { clientX: 5 });
+    t.emit("pointerup", { clientX: 5 });
     assert.deepEqual(t.changes, []);
     assert.equal(t.captures.size, 0);
     assert.deepEqual(t.endings, ["tracker"]);
@@ -175,10 +179,10 @@ test("only horizontal single-touch movement claims native scrolling", context =>
 test("taking capture from a touched descendant does not cancel the swipe", context => {
   const t = tabs(context);
   t.emit("pointerdown");
-  t.emit("pointermove", {clientX: 90});
+  t.emit("pointermove", {clientX: 190});
   t.emit("lostpointercapture", {target: {}});
   assert.deepEqual(t.endings, []);
-  t.emit("pointerup", {clientX: 90});
+  t.emit("pointerup", {clientX: 5});
   assert.deepEqual(t.changes, ["info"]);
 });
 
@@ -193,14 +197,34 @@ test("unmount removes handlers and capture without committing a pending gesture"
 
 test("drag progress follows movement in both directions without committing before release", context => {
   const t = tabs(context);
-  t.emit("pointerdown");
-  t.emit("pointermove", { clientX: 110 });
-  t.emit("pointermove", { clientX: 20 });
-  t.emit("pointermove", { clientX: 155 });
-  assert.deepEqual(t.positions, [0.25, 0.5, 0.125]);
+  t.emit("pointerdown", { clientX: 314 });
+  t.emit("pointermove", { clientX: 310 });
+  assert.deepEqual(t.positions, []);
+  t.emit("pointermove", { clientX: 290 });
+  t.emit("pointermove", { clientX: 288 });
+  t.emit("pointermove", { clientX: 74 });
+  t.emit("pointermove", { clientX: 245 });
+  assert.deepEqual(t.positions, [0, 2 / 360, 0.6, 0.125]);
   assert.deepEqual(t.endings, []);
-  t.emit("pointerup", { clientX: 155 });
+  t.emit("pointerup", { clientX: 245 });
   assert.deepEqual(t.endings, ["tracker"]);
+});
+
+test("release chooses the nearest page in either direction, with ties staying on the current page", context => {
+  for (const start of ["tracker", "info"]) {
+    const direction = start === "tracker" ? -1 : 1;
+    const other = start === "tracker" ? "info" : "tracker";
+    const anchor = direction < 0 ? 290 : 90;
+    for (const distance of [54, 179, 180, 181]) {
+      const t = tabs(context, start);
+      t.emit("pointerdown", { clientX: anchor - direction * 10 });
+      t.emit("pointermove", { clientX: anchor });
+      const clientX = anchor + direction * distance;
+      t.emit("pointermove", { clientX, clientY: 270 });
+      t.emit("pointerup", { clientX, clientY: 270 });
+      assert.deepEqual(t.endings, [distance > 180 ? other : start]);
+    }
+  }
 });
 
 test("collapse and expansion stay inside the tab bar's own height change", () => {

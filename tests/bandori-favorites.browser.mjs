@@ -321,9 +321,10 @@ async function checkInlineCollections(page, panel, cards) {
   assert.ok(Math.abs(normal[1] - normal[2]) <= 1);
   await section("cards").locator("[data-collection-start]").evaluate(el => scrollBy({top:el.getBoundingClientRect().top - 30, behavior:"instant"}));
   await cardHeader.locator("[data-more]").waitFor();
-  const toolbar = await page.getByRole("banner").boundingBox();
+  const tabs = page.locator(".hhwx-page-tabs");
+  const tabsBottom = () => tabs.evaluate(el => el.getBoundingClientRect().bottom);
   const pinnedCard = await cardHeader.boundingBox();
-  assert.ok(Math.abs(pinnedCard.y - toolbar.height) <= 1, JSON.stringify({pinnedCard,toolbar}));
+  assert.ok(Math.abs(pinnedCard.y - await tabsBottom()) <= 1);
   assert.deepEqual(await frame(cardHeader), normal);
   const tiles = () => cards.evaluateAll((list, count) => list.slice(0, count).map(el => {
     const {x, y, width, height} = el.getBoundingClientRect();
@@ -424,10 +425,11 @@ async function checkInlineCollections(page, panel, cards) {
   const activeEvent = section("events").locator(`[data-event="${id}"]`);
   await seen.evaluate(el => {
     const bar = el.closest("section").querySelector("[data-collection-heading]");
-    const stickyBottom = parseFloat(getComputedStyle(bar).top) + bar.offsetHeight;
+    const stickyBottom = document.querySelector(".hhwx-site-toolbar").getBoundingClientRect().bottom
+      + document.querySelector(".hhwx-page-tabs").offsetHeight + bar.offsetHeight;
     scrollBy({top: el.getBoundingClientRect().top - stickyBottom + 8, behavior: "instant"});
   });
-  assert.ok(Math.abs((await eventHeader.boundingBox()).y - toolbar.height) <= 1);
+  assert.ok(Math.abs((await eventHeader.boundingBox()).y - await tabsBottom()) <= 1);
   const seenBefore = await seen.boundingBox();
   const moreBox = await eventHeader.locator("[data-more]").boundingBox();
   const x = moreBox.x + moreBox.width / 2, y = moreBox.y + moreBox.height / 2;
@@ -1069,8 +1071,9 @@ async function checkSongPlaylist(page, panel, songs, phone, api) {
   const bar = await back.locator("..").boundingBox(), toolbar = await page.getByRole("banner").boundingBox();
   const backBox = await back.boundingBox();
   assert.equal(bar.height, beforeBar.height);
-  assert.ok(backBox.y - bar.y >= 8 && bar.y + bar.height - backBox.y - backBox.height >= 8);
-  assert.ok(Math.abs(toolbar.y) < 1 && Math.abs(bar.y - toolbar.height) < 1);
+  assert.ok(Math.abs((backBox.y - bar.y) - (bar.y + bar.height - backBox.y - backBox.height)) <= 1);
+  const strip = await page.locator(".hhwx-page-tabs").boundingBox();
+  assert.ok(Math.abs(toolbar.y) < 1 && Math.abs(strip.y - toolbar.height) < 1 && Math.abs(bar.y - strip.y - strip.height) < 1);
   assert.ok(Math.abs(beforeY - (await rows.first().boundingBox()).y - scrollDelta) < 1);
   assert.ok(await back.evaluate(el => {
     const rect = el.getBoundingClientRect();

@@ -6,6 +6,7 @@ import { ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, Pencil } from "lucid
 import { favoritesRequest, subscribeFavoriteChanges, syncOwnFavoriteKeys } from "@/hooks/useBandoriFavorites";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
 import Heading from "@/components/Heading";
+import StickyRow from "@/components/StickyRow";
 import ActionFeedback from "@/components/ActionFeedback";
 import { applyFavoriteChange, favoritePreviewLimit, type FavoriteCardLayout, type FavoriteChange, type FavoriteGroup } from "@/lib/bandori/favorites";
 import { ApiRouteError } from "@/lib/api-contracts";
@@ -145,7 +146,7 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
       </>;
       const heading = (controls?: React.ReactNode, hasMore = items.length > limit) => {
         const label = action(active ? "collapseCollection" : "expandCollection", { name: t(kind) });
-        return <div data-collection-heading tabIndex={-1} className={styles.heading} data-stuck={stuck.has(kind) || undefined}>
+        return <StickyRow className={styles.headingSlot}><div data-collection-heading tabIndex={-1} className={styles.heading} data-stuck={stuck.has(kind) || undefined}>
           {hasMore ?
             <button type="button" className={`hhwx-button ${styles.disclosure}`} data-heading-part="toggle" data-more={active ? undefined : kind}
               aria-label={label} title={label} aria-expanded={active} onClick={active ? close : () => open(kind)}>
@@ -160,7 +161,7 @@ export default function ProfileFavorites({ profile, viewerId, homeVisible, edita
             onClick={() => inEditor ? finishEditing(hasMore) : open(`${kind}/edit`)}>
             {inEditor ? <Check size={16} /> : <Pencil size={16} />}</button>}
           {feedbackHost === kind && <ActionFeedback feedback={feedback} className={styles.headingFeedback} />}
-        </div>;
+        </div></StickyRow>;
       };
       return <section key={kind} className={styles.module} data-collection={kind} data-collection-view={active ? kind : undefined}>
         <span data-collection-start={kind} ref={active ? start : undefined} className={styles.scrollStart} aria-hidden="true" />

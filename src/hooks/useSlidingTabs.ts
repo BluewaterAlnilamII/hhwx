@@ -5,7 +5,7 @@ import { getPageTabScrollOrigin, getPageTabScrollTarget, reservePageTabScroll, u
 import { bindTabSwipe, getTabSlideTiming, lockTabControls, type TabSwipeMotion } from "@/lib/bind-tab-swipe";
 
 function ignoreSwipe(target: Element, root: HTMLElement) {
-  if (target.closest("input, textarea, select, [contenteditable=true], [role=slider], [role=dialog], [popover]")) return true;
+  if (target.closest("select, input[type=range], [role=slider], [role=dialog], [popover], :read-write:focus, [readonly]:focus")) return true;
   for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
   }

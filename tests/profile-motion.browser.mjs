@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import sharp from "sharp";
 import { installProfileSession, user, userId } from "./fixtures/profile-session.mjs";
 
 const require = createRequire(import.meta.url);
@@ -17,6 +18,72 @@ const profile = { publicUid: uid, username: "Motion fixture", createdAt: "2026-0
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const openingTiming = el => [getComputedStyle(el).animationDuration, getComputedStyle(el).animationTimingFunction];
 let coverMenuTiming;
+
+async function checkPinnedRows(page, input, section, deviceWidth, scale) {
+  const heading = section.locator("[data-collection-heading]");
+  const tabs = page.locator(".hhwx-page-tabs");
+  const bar = await tabs.boundingBox();
+  const title = await heading.boundingBox();
+  assert.ok(Math.abs(title.y - bar.y - bar.height) < 1);
+  const scroll = [], captured = [];
+  let baselineScroll;
+  const capture = ({data, sessionId, metadata}) => {
+    void input.send("Page.screencastFrameAck", {sessionId});
+    captured.push({offset:metadata.scrollOffsetY, image:Buffer.from(data, "base64")});
+  };
+  const finger = (type, y) => input.send("Input.dispatchTouchEvent", {type, touchPoints:y === undefined ? [] : [{x:140,y}]});
+  input.on("Page.screencastFrame", capture);
+  await input.send("Page.startScreencast", {format:"png", everyNthFrame:1});
+  try {
+    // Chrome can deliver the old viewport's cached frame after changing device metrics.
+    // Give the baseline a distinct scroll offset and keep every frame from that paint onwards.
+    baselineScroll = await page.evaluate(async () => {
+      await document.fonts.ready;
+      scrollBy({top:9, behavior:"instant"});
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return scrollY;
+    });
+    await finger("touchStart", 500);
+    for (const y of [490, 470, 450, 430, 410, 390, 410, 430, 450, 470, 490, 510]) {
+      await finger("touchMove", y);
+      scroll.push(await heading.evaluate(el => new Promise(resolve => requestAnimationFrame(() => resolve({
+        y:scrollY, gap:el.getBoundingClientRect().top - document.querySelector(".hhwx-page-tabs").getBoundingClientRect().bottom,
+      })))));
+    }
+    await finger("touchCancel");
+  } finally {
+    await input.send("Page.stopScreencast");
+    input.off("Page.screencastFrame", capture);
+  }
+  assert.ok(scroll[5].y > scroll[0].y + 40 && scroll.at(-1).y < scroll[5].y - 40);
+  assert.ok(scroll.every(frame => Math.abs(frame.gap) < 1), JSON.stringify(scroll));
+  const baseline = captured.findIndex(frame => Math.abs(frame.offset - baselineScroll) <= 1);
+  assert.ok(baseline >= 0, "The compositor captured the initial position for this viewport");
+  const images = captured.slice(baseline).map(frame => frame.image);
+  assert.ok(images.length >= 3);
+  const {width} = await sharp(images[0]).metadata();
+  const ratio = width / deviceWidth * scale;
+  // Compare the painted rows, including glyphs, controls, the top edge and the joint between bars.
+  const left = Math.ceil(Math.max(title.x, bar.x) * ratio) + 1;
+  const right = Math.floor(Math.min(title.x + title.width, bar.x + bar.width) * ratio) - 1;
+  const region = {left, top:0, width:right-left, height:Math.floor((title.y + title.height) * ratio) - 1};
+  const frames = await Promise.all(images.map(image => sharp(image).extract(region).removeAlpha().raw().toBuffer()));
+  // A fractional DevTools preview can blend the single output pixel straddling two independently painted rows.
+  // Check both sides of each join. At native scale the divider itself must also be pixel-stable.
+  const fractionalJoins = new Set([bar.y, title.y].map(y => y * ratio).filter(y => !Number.isInteger(y)).map(Math.floor));
+  const changes = new Set();
+  for (const frame of frames) {
+    for (let i = 0; i < frame.length; i++) {
+      if (Math.abs(frame[i] - frames[0][i]) <= 1) continue;
+      const y = Math.floor(i / (3 * region.width));
+      assert.ok(fractionalJoins.has(y), `Paint moved on row ${y} at ${deviceWidth}px and scale ${scale}`);
+      changes.add(y);
+    }
+  }
+  console.log("pinned rows during scroll", {collection:await section.getAttribute("data-collection"), deviceWidth, scale,
+    frames:frames.length, changedPreviewSeams:[...changes]});
+}
+
 try {
   for (const [width, height, phone, reduced] of [[390, 844, true, false], [844, 390, true, true], [1440, 900, false, false]]) {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: reduced ? "reduce" : "no-preference" });
@@ -153,8 +220,10 @@ try {
     if (phone) {
       const input = await context.newCDPSession(page);
       const finger = (type, x, y) => input.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+      const pageDrag = Math.ceil((await page.locator("[data-tab-panels]").boundingBox()).width * .6);
       async function drag(x, y, dx, dy, during) {
         await finger("touchStart", x, y);
+        if (Math.abs(dx) > Math.abs(dy)) await finger("touchMove", x + Math.sign(dx) * 10, y);
         await finger("touchMove", x + dx / 2, y + dy / 2);
         await finger("touchMove", x + dx, y + dy);
         if (during) await during();
@@ -178,7 +247,7 @@ try {
         await finger("touchMove", 75, y);
         await finger("touchEnd");
         await selected("details");
-        await drag(280, y, -155, 0);
+        await drag(280, y, -pageDrag, 0);
         await selected("settings");
         await page.locator(tab("home")).tap();
         await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
@@ -200,13 +269,13 @@ try {
       await selected("home");
       await row.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
       box = await row.boundingBox();
-      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const x = box.x + box.width * .75, y = box.y + box.height / 2;
       await drag(x, y, -30, 0);
       await page.waitForFunction(() => !document.querySelector("[data-sliding]"));
       await selected("home");
       const indicator = page.locator("[data-tab-indicator]");
       const homeLine = await indicator.boundingBox();
-      await drag(x, y, -110, 2, async () => {
+      await drag(x, y, -pageDrag, 2, async () => {
         if (reduced) {
           assert.equal(await page.locator("#profile-panel-home").evaluate(el => getComputedStyle(el).transform), "none");
           assert.equal((await indicator.boundingBox()).x, homeLine.x);
@@ -251,11 +320,11 @@ try {
         assert.deepEqual(await page.evaluate(() => window.flashFrames), [], "old panel must stay offscreen through the React commit");
         const frames = await page.evaluate(() => window.releaseFrames);
         const early = frames.filter(([time]) => time <= 65);
-        assert.ok(early.length > 1 && Math.abs(early.at(-1)[1] - frames[0][1]) < (width - 110) * .4,
+        assert.ok(early.length > 1 && Math.abs(early.at(-1)[1] - frames[0][1]) < (width - pageDrag + 10) * .4,
           "Release continues from the dragged position without a sudden leap");
       }
       const details = await page.locator("#profile-panel-details").boundingBox();
-      await drag(details.x + 65, details.y + 15, 130, 0);
+      await drag(details.x + 65, details.y + 15, pageDrag, 0);
       await selected("home");
       await row.scrollIntoViewIfNeeded();
       const hold = await row.boundingBox();
@@ -425,11 +494,18 @@ try {
         });
         assert.equal(sticky.tabTop, sticky.toolbar);
         assert.equal(sticky.heading, sticky.tabBottom, "the collection heading is visible directly below the profile tabs");
+        for (const [deviceWidth, deviceHeight, dpr, scale] of [[393, 852, 3, 1], [393, 852, 3, .85], [412, 924, 2.625, .85]]) {
+          await input.send("Emulation.setDeviceMetricsOverride", {width:deviceWidth, height:deviceHeight, mobile:true, deviceScaleFactor:dpr, scale});
+          await reading.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
+          await checkPinnedRows(page, input, page.locator("[data-collection=songs]"), deviceWidth, scale);
+        }
+        await input.send("Emulation.setDeviceMetricsOverride", {width, height, mobile:true, deviceScaleFactor:1});
+        await reading.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
         const before = await reading.boundingBox();
-        await drag(235, before.y + before.height / 2, -150, 0);
+        await drag(275, before.y + before.height / 2, -pageDrag, 0);
         await selected("details");
         const short = await page.locator("#profile-panel-details").boundingBox();
-        await drag(65, short.y + 20, 200, 0, async () => {
+        await drag(65, short.y + 20, pageDrag, 0, async () => {
           const preview = page.locator("#profile-panel-home");
           const bottom = await preview.evaluate(el => new Promise(resolve => {
             const observer = new IntersectionObserver(([entry]) => { observer.disconnect(); resolve(entry.intersectionRect.bottom); });
@@ -549,10 +625,18 @@ try {
 
       // Both collection types use a different edit URL from the playlist.
       const otherGroups = ["cards", "events"].map(kind => ({
-        kind, items: Array.from({length:8}, (_, i) => ({target:(kind === "events" ? "jp:" : "") + (i + 1), normalArt:false})),
+        kind, items: Array.from({length:kind === "cards" ? 10 : 8}, (_, i) => ({target:(kind === "events" ? "jp:" : "") + (i + 1), normalArt:false})),
       }));
       preferences.modules.push(...otherGroups.map(({kind}) => ({id:kind,public:true})));
       await page.route("**/api/bandori/favorites?profile=*", route => route.fulfill({json:{success:true,data:otherGroups}}));
+      await page.route("**/api/bandori/master/cards", route => route.fulfill({json:{success:true,data:Object.fromEntries(
+        otherGroups[0].items.map(({target}) => [target, {characterId:1, rarity:4, attribute:"cool", resourceSetName:"motionfixture",
+          prefix:["Card " + target], releasedAt:[1610000000000], serverExtensions:[{},null,null,null]}]))}}));
+      const hash = "a".repeat(64);
+      await page.route("**/bandori/cards/index.json", route => route.fulfill({json:{schemaVersion:2, updatedAt:profile.createdAt,
+        resources:{motionfixture:{images:{normal:{thumb:hash,full:hash,trim:hash}}}}}}));
+      const art = await sharp({create:{width:360, height:240, channels:3, background:"#6d428e"}}).png().toBuffer();
+      await page.route("**/bandori/cards/motionfixture/**/*.png", route => route.fulfill({contentType:"image/png",body:art}));
       await page.route("**/api/bandori/master/events", route => route.fulfill({json:{success:true,data:Object.fromEntries(
         otherGroups[1].items.map((_, i) => [i + 1, {eventName:["Event " + (i + 1)],eventType:"story"}]))}}));
       await page.reload({waitUntil:"domcontentloaded"});
@@ -561,6 +645,18 @@ try {
         for (const action of ["more", "edit"]) {
           await section.locator(`[data-${action}="${kind}"]`).tap();
           await page.locator(`[data-collection-view="${kind}"]`).waitFor();
+          if (kind === "cards" && action === "more") {
+            const device = await context.newCDPSession(page);
+            await section.locator("[data-card] img").first().waitFor();
+            for (const scale of [1, .85]) {
+              await device.send("Emulation.setDeviceMetricsOverride", {width:393, height:852, deviceScaleFactor:3, mobile:true, scale});
+              await section.evaluate(el => scrollBy({top:el.getBoundingClientRect().top + 100, behavior:"instant"}));
+              await checkPinnedRows(page, device, section, 393, scale);
+            }
+            await device.send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor:1, mobile:true});
+            await device.detach();
+            await page.setViewportSize({width, height});
+          }
           await page.reload({waitUntil:"domcontentloaded"});
           await section.locator('[data-edit][aria-pressed=false]').waitFor();
           assert.equal(await section.getAttribute("data-collection-view"), null);

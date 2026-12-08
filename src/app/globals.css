@@ -104,11 +104,20 @@
     border-bottom: 1px solid var(--theme-color-border-subtle);
   }
 
-  .hhwx-page-tabs {
-    --section-tab-height: 100%;
+  .hhwx-sticky-row {
     position: sticky;
     top: var(--site-toolbar-height);
     z-index: 30;
+  }
+  .hhwx-sticky-row > :first-child { position: relative; }
+  .hhwx-sticky-row[data-docked]:not([data-sliding] *) { height: var(--row-height); }
+  .hhwx-sticky-row[data-docked]:not([data-sliding] *) > :first-child {
+    position: fixed;
+    top: inherit;
+    width: var(--row-width);
+  }
+  .hhwx-page-tabs {
+    --section-tab-height: 100%;
     height: var(--page-tab-height);
   }
   .hhwx-page-tabs > .hhwx-section-tabs {
@@ -549,9 +558,9 @@
     position: relative;
     isolation: isolate;
     display: flow-root;
-    overflow-x: clip;
     overflow-anchor: none;
   }
+  /* Only moving panels need clipping. At rest, sticky descendants follow the document scroll directly. */
   [data-tab-panels][data-sliding] { overflow: clip; height: var(--tab-slide-height); }
   [data-tab-panels][data-sliding] > :not([data-slide-origin]) { position: absolute; inset-inline: 0; }
 

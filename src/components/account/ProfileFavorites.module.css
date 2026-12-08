@@ -73,10 +73,12 @@
 .dividerTicks i[data-filled=true] { background: currentColor; }
 .more { display: flex; width: fit-content; min-height: 44px; margin: 4px auto 0; padding-inline: 8px; align-items: center; gap: 4px; font-size: 13px; color: var(--theme-color-action-secondary-foreground); }
 .scrollStart { display: block; width: 1px; height: 1px; margin-bottom: -1px; scroll-margin-top: calc(var(--profile-tabs-bottom) + 11px); pointer-events: none; }
-[data-collection-heading].heading {
+.headingSlot {
   --heading-inset: 16px;
-  position: sticky; top: var(--profile-tabs-bottom); z-index: 8;
-  min-height: calc(36px + 2 * var(--heading-space)); margin: 0 calc(-1 * var(--heading-inset)) 6px;
+  top: var(--profile-tabs-bottom); z-index: 8; margin: 0 calc(-1 * var(--heading-inset)) 6px;
+}
+[data-collection-heading].heading {
+  min-height: calc(36px + 2 * var(--heading-space));
   padding: var(--heading-space) var(--heading-inset);
   background: var(--theme-color-panel-background);
 }
