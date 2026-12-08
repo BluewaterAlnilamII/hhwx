@@ -24,15 +24,11 @@ function SongOptionList({
   const preferredId = focusedId ?? selectedSongId;
   const entryId = options.some(option => option.id === preferredId) ? preferredId : options[0]?.id;
 
+  const lastLayout = useRef<{ options: typeof options; selected: Element | null; height: number } | null>(null);
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const selectedOption = container.querySelector<HTMLButtonElement>('[aria-selected="true"]');
-    if (!selectedOption) {
-      container.scrollTop = 0;
-      return;
-    }
-
     const reveal = (option: Element) => {
       const list = container.getBoundingClientRect();
       const row = option.getBoundingClientRect();
@@ -40,11 +36,18 @@ function SongOptionList({
         container.scrollTop += row.top - list.top - (container.clientHeight - row.height) / 2;
       }
     };
-    reveal(selectedOption);
-    const observer = new ResizeObserver(() => {
+    const align = () => {
+      const height = container.clientHeight;
+      const last = lastLayout.current;
+      if (!height || (last?.options === options && last.selected === selectedOption && last.height === height)) return;
+      lastLayout.current = { options, selected: selectedOption, height };
       const focused = document.activeElement;
-      reveal(focused && container.contains(focused) ? focused : selectedOption);
-    });
+      if (focused && container.contains(focused)) reveal(focused);
+      else if (selectedOption) reveal(selectedOption);
+      else if (last?.options !== options) container.scrollTop = 0;
+    };
+    align();
+    const observer = new ResizeObserver(align);
     observer.observe(container);
     return () => observer.disconnect();
   }, [selectedSongId, options]);

@@ -2,7 +2,17 @@ import { buildBandoriAssetCdnUrl } from "@/lib/bandori-asset-proxy";
 
 const BUILTIN_RESOURCE_PREFIX = "bandori/resources";
 const LEGACY_RES_ICON_PREFIX = "bandori/res/icon";
-const SUPPORTED_BAND_IDS = new Set([1, 2, 3, 4, 5, 18, 21, 45]);
+// MenuAtlas trims these sprites from a 44 × 49 logical image. The left inset is zero for every band.
+const THUMBNAIL_BANDS = new Map([
+  [1, { name: "bandmark_popipa", width: 41, height: 48, top: 0 }],
+  [2, { name: "bandmark_after", width: 36, height: 44, top: 0 }],
+  [3, { name: "bandmark_harohapi", width: 38, height: 47, top: 0 }],
+  [4, { name: "bandmark_paspale", width: 39, height: 45, top: 0 }],
+  [5, { name: "bandmark_roselia", width: 42, height: 41, top: 0 }],
+  [18, { name: "bandmark_raiseasuilen", width: 44, height: 36, top: 7 }],
+  [21, { name: "bandmark_morfonica", width: 43, height: 40, top: 5 }],
+  [45, { name: "bandmark_mygo", width: 44, height: 49, top: 0 }],
+]);
 
 export type BandoriBuiltinAttribute = "powerful" | "cool" | "happy" | "pure";
 
@@ -64,7 +74,7 @@ export function buildBandoriCharacterIconUrl(characterId: number): string | null
 }
 
 export function buildBandoriBandLogoUrl(bandId: number): string | null {
-  return SUPPORTED_BAND_IDS.has(bandId)
+  return THUMBNAIL_BANDS.has(bandId)
     ? buildBandoriAssetCdnUrl(`${BUILTIN_RESOURCE_PREFIX}/images/band-logo/${String(bandId).padStart(3, "0")}/logoS.png`)
     : null;
 }
@@ -101,7 +111,7 @@ export function buildBandoriCardAttributeIconUrl(
 
 export function buildBandoriCardBandIconUrl(bandId: number): string | null {
   const normalizedId = Math.trunc(bandId);
-  if (!SUPPORTED_BAND_IDS.has(normalizedId)) {
+  if (!THUMBNAIL_BANDS.has(normalizedId)) {
     return null;
   }
   return buildBandoriAssetCdnUrl(
@@ -109,8 +119,26 @@ export function buildBandoriCardBandIconUrl(bandId: number): string | null {
   );
 }
 
-export function buildBandoriCardMasterRankIconUrl(): string | null {
-  return buildBandoriAssetCdnUrl(`${LEGACY_RES_ICON_PREFIX}/master.svg`);
+export function buildBandoriThumbnailMasterRankUrls(rank: number) {
+  if (!Number.isInteger(rank) || rank < 1 || rank > 5) return null;
+  const background = buildMenuAtlasSpriteUrl("bg_masterrank");
+  const digit = buildBandoriAssetCdnUrl(`${BUILTIN_RESOURCE_PREFIX}/atlases/rank-number-atlas/masterrank_${rank}.png`);
+  return background && digit ? { background, digit } : null;
+}
+
+export function getBandoriThumbnailBandMark(bandId: number | null) {
+  const mark = bandId === null ? undefined : THUMBNAIL_BANDS.get(bandId);
+  if (!mark) return null;
+  const url = buildMenuAtlasSpriteUrl(mark.name);
+  return url ? { ...mark, url } : null;
+}
+
+export function buildBandoriThumbnailAttributeUrl(attribute: BandoriBuiltinAttribute) {
+  return buildMenuAtlasSpriteUrl(`icon_attribute_${attribute}`);
+}
+
+export function buildBandoriThumbnailParameterUrl() {
+  return buildMenuAtlasSpriteUrl("bg_thumb_parameter");
 }
 
 export function buildBandoriLegacyRarityCompositeUrl(rarity: number): string | null {

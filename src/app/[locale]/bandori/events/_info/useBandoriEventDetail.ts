@@ -9,9 +9,9 @@ export function useBandoriEventDetail(
   enabled: boolean,
 ) {
   return useCachedFetch<Record<string, unknown>>(
-    enabled && eventId ? `bandori-master-event-detail-${eventId}` : null,
-    enabled && eventId ? `/api/bandori/master/events/${eventId}` : null,
+    eventId ? `bandori-master-event-detail-${eventId}` : null,
+    eventId ? `/api/bandori/master/events/${eventId}` : null,
     parseBandoriEventDetailResponse,
-    SESSION_CLIENT_CACHE_POLICY,
+    { ...SESSION_CLIENT_CACHE_POLICY, enabled },
   );
 }

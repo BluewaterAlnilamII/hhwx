@@ -112,8 +112,10 @@ async function checkRemovedFavorite(page) {
       const bar = el.closest("[data-collection]").querySelector("[data-collection-heading]").getBoundingClientRect();
       return bounds.bottom > bar.bottom && bounds.top < innerHeight;
     });
-    const start = await y(page.locator('[data-collection-start="cards"]'));
-    assert.ok(inView || (start >= 0 && start < 100), "a removed favorite returns to a neighbor or the section start");
+    const marker = page.locator('[data-collection-start="cards"]');
+    const start = await y(marker);
+    const expectedStart = await marker.evaluate(el => parseFloat(getComputedStyle(el).scrollMarginTop));
+    assert.ok(inView || Math.abs(start - expectedStart) <= 2, "a removed favorite returns to a neighbor or the section start below the pinned tabs");
     console.log("PASS removed favorite", { before, neighbor: await y(neighbor), start });
   } finally {
     items.splice(index, 0, removed);

@@ -13,26 +13,20 @@
   position: relative;
   overflow-anchor: none;
   --event-tabs-normal-height: max(56px, 3.5rem);
-  --event-tabs-compact-height: max(44px, 2.75rem);
   --event-tab-normal-font: 1rem;
-  --event-tab-compact-font: 0.8125rem;
 }
 .event-view-sentinel { position: absolute; top: 0; width: 1px; height: var(--event-tabs-normal-height); pointer-events: none; }
 .event-view-tabs-bar {
   --event-tabs-visual-progress: var(--event-tabs-progress, 0);
-  --inactive-tab-weight: var(--font-weight-semibold);
-  --selected-tab-weight: var(--font-weight-bold);
-  --event-tabs-shrink: calc((var(--event-tabs-normal-height) - var(--event-tabs-compact-height)) * var(--event-tabs-visual-progress));
+  --event-tabs-shrink: calc((var(--event-tabs-normal-height) - var(--page-tab-height)) * var(--event-tabs-visual-progress));
   --event-tabs-height: calc(var(--event-tabs-normal-height) - var(--event-tabs-shrink));
   --event-tabs-divider-width: 1px;
   --event-tab-gap: var(--spacing);
-  position: sticky;
-  top: var(--event-tabs-top, 59px);
-  z-index: 30;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--event-tab-gap);
   height: var(--event-tabs-height);
+  min-height: var(--page-tab-height);
   margin-bottom: var(--event-tabs-shrink);
   background: var(--theme-color-panel-background);
   border-bottom: var(--event-tabs-divider-width) solid var(--theme-color-border-subtle);
@@ -43,10 +37,12 @@
   position: relative;
   z-index: 1;
   min-width: 0;
-  min-height: var(--event-tabs-compact-height);
+  min-height: 0;
   color: var(--theme-color-tab-foreground);
-  font-size: calc(var(--event-tab-normal-font) + (var(--event-tab-compact-font) - var(--event-tab-normal-font)) * var(--event-tabs-visual-progress));
+  font-size: calc(var(--event-tab-normal-font) + (var(--text-sm) - var(--event-tab-normal-font)) * var(--event-tabs-visual-progress));
+  line-height: 1.25rem;
 }
+.event-view-tabs-bar .hhwx-section-tab-label { display: flex; justify-content: center; }
 .event-view-tabs-bar button[aria-selected="true"] { color: var(--theme-color-tab-foreground-selected); }
 .event-view-tabs-bar button:focus-visible { outline: 2px solid var(--theme-color-focus-ring); outline-offset: -3px; }
 .event-view-indicator {
@@ -58,19 +54,12 @@
 .event-view-viewport { position: relative; isolation: isolate; }
 .event-view-panel { isolation: isolate; }
 /* Zeroing Recharts' measured width tears down its curves even with retained data. */
-.event-view-section:not([data-moving]) .event-view-panel[data-active="false"] {
+.event-view-viewport:not([data-sliding]) > .event-view-panel[data-active="false"] {
   position: absolute; inset: 0 0 auto; width: 100%; height: 0; overflow: clip; visibility: hidden;
 }
-.event-view-section[data-moving] .event-view-viewport { height: var(--event-view-height); overflow: clip; }
-.event-view-section[data-moving] .event-view-panel {
-  position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none;
-}
-.event-view-section[data-moving] .event-view-panel[data-active="false"] { top: var(--event-preview-top); }
-.event-view-section[data-settling] .event-view-panel,
-.event-view-section[data-settling] .event-view-indicator { transition: transform var(--event-slide-motion); }
 .event-view-panel > .hhwx-panel { border: 0; background: transparent; }
 @media (min-width: 640px) {
-  .event-view-section { --event-tabs-normal-height: max(58px, 3.625rem); --event-tab-compact-font: 0.875rem; }
+  .event-view-section { --event-tabs-normal-height: max(58px, 3.625rem); }
 }
 @media (max-width: 1279px) {
   .event-view-section[data-stuck][data-planner-open] .event-view-tabs-bar {
@@ -78,16 +67,20 @@
   }
 }
 @media (min-width: 1280px) {
+  .event-view-tabs-bar {
+    --inactive-tab-weight: var(--font-weight-semibold);
+    --selected-tab-weight: var(--font-weight-bold);
+  }
+  .event-view-tabs-bar button { line-height: inherit; }
   .event-view-section .event-pt-calculator-sidebar {
-    top: calc(var(--event-tabs-top, 59px) + 56px);
-    height: min(740px, calc(100dvh - var(--event-tabs-top, 59px) - 68px));
+    top: calc(var(--site-toolbar-height) + var(--page-tab-height) + 12px);
+    height: min(740px, calc(100dvh - var(--site-toolbar-height) - var(--page-tab-height) - 24px));
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .event-view-tabs-bar { --event-tabs-visual-progress: 0; }
   .event-view-section[data-stuck] .event-view-tabs-bar { --event-tabs-visual-progress: 1; }
-  .event-view-tabs-bar, .event-view-section .event-view-tabs-bar button,
-  .event-view-section[data-settling] .event-view-panel, .event-view-section[data-settling] .event-view-indicator { transition: none; }
+  .event-view-tabs-bar, .event-view-section .event-view-tabs-bar button { transition: none; }
 }
 .event-progress > div:first-child { flex-wrap: wrap; row-gap: 0.375rem; font-size: 0.8125rem; }
 .event-progress > div:first-child > span:last-child { max-width: 100%; margin-inline-start: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem 1rem; }
@@ -129,10 +122,10 @@
     opacity: 1;
   }
   :is(.event-view-tabs-bar, .event-mode-controls) [role="tab"][aria-selected="true"]::before,
-  .event-view-section[data-moving] > .event-view-tabs-bar [role="tab"]::before {
+  .event-view-section[data-tab-switching] > .event-view-tabs-bar [role="tab"]::before {
     visibility: hidden;
   }
-  .event-view-section[data-moving] > .event-view-tabs-bar .hhwx-section-tab-label {
+  .event-view-section[data-tab-switching] > .event-view-tabs-bar .hhwx-section-tab-label {
     color: inherit;
   }
 }
@@ -163,7 +156,7 @@
 .event-comparison-field { display: contents; }
 .event-comparison-controls .event-comparison-row > button { height: var(--spacing-control); min-height: var(--spacing-control); padding-block: 0; }
 .event-info-loading { min-height: var(--event-view-height, 140px); }
-.event-info-loading > :is([role="status"], [role="alert"]) { position: sticky; top: calc(var(--event-tabs-top, 59px) + var(--event-tabs-compact-height)); }
+.event-info-loading > :is([role="status"], [role="alert"]) { position: sticky; top: calc(var(--site-toolbar-height) + var(--page-tab-height)); }
 .event-page input, .event-pt-calculator input { caret-color: var(--theme-color-focus-ring); }
 
 

@@ -1,4 +1,5 @@
 "use client";
+import { RetainedTab } from "@/components/RetainedTab";
 import Heading from "@/components/Heading";
 import { DetailFieldLabel, DetailRow } from "@/components/DetailLayout";
 import { SelectionButton } from "@/components/FilterControls";
@@ -8,7 +9,7 @@ import { CompactSongDifficultyBadge, CompactSongDifficultySlots } from "@/compon
 
 import { Link } from "@/i18n/navigation";
 import dynamic from "next/dynamic";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BandoriChoiceButton, BandoriChoiceGroup, BandoriNumericInput, BandoriParameterSelect as SelectInput } from "@/components/bandori/BandoriParameterControls";
 import { useLocale, useMessages, useTranslations } from "next-intl";
 import {
@@ -1722,12 +1723,21 @@ function getCardCharacterLabel(
   return pickBandoriCharacterDisplayName(character, preferredServer, contextServer);
 }
 
+function StepPanel({ visible, children, className, footer, ...props }: ComponentProps<typeof Tabs.Content> & { visible: boolean; footer: ReactNode }) {
+  return <Tabs.Content {...props} className="team-builder-step-panel" forceMount hidden={!visible}>
+    <RetainedTab visible={visible}>
+      <div className={className}>{children}</div>
+      {footer}
+    </RetainedTab>
+  </Tabs.Content>;
+}
+
 function StepNavigation({ disabled = false, submitting = false }: { disabled?: boolean; submitting?: boolean }) {
   const t = useTranslations("bandori.teamBuilder.steps");
   return (
-    <header className="hhwx-panel border border-b-0">
+    <header className="hhwx-page-tabs hhwx-panel -mb-px border-x border-t">
       <Tabs.List asChild aria-labelledby="team-builder-title">
-        <SectionTabs className="border-b-0 max-sm:justify-between max-sm:px-4">
+        <SectionTabs className="max-sm:justify-between max-sm:px-4">
           {STEPS.map((id, index) => (
             <Tabs.Trigger key={id} asChild value={id} disabled={disabled || (submitting && id !== "calculate")} data-team-step={id}>
               <SectionTab label={t(id)} icon={STEP_ICONS[id]}>
@@ -1868,8 +1878,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const invalidThreshold = minLeaderThreshold === null || minPowerThreshold === null;
   const [pendingCalculation, setPendingCalculation] = useState<{ clock: SearchPhase; limitSeconds: number } | null>(null);
   const submitting = pendingCalculation !== null;
-  const { root, selectedTab: activeStep, selectTab: setActiveStep, isVisible } = useSlidingTabs(STEPS, {
-    ready: !loading && !error, allowSwipe: !submitting, ignoreSelector: "a, label, [role=listbox], [popover]",
+  const { root, selectedTab: activeStep, settledTab, selectTab: setActiveStep, isVisible } = useSlidingTabs(STEPS, {
+    ready: !loading && !error, allowSwipe: !submitting,
   });
   const [calculationNow, setCalculationNow] = useState(0);
   const [finishedElapsedMs, setFinishedElapsedMs] = useState<number | null>(null);
@@ -1883,9 +1893,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const [resultPlacement, setResultPlacement] = useState<ResultPlacementOption>("1");
   const [resultFestivalResult, setResultFestivalResult] = useState<FestivalResultOption>("win");
   const [temporaryCardActionNotice, setTemporaryCardActionNotice] = useState("");
-  const [checkedChart, setCheckedChart] = useState<{
-    songId: string; difficulty: BandoriTeamSearchDifficulty; warning: SkillChordWarning | null;
-  } | null>(null);
+  const [chartWarnings, setChartWarnings] = useState(() => new Map<string, SkillChordWarning | null>());
   const [preloadState, setPreloadState] = useState<PreloadState>({
     master: "idle",
     chart: "idle",
@@ -2197,18 +2205,28 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const result = showRun ? lastResult : null;
   const controlRun = showRun ? lastControlRun : null;
   const medleyProgress = showRun ? lastProgress : null;
-  const inspectedSlot = activeStep === "song" ? activeMedleySongSlot : 0;
-  const showChartCheck = activeStep === "song" || (activeStep === "calculate" && isControl);
-  const inspectedSongId = showChartCheck ? (isMedleyEvent ? medleySongIds[inspectedSlot] : songId) : "";
-  const inspectedDifficulty = isMedleyEvent ? medleyDifficulties[inspectedSlot] : difficulty;
-  const chartWarning = checkedChart?.songId === inspectedSongId && checkedChart.difficulty === inspectedDifficulty
-    ? checkedChart.warning : undefined;
-  const autoOnlyChart = chartWarning === "manual" && !rankedControlRoom;
+  const songPanelId = isMedleyEvent ? medleySongIds[activeMedleySongSlot] : songId;
+  const songPanelDifficulty = isMedleyEvent ? medleyDifficulties[activeMedleySongSlot] : difficulty;
+  const calculationSongId = isMedleyEvent ? medleySongIds[0] : songId;
+  const calculationDifficulty = isMedleyEvent ? medleyDifficulties[0] : difficulty;
+  const inspectedSongId = activeStep === "song" ? songPanelId : activeStep === "calculate" && isControl ? calculationSongId : "";
+  const inspectedDifficulty = activeStep === "song" ? songPanelDifficulty : calculationDifficulty;
+  const chartKey = `${inspectedSongId}:${inspectedDifficulty}`;
+  const hasChartWarning = chartWarnings.has(chartKey);
+  const songWarning = chartWarnings.get(`${songPanelId}:${songPanelDifficulty}`);
+  const calculationWarning = chartWarnings.get(`${calculationSongId}:${calculationDifficulty}`);
   const renderChartWarning = (key: "skillChordAutoOnly" | "skillChordUnsuitable") =>
     controlT.rich(key, { phrase: content => <span className="inline-block max-w-full align-top">{content}</span> });
-  const chartWarningText = chartWarning && renderChartWarning(autoOnlyChart ? "skillChordAutoOnly" : "skillChordUnsuitable");
-  const chartWarningColor = autoOnlyChart ? "text-[var(--theme-color-semantic-warning-foreground)]"
-    : "text-[var(--theme-color-semantic-danger-foreground)]";
+  function warningNotice(warning: SkillChordWarning | null | undefined) {
+    if (!warning) return null;
+    const autoOnly = warning === "manual" && !rankedControlRoom;
+    return {
+      color: autoOnly ? "text-[var(--theme-color-semantic-warning-foreground)]" : "text-[var(--theme-color-semantic-danger-foreground)]",
+      text: renderChartWarning(autoOnly ? "skillChordAutoOnly" : "skillChordUnsuitable"),
+    };
+  }
+  const songNotice = warningNotice(songWarning);
+  const calculationNotice = warningNotice(calculationWarning);
   const songChartControls = (
     <div className="team-builder-chart-controls">
       <div className="space-y-2">
@@ -2234,11 +2252,11 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       {/* Reserve the longest localized notice at the available width, including wrapped lines. */}
       <span aria-hidden="true" className="invisible col-start-1 row-start-1 select-none">{renderChartWarning("skillChordAutoOnly")}</span>
       <div role="status" className="col-start-1 row-start-1">
-        {chartWarning === null ? (
+        {songWarning === null ? (
           <span className="flex items-center gap-1 text-[var(--theme-color-semantic-success-foreground)]">
             <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />{controlT("chartSuitable")}
           </span>
-        ) : chartWarningText ? <span className={chartWarningColor}>{chartWarningText}</span> : null}
+        ) : songNotice ? <span className={songNotice.color}>{songNotice.text}</span> : null}
       </div>
     </div>
   );
@@ -2617,17 +2635,18 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   }, [chartRetry, difficulty, isMedleyEvent, medleyDifficulties, calculationMedleySongIds, postPreparationMessage, songId, workerMessages]);
 
   useEffect(() => {
-    if (!inspectedSongId) return;
+    if (!inspectedSongId || hasChartWarning) return;
     let active = true;
     const song = { songId: Number(inspectedSongId), difficulty: inspectedDifficulty };
     void postPreparationMessage({ type: "check-chart", requestId: crypto.randomUUID(), song, messages: workerMessages }, () => active)
       .then(response => {
-        if (active) setCheckedChart(response.ok && response.type === "check-chart"
-          ? { songId: inspectedSongId, difficulty: inspectedDifficulty, warning: response.warning } : null);
+        if (active && response.ok && response.type === "check-chart") {
+          setChartWarnings(previous => new Map(previous).set(chartKey, response.warning));
+        }
       })
-      .catch(() => { if (active) setCheckedChart(null); });
+      .catch(() => { /* A failed check can be retried on the next visit. */ });
     return () => { active = false; };
-  }, [chartRetry, inspectedSongId, inspectedDifficulty, postPreparationMessage, workerMessages]);
+  }, [chartRetry, chartKey, hasChartWarning, inspectedSongId, inspectedDifficulty, postPreparationMessage, workerMessages]);
 
   useEffect(() => {
     if (!profileChoice) {
@@ -2926,17 +2945,25 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     </div>;
   }
 
-  const nextStep = STEPS[STEPS.indexOf(activeStep) + 1];
   function selectStep(step: StepId) {
     setActiveStep(step);
-    root.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus();
+    root.current?.querySelector<HTMLButtonElement>(`[data-team-step="${step}"]`)?.focus({ preventScroll: true });
   }
   function stepPanel(step: StepId) {
+    const next = STEPS[STEPS.indexOf(step) + 1];
     return {
       value: step,
-      forceMount: isVisible(step) || undefined,
+      visible: isVisible(step),
       inert: step !== activeStep,
       "aria-hidden": step !== activeStep,
+      footer: next && (
+        <div className="flex justify-end py-4 sm:py-2">
+          <button type="button" className="hhwx-button hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
+            onClick={() => selectStep(next)}>
+            {labelsT("nextStep", { step: stepsT(next) })}
+          </button>
+        </div>
+      ),
     };
   }
 
@@ -2948,7 +2975,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     <Tabs.Root ref={root} value={activeStep} onValueChange={value => setActiveStep(value as StepId)}>
       <StepNavigation submitting={submitting} />
       <div data-tab-panels>
-        <Tabs.Content {...stepPanel("event")} className="space-y-3 focus-visible:-outline-offset-2">
+        <StepPanel {...stepPanel("event")} className="space-y-3">
           <BandoriEventSwitcher
             headingAs="h2"
             server={3}
@@ -2970,9 +2997,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
             showParameter={shouldShowParameterBonus(selectedEventType)}
             scoreFormulaLabel={`V${eventFormula + 1}`}
           />
-        </Tabs.Content>
+        </StepPanel>
 
-        <Tabs.Content {...stepPanel("live")} className="team-builder-step hhwx-panel border">
+        <StepPanel {...stepPanel("live")} className="team-builder-step hhwx-panel border">
           <FieldRow label={labelsT("type")} group className="team-builder-live-type team-builder-content-inset">
             <Segment value={liveType} options={availableLiveTypes} onChange={updateLiveType} labels={liveTypeLabels} />
           </FieldRow>
@@ -2989,9 +3016,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               skills={data.skills}
             />
           ) : null}
-        </Tabs.Content>
+        </StepPanel>
 
-        <Tabs.Content {...stepPanel("song")} className="team-builder-step team-builder-song-step hhwx-panel border">
+        <StepPanel {...stepPanel("song")} className="team-builder-step team-builder-song-step hhwx-panel border">
         <TeamBuilderSongPicker
           music={data.songs}
           preferredServer={preferredServer}
@@ -3050,9 +3077,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
             </EventSongOptions>
           )}
         </TeamBuilderSongPicker>
-        </Tabs.Content>
+        </StepPanel>
 
-        <Tabs.Content {...stepPanel("profile")} className="team-builder-step hhwx-panel border">
+        <StepPanel {...stepPanel("profile")} className="team-builder-step hhwx-panel border">
           {allProfiles.length === 0 && (
             <div className="team-builder-content-inset flex flex-wrap items-center gap-3 py-3 text-sm">
               <span>{gameProfilesT("list.empty")}</span>
@@ -3085,6 +3112,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           </div>
           {profileChoice ? (
             <TeamBuilderCardPreferencesPanel
+              isSettled={settledTab === "profile"}
               collection={profileCardCollection}
               profileCards={selectedProfileCards}
               preferences={cardPreferences}
@@ -3108,9 +3136,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               onBulkSetExcludedCards={bulkSetExcludedCards}
             />
           ) : null}
-        </Tabs.Content>
+        </StepPanel>
 
-        <Tabs.Content {...stepPanel("calculate")} className="team-builder-step hhwx-panel border">
+        <StepPanel {...stepPanel("calculate")} className="team-builder-step hhwx-panel border">
           <div className="team-builder-setup">
             <dl className="team-builder-summary grid gap-2 rounded-2xl border border-[var(--theme-color-border-subtle)] team-builder-inset sm:grid-cols-3 sm:gap-4">
               <div className="team-builder-summary-row">
@@ -3287,9 +3315,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               <LoadingError onRetry={retryPreparation} className="py-3" />
             ) : isPreloadLoading ? (
               <LoadingIndicator compact label={statesT("preparingData")} className="justify-center py-3" />
-            ) : isPreloadReady && isControl && chartWarningText ? (
-              <p role="status" className={`p-3 text-center text-balance text-sm font-semibold ${chartWarningColor}`}>
-                {chartWarningText}
+            ) : isPreloadReady && isControl && calculationNotice ? (
+              <p role="status" className={`p-3 text-center text-balance text-sm font-semibold ${calculationNotice.color}`}>
+                {calculationNotice.text}
               </p>
             ) : null}
             {pendingCalculation ? (
@@ -3468,7 +3496,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               </div>
             </div>
           ) : null}
-        </Tabs.Content>
+        </StepPanel>
       </div>
       {isCardPickerOpen ? (
         <DynamicBandoriCardPickerDialog
@@ -3513,14 +3541,6 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
         />
       ) : null}
 
-      <div className={nextStep ? "flex justify-end py-4 sm:py-2" : undefined}>
-        {nextStep && (
-          <button type="button" className="hhwx-button hhwx-control min-h-10 rounded-full border px-3 text-sm font-semibold"
-            onClick={() => selectStep(nextStep)}>
-            {labelsT("nextStep", { step: stepsT(nextStep) })}
-          </button>
-        )}
-      </div>
     </Tabs.Root>
   );
 }

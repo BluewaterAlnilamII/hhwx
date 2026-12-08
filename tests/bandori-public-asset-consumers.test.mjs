@@ -33,6 +33,20 @@ test("card artwork and thumbnails distinguish a pending index from an unavailabl
       assert.match(html, /role="status"[^>]*aria-busy="true"[^>]*aria-label="Loading card"/u);
       assert.doesNotMatch(html, /Image unavailable/u);
     }
+    const card = { cardId: 1, level: 50, masterRank: 3, skillLevel: 5, isTrained: true, illustration: "normal" };
+    const props = { card, metadata, bandId: 21, alt: "Card art", power: 43090 };
+    const owned = render(createElement(BandoriCardThumbnail, props));
+    assert.match(owned, /icon_rarity_rainbow\.png/u);
+    assert.match(owned, /bandmark_morfonica\.png/u);
+    assert.match(owned, /masterrank_3\.png/u);
+    assert.match(owned, />5<\/div>/u);
+    assert.match(owned, /bg_thumb_parameter\.png/u);
+    assert.match(owned, />43090<\/span>/u);
+    const neutral = render(createElement(BandoriCardThumbnail, {
+      ...props, card: { ...card, masterRank: 0, skillLevel: 1, isTrained: false }, showPower: false,
+    }));
+    assert.match(neutral, /icon_rarity_yellow\.png/u);
+    assert.doesNotMatch(neutral, /bg_thumb_parameter|bg_masterrank|43090|>1<\/div>/u);
     delete process.env.NEXT_PUBLIC_BANDORI_ASSET_CDN_BASE_URL;
     for (const image of images) {
       const html = render(image);
@@ -56,14 +70,9 @@ test("card image consumers use index descriptors and never substitute full art",
     assert.doesNotMatch(source, /buildBandoriCardThumbnailPublicUrl|buildBandoriCardResourceSetPublicUrl/u);
     assert.doesNotMatch(source, /lookupBandoriCardImage\([^)]*"full"/su);
   }
-  assert.match(
-    thumbnail,
-    /data-bandori-thumbnail-overlay="band"[\s\S]*?className="[^"]*object-contain[^"]*"/u,
-  );
-  assert.match(thumbnail, /buildBandoriCardAttributeIconUrl/u);
-  assert.match(thumbnail, /buildBandoriCardBandIconUrl/u);
-  assert.match(thumbnail, /buildBandoriCardMasterRankIconUrl/u);
-  assert.match(thumbnail, /usesBandoriTrainedStarStyle\(metadata\?\.type, card\.illustration && card\.isTrained \? "after_training" : trainType\)/u);
+  assert.match(thumbnail, /getBandoriThumbnailBandMark/u);
+  assert.match(thumbnail, /buildBandoriThumbnailAttributeUrl/u);
+  assert.match(thumbnail, /buildBandoriThumbnailMasterRankUrls/u);
   assert.match(artImage, /imageKind = "thumb"/u);
   assert.match(artImage, /lookupBandoriCardImage\(assetIndex, resourceSetName, trainType, imageKind\)/u);
   assert.match(thumbnail, /resolveBandoriCardAssetVariant/u);
@@ -122,17 +131,12 @@ test("card catalog surfaces use owned SVG band and attribute icons", async () =>
   }
 });
 
-test("Bandori UI consumers do not expose PNG band, attribute, or master-rank builders", async () => {
-  const [resources, eventInfo, eventBonus] = await Promise.all([
-    readSource("src/lib/bandori-builtin-resources.ts"),
+test("event controls retain their standalone band and attribute icons", async () => {
+  const [eventInfo, eventBonus] = await Promise.all([
     readSource("src/app/[locale]/bandori/events/_info/EventInfoPanel.tsx"),
     readSource("src/components/bandori/BandoriEventBonusPanel.tsx"),
   ]);
 
-  assert.doesNotMatch(
-    resources,
-    /buildBandoriAttributeIconUrl|buildBandoriBandIconUrl|buildBandoriMasterRankIconUrl|bg_masterrank/u,
-  );
   assert.match(eventInfo, /buildBandoriCardBandIconUrl/u);
   assert.match(eventBonus, /buildBandoriCardAttributeIconUrl/u);
 });

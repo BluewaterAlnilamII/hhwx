@@ -155,7 +155,7 @@ const css = (await postcss([tailwind()]).process(await readFile("src/app/globals
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", request.url === "/app.js" ? "text/javascript" : request.url === "/app.css" ? "text/css" : "text/html");
   response.end(request.url === "/app.js" ? bundle.outputFiles[0].text : request.url === "/app.css" ? css
-    : '<!doctype html><html data-visual-theme="smile-patrol"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UI transition regression</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script type="module" src="/app.js"></script></html>');
+    : '<!doctype html><html data-visual-theme="smile-patrol" style="--site-toolbar-height:60px"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UI transition regression</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script type="module" src="/app.js"></script></html>');
 });
 await new Promise(done => server.listen(0, "localhost", done));
 const browser = await chromium.launch({channel: process.env.PLAYWRIGHT_CHANNEL || "chrome", headless: true});
@@ -308,7 +308,7 @@ try {
       await page.waitForFunction(destination => {
         const panel = document.querySelector('.event-view-panel[data-active=true]');
         return panel.querySelector('[data-view]').dataset.view === destination
-          && !document.querySelector('.event-view-section').hasAttribute('data-moving');
+          && !document.querySelector('.event-view-viewport').hasAttribute('data-sliding');
       }, destination);
       await page.waitForTimeout(50);
       const frames = await page.evaluate(() => { window.recordTabs = false; return window.tabFrames; });
@@ -336,22 +336,22 @@ try {
       const startX = bar.x + bar.width * 0.22;
       await infoTab.tap();
       await session.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:startX, y}]});
-      assert.ok(await page.locator('.event-view-section[data-moving]').count(), "The second touch starts during the first slide");
-      await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
+      assert.ok(await page.locator('.event-view-viewport[data-sliding]').count(), "The second touch starts during the first slide");
+      await page.waitForFunction(() => !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
       assert.equal(await infoTab.getAttribute("aria-selected"), "true");
       await session.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:startX + 70, y}]});
       await session.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x, y}]});
-      assert.equal(await page.locator('.event-view-section[data-moving]').count(), 0, "A touch begun during a slide cannot start another slide");
+      assert.equal(await page.locator('.event-view-viewport[data-sliding]').count(), 0, "A touch begun during a slide cannot start another slide");
       await session.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
       assert.equal(await infoTab.getAttribute("aria-selected"), "true");
       await trackerTab.tap();
-      await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
+      await page.waitForFunction(() => !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
       assert.equal(page.url(), `${base}/tabs`, "Swiping back stays on the event page");
       await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
       await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x - 35, y}]});
-      await page.waitForFunction(() => document.querySelector('.event-view-section').hasAttribute('data-moving'));
+      await page.waitForFunction(() => document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
       await session.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
-      await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
+      await page.waitForFunction(() => !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
       assert.equal(await page.getByRole('tab', {name: '分数追踪'}).getAttribute('aria-selected'), 'true');
       await page.emulateMedia({reducedMotion: "reduce"});
       const offsets = () => page.locator('.event-view-panel[data-active=true], .event-view-indicator').evaluateAll(elements =>
@@ -370,15 +370,15 @@ try {
     }
     const trackerBox = await trackerTab.boundingBox();
     await infoTab.click();
-    assert.equal(await page.locator('.event-view-section[data-moving]').count(), 1);
+    assert.equal(await page.locator('.event-view-viewport[data-sliding]').count(), 1);
     await page.mouse.click(trackerBox.x + trackerBox.width / 2, trackerBox.y + trackerBox.height / 2);
-    await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
+    await page.waitForFunction(() => !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
     assert.equal(await infoTab.getAttribute('aria-selected'), 'true', 'A tap during the slide cannot redirect it');
     await trackerTab.press('Home');
     await page.emulateMedia({reducedMotion: "reduce"});
     await page.getByRole("tab", {name: "活动信息"}).click();
     await page.getByRole("textbox", {name: "info draft"}).waitFor();
-    await page.waitForFunction(() => !document.querySelector('.event-view-section').hasAttribute('data-moving'));
+    await page.waitForFunction(() => !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
     await page.emulateMedia({reducedMotion: "no-preference"});
 
     await page.goto(`${base}/scroll-tabs`);
@@ -399,7 +399,7 @@ try {
       const header = document.querySelector('header').getBoundingClientRect().bottom;
       const origin = marker.getBoundingClientRect().top + scrollY - header;
       const normal = marker.getBoundingClientRect().height;
-      const compact = parseFloat(getComputedStyle(button).minHeight);
+      const compact = parseFloat(getComputedStyle(strip).minHeight);
       const frames = [];
       for (const ratio of [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0]) {
         scrollTo({top: origin + ratio * (normal - compact), behavior: 'instant'});
@@ -423,11 +423,13 @@ try {
     assert.ok(new Set(collapse.frames.map(frame => frame.height)).size >= 5, 'scrolling renders intermediate tab sizes in both directions');
     assert.ok(collapse.frames.every(frame => Math.abs(frame.bottom - frame.contentTop) < 1), 'shrinking tabs stay aligned with their content');
     assert.equal(collapse.frames[0].height, collapse.normal);
+    assert.equal(collapse.compact, width < 1280 ? 44 : 50);
     assert.equal(collapse.frames[4].height, collapse.compact);
     assert.equal(collapse.frames[8].height, collapse.normal);
     assert.equal(collapse.frames[0].font, 16);
-    assert.equal(collapse.frames[4].font, width < 640 ? 13 : 14);
-    assert.ok(collapse.frames.every(frame => frame.selectedWeight === '700' && frame.inactiveWeight === '600'),
+    assert.equal(collapse.frames[4].font, 14);
+    const [inactiveWeight, selectedWeight] = width < 1280 ? ['500', '600'] : ['600', '700'];
+    assert.ok(collapse.frames.every(frame => frame.selectedWeight === selectedWeight && frame.inactiveWeight === inactiveWeight),
       'main tabs keep their selected and inactive weights throughout collapse');
     await page.emulateMedia({reducedMotion:'reduce'});
     for (const [offset, expected] of [[3, collapse.compact], [-3, collapse.normal]]) {
@@ -449,7 +451,7 @@ try {
     });
     const settle = async view => page.waitForFunction(view =>
       document.querySelector('.event-view-panel[data-active=true] [data-view]')?.dataset.view === view
-      && !document.querySelector('.event-view-section').hasAttribute('data-moving'), view);
+      && !document.querySelector('.event-view-viewport').hasAttribute('data-sliding'), view);
     const switchTab = async (label, view) => {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const before = await page.evaluate(() => {
@@ -482,19 +484,24 @@ try {
         assert.ok(Math.abs(preview - committed) < 2, `${width}: incoming preview matches restored content without a vertical jump`);
       }
     };
-    const scrollDepth = async depth => page.evaluate(depth => {
-      const origin = document.querySelector('.event-view-viewport').getBoundingClientRect().top + scrollY - 104;
-      scrollTo({top:origin + depth, behavior:'instant'});
+    const pinnedBottom = 60 + collapse.compact;
+    const panelOrigin = () => page.locator('.event-view-viewport').evaluate((el, bottom) => el.getBoundingClientRect().top + scrollY - bottom, pinnedBottom);
+    const scrollDepth = async depth => page.evaluate(top => {
+      scrollTo({top, behavior:'instant'});
       return scrollY;
-    }, depth);
+    }, await panelOrigin() + depth);
     const nearY = async expected => assert.ok(Math.abs(await page.evaluate(() => scrollY) - expected) < 2, `${width}: restore ${expected}`);
+    // A fractional banner height puts the fully compact boundary between two scroll positions.
+    await page.locator("header + div").evaluate(banner => { banner.style.height = "320.375px"; });
     const trackerY = await scrollDepth(450);
     await switchTab('活动信息', 'info');
+    assert.equal(await page.locator(".event-view-tabs-bar").evaluate(bar => bar.getBoundingClientRect().height), collapse.compact,
+      "switching from deep in a panel to the start of another keeps the exact compact height");
     const infoStart = await page.evaluate(() => document.querySelector('.event-view-panel[data-active=true]').getBoundingClientRect().top);
-    assert.ok(Math.abs(infoStart - 104) < 2, `${width}: first entry starts beneath sticky tabs even while loading`);
+    assert.ok(Math.abs(infoStart - pinnedBottom) < 2, `${width}: first entry starts beneath sticky tabs even while loading`);
     await page.evaluate(() => window.finishInfo());
     await page.getByRole('textbox', {name:'info draft'}).waitFor();
-    assert.ok(Math.abs(await page.locator('[data-view=info]').evaluate(el => el.getBoundingClientRect().top) - 104) < 2);
+    assert.ok(Math.abs(await page.locator('[data-view=info]').evaluate(el => el.getBoundingClientRect().top) - pinnedBottom) < 2);
     const infoY = await scrollDepth(800);
     await switchTab('分数追踪', 'tracker'); await nearY(trackerY);
     await switchTab('活动信息', 'info'); await nearY(infoY);
@@ -503,7 +510,7 @@ try {
     await switchTab('活动信息', 'info'); await nearY(0);
     await scrollDepth(800);
     await switchTab('分数追踪', 'tracker');
-    assert.ok(Math.abs(await page.locator('[data-view=tracker]').evaluate(el => el.getBoundingClientRect().top) - 104) < 2,
+    assert.ok(Math.abs(await page.locator('[data-view=tracker]').evaluate(el => el.getBoundingClientRect().top) - pinnedBottom) < 2,
       'returning to a tab last viewed above the tabs must not reveal the shared heading');
     await switchTab('活动信息', 'info'); await nearY(infoY);
     await switchTab('分数追踪', 'tracker');
@@ -553,7 +560,7 @@ try {
       await scrollDepth(450);
       await session.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:280,y:350}]});
       await session.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{x:200,y:350}]});
-      await page.waitForFunction(() => document.querySelector('.event-view-section').hasAttribute('data-moving'));
+      await page.waitForFunction(() => document.querySelector('.event-view-viewport').hasAttribute('data-sliding'));
       await page.evaluate(() => window.changeEvent());
       await session.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
       await settle('tracker');
@@ -562,19 +569,19 @@ try {
     await scrollDepth(500);
     await page.evaluate(() => window.changeEvent());
     await page.waitForTimeout(50);
-    assert.ok(Math.abs(await page.locator('.event-view-panel[data-active=true]').evaluate(el => el.getBoundingClientRect().top) - 104) < 2);
+    assert.ok(Math.abs(await page.locator('.event-view-panel[data-active=true]').evaluate(el => el.getBoundingClientRect().top) - pinnedBottom) < 2);
     await switchTab('活动信息', 'info');
-    assert.ok(Math.abs(await page.locator('[data-view=info]').evaluate(el => el.getBoundingClientRect().top) - 104) < 2, 'new identity discards both positions');
+    assert.ok(Math.abs(await page.locator('[data-view=info]').evaluate(el => el.getBoundingClientRect().top) - pinnedBottom) < 2, 'new identity discards both positions');
     await scrollDepth(650);
     await page.emulateMedia({reducedMotion:'reduce'});
     await switchTab('分数追踪','tracker');
     await switchTab('活动信息','info');
-    await nearY(await page.evaluate(() => document.querySelector('.event-view-viewport').getBoundingClientRect().top + scrollY - 104 + 650));
+    await nearY(await panelOrigin() + 650);
     await page.getByRole('tab', {name:'活动信息'}).focus();
     await page.keyboard.press('ArrowLeft'); await settle('tracker');
     assert.equal(await page.getByRole('tab', {name:'分数追踪'}).evaluate(el => document.activeElement === el), true);
     await page.keyboard.press('ArrowRight'); await settle('info');
-    await nearY(await page.evaluate(() => document.querySelector('.event-view-viewport').getBoundingClientRect().top + scrollY - 104 + 650));
+    await nearY(await panelOrigin() + 650);
     await page.emulateMedia({reducedMotion:'no-preference'});
     if (process.env.UI_TRANSITIONS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.UI_TRANSITIONS_SCREENSHOT_DIR, `hhwx-event-tabs-${width}.png`)});
     console.log(`PASS ${width}px: independent scroll, initial delayed info, identity reset, reduced motion${width < 640 ? ', content swipe, cancellation, vertical and nested scrolling, control exclusions' : ''}`);

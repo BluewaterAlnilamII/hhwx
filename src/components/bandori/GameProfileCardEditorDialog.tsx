@@ -232,7 +232,6 @@ export default function GameProfileCardEditorDialog({
                   metadata={metadata}
                   bandId={bandId}
                   alt={t("thumbnailAlt", { cardName })}
-                  size="editor"
                   power={totalPower}
                 />
               </div>

@@ -4,7 +4,10 @@ import test from "node:test";
 import {
   buildBandoriCardAttributeIconUrl,
   buildBandoriCardBandIconUrl,
-  buildBandoriCardMasterRankIconUrl,
+  buildBandoriThumbnailMasterRankUrls,
+  buildBandoriThumbnailAttributeUrl,
+  buildBandoriThumbnailParameterUrl,
+  getBandoriThumbnailBandMark,
   buildBandoriCharacterIconUrl,
   buildBandoriFullCardFrameUrl,
   buildBandoriLegacyRarityCompositeUrl,
@@ -75,10 +78,18 @@ test("built-in resources preserve official fixed names", () => {
       buildBandoriCardBandIconUrl(18),
       "https://assets.example.test/bandori/res/icon/band_18.svg",
     );
-    assert.equal(
-      buildBandoriCardMasterRankIconUrl(),
-      "https://assets.example.test/bandori/res/icon/master.svg",
-    );
+    const atlases = "https://assets.example.test/bandori/resources/atlases";
+    assert.equal(buildBandoriThumbnailAttributeUrl("happy"), `${atlases}/menu-atlas/icon_attribute_happy.png`);
+    assert.equal(buildBandoriThumbnailParameterUrl(), `${atlases}/menu-atlas/bg_thumb_parameter.png`);
+    assert.deepEqual(getBandoriThumbnailBandMark(18), {
+      name: "bandmark_raiseasuilen", width: 44, height: 36, top: 7, url: `${atlases}/menu-atlas/bandmark_raiseasuilen.png`,
+    });
+    assert.equal(getBandoriThumbnailBandMark(999), null);
+    assert.equal(buildBandoriThumbnailMasterRankUrls(0), null);
+    assert.deepEqual(buildBandoriThumbnailMasterRankUrls(5), {
+      background: `${atlases}/menu-atlas/bg_masterrank.png`,
+      digit: `${atlases}/rank-number-atlas/masterrank_5.png`,
+    });
     assert.equal(
       buildBandoriLegacyRarityCompositeUrl(5),
       "https://assets.example.test/bandori/res/icon/star_5.png",

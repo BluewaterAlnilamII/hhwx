@@ -72,7 +72,7 @@ const mocks = {
 const bundle = await build({
   outfile: "app.js",
   absWorkingDir: root, bundle: true, write: false, platform: "browser", format: "esm", jsx: "automatic",
-  define: { "process.env": '{"NODE_ENV":"development"}' },
+  define: { "process.env": '{"NODE_ENV":"development","NEXT_PUBLIC_BANDORI_ASSET_CDN_BASE_URL":"https://assets.example.invalid"}' },
   stdin: {resolveDir: root, loader: "tsx", contents: `
     import {createRoot} from 'react-dom/client';
     import {NextIntlClientProvider} from 'next-intl';
@@ -108,6 +108,21 @@ const server = createServer((request, response) => {
 });
 await new Promise((done) => server.listen(0, "localhost", done));
 const browser = await chromium.launch({channel: process.env.PLAYWRIGHT_CHANNEL || "chrome", headless: true});
+async function checkStarLayout(card) {
+  const measured = await card.evaluate(el => {
+    const frame = el.getBoundingClientRect();
+    return [...el.querySelectorAll('[data-bandori-thumbnail-overlay="star"]')].map(img => {
+      const box = img.getBoundingClientRect();
+      const unit = frame.width / 180;
+      return [(box.left + box.width / 2 - frame.left) / unit, (box.top + box.height / 2 - frame.top) / unit, box.width / unit, box.height / unit];
+    });
+  });
+  assert.equal(measured.length, 4);
+  measured.forEach((actual, slot) => {
+    const expected = [20, 165 - slot * 26, 30.4, 30.4];
+    assert.ok(actual.every((value, axis) => Math.abs(value - expected[axis]) < 0.15), `star ${slot + 1}: ${actual}`);
+  });
+}
 try {
   for (const viewport of [{width: 1440, height: 1000}, {width: 390, height: 844}]) {
     const page = await browser.newPage({viewport, isMobile: viewport.width < 640, hasTouch: viewport.width < 640});
@@ -133,6 +148,7 @@ try {
     await picker.locator(':scope > .overflow-y-auto').evaluate((element) => { element.scrollTop = element.scrollHeight * 0.6; });
     await page.waitForFunction(() => [...document.querySelectorAll('[data-card-id]')].some((element) => Number(element.dataset.cardId) < 120));
     const buttons = picker.locator('[data-card-id]');
+    await checkStarLayout(buttons.first().locator('.bandori-card-thumbnail'));
     const cardId = await buttons.nth(Math.floor(await buttons.count() / 2)).getAttribute('data-card-id');
     assert.ok(Number(cardId) < 121, 'Selection comes from expanded results');
     const target = picker.locator(`[data-card-id="${cardId}"]`);
@@ -164,6 +180,7 @@ try {
       else await target.click();
       const editor = page.locator('[role="dialog"][data-state="open"]').nth(1);
       await editor.waitFor();
+      if (action === "cancel") await checkStarLayout(editor.locator('.bandori-card-thumbnail'));
       assert.equal(await page.locator('[role="dialog"][data-state="open"]').count(), 2, "Picker stays mounted during editing");
       if (action === "add") {
         await editor.getByRole("button", {name: messages.bandori.gameProfiles.cards.draftActions.add, exact: true}).click();

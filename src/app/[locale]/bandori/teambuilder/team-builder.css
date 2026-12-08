@@ -4,7 +4,8 @@
   --field-gap: .625rem;
 }
 .team-builder-inset { padding: .5rem .875rem; }
-.team-builder-step:focus-visible {
+[data-tab-panels][data-sliding] .team-builder-card-grid { visibility: hidden; }
+.team-builder-step-panel:focus-visible {
   outline: 2px solid var(--theme-color-focus-ring);
   outline-offset: -3px;
 }

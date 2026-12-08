@@ -42,7 +42,7 @@ character without a navigation link; Live2D playback belongs to a future page.
 
 ## Web Configuration
 
-Built-in card UI resources use stable, non-content-addressed paths that preserve the official game resource names. Full card frames are under `bandori/resources/images/card-frame/{resourceName}.png`; individual MenuAtlas sprites are under `bandori/resources/atlases/menu-atlas/{spriteName}.png`. These objects are extracted once from a JP base APK, published with a one-year immutable cache policy, and never discovered through a public index. The web app builds their URLs from a fixed allowlist and fails closed when the asset CDN is not configured; it does not fall back to Bestdori. Card renderers use the pre-existing vector overlays at `bandori/res/icon/band_{bandId}.svg`, `bandori/res/icon/{attribute}.svg`, and `bandori/res/icon/master.svg`; both thumbnails and full-card surfaces use SVG for the applicable band and attribute marks, while the master-rank badge is used where that overlay is rendered. The five composite rarity previews also remain unchanged at `bandori/res/icon/star_1.png` through `star_5.png`. These fixed legacy objects are served from owned R2 and never fetched from Bestdori at runtime.
+Built-in card UI resources use stable, non-content-addressed paths that preserve the official game resource names. Full card frames are under `bandori/resources/images/card-frame/{resourceName}.png`; individual MenuAtlas sprites are under `bandori/resources/atlases/menu-atlas/{spriteName}.png`. These objects are extracted once from a JP base APK, published with a one-year immutable cache policy, and never discovered through a public index. The web app builds their URLs from a fixed allowlist and fails closed when the asset CDN is not configured; it does not fall back to Bestdori. Square thumbnails follow the 180 × 180 game layout. MenuAtlas supplies the named band marks with atlas padding, attribute icons, stars, frame, `bg_thumb_parameter` and `bg_masterrank`. A positive Master Rank adds `bandori/resources/atlases/rank-number-atlas/masterrank_{rank}.png`. Where a list shows power it uses the game's sorting-value strip. HHWX also shows skill levels above one in a separate badge. Full card art and standalone controls keep their existing vector band and attribute marks. The five composite rarity previews also remain unchanged at `bandori/res/icon/star_1.png` through `star_5.png`. These fixed legacy objects are served from owned R2 and never fetched from Bestdori at runtime.
 
 The web app reads Bandori asset URLs from these environment variables:
 
@@ -181,7 +181,7 @@ bandori/resources/images/card-frame/{resourceName}.png
 bandori/resources/atlases/menu-atlas/{spriteName}.png
 ```
 
-Fixed legacy thumbnail vector overlays:
+Fixed legacy vector icon paths:
 
 ```text
 {CDN_BASE}/bandori/res/icon/band_{bandId}.svg
