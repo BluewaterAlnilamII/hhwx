@@ -45,6 +45,10 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
   let width = 0;
   let suppressClick = false;
   const hasNeighbor = (dx: number) => dx < 0 ? motion().index < count - 1 : motion().index > 0;
+  const positionAt = (origin: number, dx: number) => {
+    const delta = Math.max(-1, Math.min(1, dx / width));
+    return Math.max(0, Math.min(count - 1, origin - delta));
+  };
   const clear = () => {
     const id = pointer?.id;
     pointer = null;
@@ -83,23 +87,19 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
       bar.setPointerCapture(event.pointerId);
       width = viewport.getBoundingClientRect().width;
       pointer.origin = motion().index;
+      // Start where horizontal intent was confirmed, including when the browser batched the first moves.
+      pointer.x = event.clientX;
     }
-    const delta = Math.max(-1, Math.min(1, x / width));
-    motion().onProgress(Math.max(0, Math.min(count - 1, pointer.origin - delta)));
+    motion().onProgress(positionAt(pointer.origin, event.clientX - pointer.x));
   };
   const end = (event: PointerEvent) => {
     if (!pointer || pointer.id !== event.pointerId) return;
     const x = event.clientX - pointer.x;
-    const y = event.clientY - pointer.y;
     const origin = pointer.origin;
     clear();
     if (origin === null) return;
-    const startPage = Math.round(origin);
-    const change = event.type === "pointerup"
-      && Math.abs(x) >= Math.min(64, width * 0.2)
-      && Math.abs(x) > Math.abs(y) * 1.2;
-    const next = change ? Math.max(0, Math.min(count - 1, startPage + (x < 0 ? 1 : -1))) : startPage;
-    motion().onEnd(next);
+    const position = positionAt(origin, x);
+    motion().onEnd(event.type === "pointerup" && Math.abs(position - origin) > 0.5 ? Math.round(position) : origin);
   };
   const click = (event: MouseEvent) => {
     if (suppressClick && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }

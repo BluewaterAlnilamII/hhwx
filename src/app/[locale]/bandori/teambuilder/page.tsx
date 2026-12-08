@@ -31,6 +31,7 @@ import { parseBandoriSongsPageFilter } from "@/lib/bandori/songs/catalog";
 import BandoriPageShell from "../BandoriPageShell";
 import { useEventKeyboardViewport } from "../events/useEventKeyboardViewport";
 import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
+import StickyRow from "@/components/StickyRow";
 import { useSlidingTabs } from "@/hooks/useSlidingTabs";
 import "./team-builder.css";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
@@ -1735,7 +1736,7 @@ function StepPanel({ visible, children, className, footer, ...props }: Component
 function StepNavigation({ disabled = false, submitting = false }: { disabled?: boolean; submitting?: boolean }) {
   const t = useTranslations("bandori.teamBuilder.steps");
   return (
-    <header className="hhwx-page-tabs hhwx-panel -mb-px border-x border-t">
+    <StickyRow className="-mb-px"><header className="hhwx-page-tabs hhwx-panel border-x border-t">
       <Tabs.List asChild aria-labelledby="team-builder-title">
         <SectionTabs className="max-sm:justify-between max-sm:px-4">
           {STEPS.map((id, index) => (
@@ -1747,7 +1748,7 @@ function StepNavigation({ disabled = false, submitting = false }: { disabled?: b
           ))}
         </SectionTabs>
       </Tabs.List>
-    </header>
+    </header></StickyRow>
   );
 }
 

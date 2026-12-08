@@ -4,6 +4,7 @@ import { Activity, useId, useLayoutEffect, useRef, type ReactNode } from "react"
 import { useTranslations } from "next-intl";
 import { useHasOpenedTab } from "@/components/RetainedTab";
 import { SectionTab } from "@/components/SectionTabs";
+import StickyRow from "@/components/StickyRow";
 import { useSlidingTabs } from "@/hooks/useSlidingTabs";
 import type { EventTrackerView } from "./urlQuery";
 
@@ -15,8 +16,8 @@ export const getEventTabsCollapseProgress = (markerTop: number, headerBottom: nu
 function compactScrollOrigin(group: HTMLElement) {
   const marker = group.querySelector<HTMLElement>(".event-view-sentinel")!;
   const strip = group.querySelector<HTMLElement>(".event-view-tabs-bar")!;
-  const style = getComputedStyle(strip);
-  return marker.getBoundingClientRect().bottom + window.scrollY - parseFloat(style.top) - parseFloat(style.minHeight);
+  const top = parseFloat(getComputedStyle(strip.parentElement!).top);
+  return marker.getBoundingClientRect().bottom + window.scrollY - top - parseFloat(getComputedStyle(strip).minHeight);
 }
 
 export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, scrollKey, children }: {
@@ -52,14 +53,14 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
     const update = () => {
       frame = 0;
       const style = getComputedStyle(strip);
-      const top = parseFloat(style.top);
+      const top = parseFloat(getComputedStyle(strip.parentElement!).top);
       const markerBounds = marker.getBoundingClientRect();
       // Keep the shrinking bar's bottom aligned with its original position until fully compact.
       const progress = getEventTabsCollapseProgress(markerBounds.top, top,
         markerBounds.height,
         parseFloat(style.minHeight));
       // Scroll progress must not invalidate styles in the chart and information panels.
-      strip.style.setProperty("--event-tabs-progress", String(progress));
+      strip.parentElement!.style.setProperty("--event-tabs-progress", String(progress));
       root.toggleAttribute("data-stuck", markerBounds.top <= top);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -79,7 +80,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
 
   return <div ref={section} data-tab-swipe-surface="" className="event-view-section hhwx-panel border" data-planner-open={plannerOpen || undefined}>
     <span ref={sentinel} className="event-view-sentinel" aria-hidden />
-    <div ref={bar} role="tablist" aria-label={t("label")} className="hhwx-page-tabs event-view-tabs-bar hhwx-tab-weights">
+    <StickyRow className="event-tabs-slot"><div ref={bar} role="tablist" aria-label={t("label")} className="hhwx-page-tabs event-view-tabs-bar hhwx-tab-weights">
       <span className="event-view-indicator" data-tab-indicator="" aria-hidden />
       {views.map((view, index) => <SectionTab key={view} label={t(view)} id={`${id}-${view}`}
         aria-selected={value === view} aria-controls={`${id}-${view}-panel`} tabIndex={value === view ? 0 : -1}
@@ -92,7 +93,7 @@ export function EventViewTabs({ value, onChange, onPreviewChange, plannerOpen, s
           selectTab(views[next], true);
           bar.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus({ preventScroll: true });
         }} />)}
-    </div>
+    </div></StickyRow>
     <div data-tab-panels="" className="event-view-viewport">
       {/* Keep chart layout/effects intact; the tracker pauses its data work separately. */}
       {views.map(view => <div key={view} id={`${id}-${view}-panel`}

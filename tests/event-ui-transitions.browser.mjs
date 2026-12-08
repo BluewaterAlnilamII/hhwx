@@ -357,8 +357,9 @@ try {
       const offsets = () => page.locator('.event-view-panel[data-active=true], .event-view-indicator').evaluateAll(elements =>
         elements.map(el => el.getBoundingClientRect().left));
       const resting = await offsets();
-      for (const distance of [35, 100]) {
+      for (const distance of [35, 235]) {
         await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+        await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x - 10, y}]});
         await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x - distance, y}]});
         assert.deepEqual(await offsets(), resting, "Reduced-motion drag keeps the panel and indicator stationary");
         await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
@@ -523,10 +524,12 @@ try {
           await session.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{x:x+dx*i/6,y:y+dy*i/6}]});
           await page.waitForTimeout(16);
         }
+        const preview = await page.locator('.event-view-viewport[data-sliding]').count();
         await session.send('Input.dispatchTouchEvent', {type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+        return preview;
       };
-      await swipe(280, 350, -180); await settle('info'); await nearY(infoY);
-      await swipe(100, 350, 180); await settle('tracker'); await nearY(trackerY);
+      await swipe(280, 350, -245); await settle('info'); await nearY(infoY);
+      await swipe(100, 350, 245); await settle('tracker'); await nearY(trackerY);
       await swipe(280, 350, -35, 0, true); await settle('tracker'); await nearY(trackerY);
       await scrollDepth(0);
       await page.locator('.event-view-panel[data-active=true] [data-action]').tap();
@@ -552,8 +555,11 @@ try {
       assert.ok(await page.evaluate(() => scrollY) > trackerY + 80, 'vertical content gestures scroll the document');
       await scrollDepth(0);
       for (const selector of ['[data-chart-probe]', 'input', '[data-horizontal-scroll]']) {
-        const box = await page.locator('.event-view-panel[data-active=true]').locator(selector).boundingBox();
-        await swipe(box.x+Math.min(box.width-10,150),box.y+box.height/2,-100);
+        const control = page.locator('.event-view-panel[data-active=true]').locator(selector);
+        if (selector === 'input') await control.tap();
+        const box = await control.boundingBox();
+        assert.equal(await swipe(box.x+Math.min(box.width-10,150),box.y+box.height/2,-100), 0,
+          `Dragging on ${selector} leaves the tab panel stationary`);
         await settle('tracker');
       }
       assert.ok(await page.locator('[data-horizontal-scroll]').first().evaluate(el => el.scrollLeft) > 0, 'nested horizontal scroll remains native');

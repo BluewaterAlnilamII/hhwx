@@ -11,8 +11,8 @@ export function useReleasePageTabScroll(group: RefObject<HTMLElement | null>) {
 }
 
 export function getPageTabScrollOrigin(group: HTMLElement) {
-  const strip = group.querySelector<HTMLElement>(".hhwx-page-tabs")!;
-  return window.scrollY + group.getBoundingClientRect().top - parseFloat(getComputedStyle(strip).top);
+  const slot = group.querySelector<HTMLElement>(".hhwx-sticky-row")!;
+  return window.scrollY + group.getBoundingClientRect().top - parseFloat(getComputedStyle(slot).top);
 }
 
 export function getPageTabScrollTarget(origin: number, current: number, saved = 0) {

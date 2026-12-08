@@ -25,12 +25,14 @@ export default function AppChrome({ children }: AppChromeProps) {
 
   return (
     <SidebarDialog open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
-      <div className="relative flex min-h-screen min-h-svh flex-col">
+      <div className="relative flex min-h-screen min-h-svh flex-col pt-[var(--site-toolbar-height)]">
         <MusicPlayerHost />
-        <Toolbar
-          isSidebarOpen={isSidebarOpen}
-          onToggleSidebar={() => setIsSidebarOpen((currentValue) => !currentValue)}
-        />
+        <div className="pointer-events-none fixed inset-0 z-250 overflow-clip">
+          <Toolbar
+            isSidebarOpen={isSidebarOpen}
+            onToggleSidebar={() => setIsSidebarOpen((currentValue) => !currentValue)}
+          />
+        </div>
         <SectionSidebarShell onCloseMobileDrawer={() => setIsSidebarOpen(false)}>
           {children}
         </SectionSidebarShell>

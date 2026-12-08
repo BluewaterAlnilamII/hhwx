@@ -200,6 +200,10 @@ try {
       "the context starts directly below the result title, leaving the index column clear");
   }
   try {
+    // Give the touch fixture a second difficulty to distinguish a tap from an accidental selection during a swipe.
+    await page.route("**/api/bandori/master/music", route => route.fulfill({ json: { success:true, data: {
+      ...musicMaster, 1: { ...musicMaster[1], difficulty: { ...musicMaster[1].difficulty, 2: { playLevel:17 } } },
+    } } }), { times:1 });
     await page.goto(`${origin}/bandori/teambuilder`);
     const initialViewport = page.viewportSize();
     const calculator = page.locator("main.team-builder");
@@ -256,25 +260,55 @@ try {
     await page.setViewportSize({width:390,height:844});
     const touch = await page.context().newCDPSession(page);
     await touch.send("Emulation.setTouchEmulationEnabled", {enabled:true});
-    async function dragStep(from, delta, expected, { reduced = false, inspectPreview } = {}) {
+    const pageDrag = Math.ceil((await calculator.locator("[data-tab-panels]").boundingBox()).width * .6);
+    const finger = (type, point) => touch.send("Input.dispatchTouchEvent", {type, touchPoints: point ? [point] : []});
+    async function tapControl(control) {
+      await control.scrollIntoViewIfNeeded();
+      const {x,y,width,height} = await control.boundingBox();
+      await finger("touchStart", {x:x + width/2, y:y + height/2});
+      await finger("touchEnd");
+    }
+    async function dragStep(from, delta, expected, { reduced = false, native = false, inspectPreview } = {}) {
       await from.scrollIntoViewIfNeeded();
       const {x,y,width,height} = await from.boundingBox();
-      const start = {x:x+width/2,y:y+height/2};
+      const start = {x:x+width*(delta < 0 ? .75 : .25),y:y+height/2};
       const indicator = persistentHeader.locator("[data-tab-indicator]");
       const before = await indicator.boundingBox();
-      await touch.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[start]});
-      await touch.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:start.x+delta,y:start.y}]});
-      assert.equal(await calculator.locator("[data-tab-panels][data-sliding]").count(), reduced ? 0 : 1);
+      await finger("touchStart", start);
+      await finger("touchMove", {x:start.x + Math.sign(delta)*10, y:start.y});
+      assert.ok(Math.abs((await indicator.boundingBox()).x - before.x) < 1, "claiming the drag starts at the resting position");
+      await finger("touchMove", {x:start.x+delta,y:start.y});
+      assert.equal(await calculator.locator("[data-tab-panels][data-sliding]").count(), reduced || native ? 0 : 1);
       const during = await indicator.boundingBox();
-      assert.equal(Math.abs(during.x - before.x) > 1, !reduced, "the indicator follows the panel unless reduced motion is active");
+      assert.equal(Math.abs(during.x - before.x) > 1, !reduced && !native);
       await inspectPreview?.();
-      await touch.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+      await finger("touchEnd");
       await persistentHeader.getByRole("tab",{name:expected,exact:true,selected:true}).waitFor();
       await waitForStep();
     }
     const stepBar = persistentHeader.getByRole("tablist");
-    await dragStep(stepBar,-30,"活动");
-    for (const name of ["演出","歌曲","卡牌"]) await dragStep(stepBar,-90,name);
+    await dragStep(stepBar,-66,"活动");
+    for (const name of ["演出","歌曲"]) await dragStep(stepBar,-pageDrag,name);
+    const selectedDifficulty = calculator.getByRole("radio", {checked:true});
+    const previousDifficulty = await selectedDifficulty.inputValue();
+    const otherDifficulty = calculator.getByRole("radio", {checked:false}).first();
+    await dragStep(otherDifficulty, 66, "歌曲");
+    assert.equal(await selectedDifficulty.inputValue(), previousDifficulty, "dragging does not select the touched difficulty");
+    await tapControl(otherDifficulty);
+    assert.notEqual(await selectedDifficulty.inputValue(), previousDifficulty);
+    await dragStep(selectedDifficulty, pageDrag, "演出");
+    await openStep("歌曲");
+    await tapControl(calculator.getByRole("radio").and(page.locator(`[value="${previousDifficulty}"]`)));
+    const searchField = calculator.getByRole("searchbox");
+    await dragStep(searchField, pageDrag, "演出");
+    await openStep("歌曲");
+    await tapControl(searchField);
+    await page.keyboard.type("draft");
+    await dragStep(searchField, -45, "歌曲", {native:true});
+    assert.ok(await searchField.evaluate(el => el === document.activeElement));
+    assert.equal(await searchField.inputValue(), "draft");
+    await searchField.fill("");
+    await dragStep(stepBar,-pageDrag,"卡牌");
     const cardTab = persistentHeader.getByRole("tab", {name:"卡牌", exact:true});
     const cardPanel = page.locator(`[id="${await cardTab.getAttribute("aria-controls")}"]`);
     await cardPanel.getByRole("button", {name:/Fixture CN/}).click();
@@ -308,12 +342,12 @@ try {
     const songY = await page.evaluate(() => { scrollTo(0, 120); return scrollY; });
     assert.ok(songY > 40);
     const songHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-    await dragStep(stepBar, -90, "卡牌", {inspectPreview: async () => {
+    await dragStep(stepBar, -pageDrag, "卡牌", {inspectPreview: async () => {
       assert.deepEqual(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight]), [songY, songHeight],
         "the card preview keeps the song's document height and vertical position");
     }});
     assert.equal(await page.evaluate(() => scrollY), cardY);
-    await dragStep(stepBar, 90, "歌曲", {inspectPreview: assertPinned});
+    await dragStep(stepBar, pageDrag, "歌曲", {inspectPreview: assertPinned});
     await assertPinned();
     assert.equal(await page.evaluate(() => scrollY), songY);
     await openStep("卡牌");
@@ -325,7 +359,7 @@ try {
       assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
     }});
     assert.equal(await tiles.first().evaluate((current, original) => current === original, tile), true);
-    await dragStep(stepBar,-90,"计算");
+    await dragStep(stepBar,-pageDrag,"计算");
     const retainedCardSlots = async () => {
       await cardPanel.locator("[data-reading-row]").first().waitFor({state:"attached"});
       assert.equal(await cardPanel.locator("[data-reading-row]").count(), ownedSlots);
@@ -334,16 +368,16 @@ try {
       assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
     };
     await dragStep(stepBar,30,"计算",{inspectPreview:retainedCardSlots});
-    await dragStep(calculator.locator(".team-builder-summary"),90,"卡牌",{inspectPreview:retainedCardSlots});
+    await dragStep(calculator.locator(".team-builder-summary"),pageDrag,"卡牌",{inspectPreview:retainedCardSlots});
     await tiles.nth(count - 1).waitFor();
     assert.equal(await tiles.first().evaluate((current, original) => current === original, tile), true);
     await tile.dispose();
     assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
     await cardPanel.getByRole("button", {name:"清除所有临时卡牌"}).click();
-    for (const name of ["歌曲","演出","活动"]) await dragStep(stepBar,90,name);
+    for (const name of ["歌曲","演出","活动"]) await dragStep(stepBar,pageDrag,name);
     await page.emulateMedia({reducedMotion:"reduce"});
-    await dragStep(stepBar,-90,"演出",{reduced:true});
-    await dragStep(stepBar,90,"活动",{reduced:true});
+    await dragStep(stepBar,-pageDrag,"演出",{reduced:true});
+    await dragStep(stepBar,pageDrag,"活动",{reduced:true});
     await openStep("卡牌");
     await tiles.first().waitFor();
     await page.emulateMedia({reducedMotion:"no-preference"});
@@ -372,10 +406,10 @@ try {
       return { song: row.value, top: row.getBoundingClientRect().top, list: el.scrollTop, page: scrollY };
     });
     assert.equal(reading.list, 500);
-    await dragStep(list.locator(`[value="${reading.song}"]`), -90, "卡牌");
+    await dragStep(list.locator(`[value="${reading.song}"]`), -pageDrag, "卡牌");
     const cardAction = cardPanel.getByRole("button", {name:"排除卡牌", exact:true}).first();
     await cardAction.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
-    await dragStep(cardAction, 90, "歌曲");
+    await dragStep(cardAction, pageDrag, "歌曲");
     assert.equal(await query.inputValue(), "Swipe fixture");
     assert.deepEqual(await list.evaluate((el, song) => ({
       top: el.querySelector(`[value="${song}"]`).getBoundingClientRect().top, list: el.scrollTop, page: scrollY,
@@ -961,7 +995,8 @@ try {
       const y = box.y + box.height / 2;
       const searches = await page.evaluate(() => window.searches.length);
       await finger("touchStart", {x:40,y});
-      await finger("touchMove", {x:115,y});
+      await finger("touchMove", {x:50,y});
+      await finger("touchMove", {x:260,y});
       await finger("touchEnd");
       // Hold the outgoing frame while the real button is still on screen.
       const point = await button.evaluate(el => {
@@ -970,7 +1005,7 @@ try {
         if (!animations.length) throw new Error("Expected an outgoing slide");
         animations.forEach(animation => animation.pause());
         const bounds = el.getBoundingClientRect();
-        return {x:bounds.x + bounds.width / 2, y:bounds.y + bounds.height / 2};
+        return {x:(bounds.left + Math.min(innerWidth, bounds.right)) / 2, y:bounds.y + bounds.height / 2};
       });
       assert.ok(point.x > 0 && point.x < 390);
       await finger("touchStart", point);
@@ -1008,7 +1043,7 @@ try {
         const badges = [...row.querySelectorAll("article > span")];
         const leader = badges.find(badge => badge.textContent === "队长");
         const box = leader.getBoundingClientRect();
-        const stickyTop = parseFloat(getComputedStyle(strip.closest("header")).top);
+        const stickyTop = document.querySelector(".hhwx-site-toolbar").getBoundingClientRect().bottom;
         scrollTo({top: scrollY + box.top + box.height / 2 - stickyTop - strip.clientHeight / 2, behavior:"instant"});
         await new Promise(resolve => requestAnimationFrame(resolve));
         const bar = strip.getBoundingClientRect();

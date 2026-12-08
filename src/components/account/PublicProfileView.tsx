@@ -1,4 +1,6 @@
 "use client";
+
+import StickyRow from "@/components/StickyRow";
 import { RetainedTab } from "@/components/RetainedTab";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -114,13 +116,13 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
     <ProfileHeader profile={profile} ownProfile={profile.isOwner ? ownProfile : null} degree={degree} onAccountChange={updateAccount} saving={Boolean(cover.pending)} onSave={value => cover.save(value, "cover")} onSaveSignature={saveSignature} feedback={cover.feedbackFor("cover")} />
     <div className={styles.columns}>
       <div ref={root} className={styles.main}>
-        <SectionTabs className="hhwx-page-tabs" aria-label={t("navigation")}>
+        <StickyRow><SectionTabs className="hhwx-page-tabs" aria-label={t("navigation")}>
           {tabs.map((name, index) => <SectionTab key={name} label={t(name)} id={`profile-tab-${name}`} aria-selected={selectedTab === name} aria-controls={`profile-panel-${name}`} tabIndex={selectedTab === name ? 0 : -1}
             onClick={e => selectTab(name, e.detail === 0)} onKeyDown={e => {
               const next = e.key === "ArrowRight" ? (index + 1) % tabs.length : e.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
               if (next >= 0) { e.preventDefault(); selectTab(tabs[next], true); document.getElementById(`profile-tab-${tabs[next]}`)?.focus({preventScroll: true}); }
             }}>{index === 0 && <SectionTabIndicator />}</SectionTab>)}
-        </SectionTabs>
+        </SectionTabs></StickyRow>
         <div data-tab-panels>
           <div id="profile-panel-home" role="tabpanel" aria-labelledby="profile-tab-home" className={styles.panel} data-empty="true" inert={selectedTab !== "home"} aria-hidden={selectedTab !== "home"} hidden={!isVisible("home")}>
             <ProfileFavorites profile={profile} viewerId={viewerId} homeVisible={selectedTab === "home"} editable={profile.isOwner && !ownProfileError && ownProfile?.emailVerified} />
