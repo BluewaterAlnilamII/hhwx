@@ -44,7 +44,7 @@
 .menu button{display:block;width:100%;padding:8px 12px;font-size:13px;text-align:left;border-radius:4px;white-space:nowrap}
 .mobileInfo{display:none}
 .columns{display:grid;grid-template-columns:minmax(0,1fr) 256px;gap:24px;margin-top:20px;align-items:start}
-.main{min-width:0;container-type:inline-size}
+.main{min-width:0;container-type:inline-size;--profile-tabs-bottom:calc(var(--site-toolbar-height) + var(--page-tab-height))}
 .panel{background:var(--theme-color-panel-background);padding:16px;margin-top:12px}
 .panel[data-empty=true]:empty{display:none}
 .sidebar{background:var(--theme-color-panel-background);padding:16px}

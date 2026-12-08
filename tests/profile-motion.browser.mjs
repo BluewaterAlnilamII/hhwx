@@ -52,6 +52,9 @@ try {
     });
     await page.goto(origin + "/user/" + uid, { waitUntil: "domcontentloaded" });
     const row = page.locator("li[data-song]").first();
+    const tabs = page.locator(".hhwx-page-tabs");
+    await tabs.waitFor();
+    assert.equal((await tabs.boundingBox()).height, width < 1280 ? 44 : 50);
     const more = row.locator("[aria-haspopup=dialog]");
     const menu = page.locator("[data-song-menu]");
     await row.waitFor({ timeout: 60000 });
@@ -109,10 +112,11 @@ try {
           const active = strip.querySelector('[aria-selected=true]').id.replace("profile-tab-", "");
           const skipsDetails = active !== name && active !== "details" && name !== "details";
           const details = document.getElementById("profile-panel-details");
+          const skippedContent = details.firstElementChild;
           const panels = document.querySelector("[data-tab-panels]");
           const sample = () => {
             if (skipsDetails) {
-              if (!details.hidden || details.childElementCount) throw new Error("A direct tap mounted the skipped details panel");
+              if (!details.hidden || details.firstElementChild !== skippedContent) throw new Error("A direct tap changed the skipped details panel");
               const a = document.getElementById("profile-panel-home").getBoundingClientRect();
               const b = document.getElementById("profile-panel-settings").getBoundingClientRect();
               if (a.width && b.width && Math.abs(Math.abs(a.left - b.left) - panels.clientWidth) > 2)
@@ -139,7 +143,7 @@ try {
       await page.touchscreen.tap(detailsTab.x + detailsTab.width / 2, detailsTab.y + detailsTab.height / 2);
       await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
       await selected("settings");
-      assert.equal(await page.locator("#profile-panel-details").evaluate(el => el.childElementCount), 0);
+      assert.ok(await page.locator("#profile-panel-details").evaluate(el => el.hidden && el.childElementCount > 0));
       await page.locator(tab("details")).tap();
       await page.locator("#profile-panel-details section").first().waitFor();
       await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
@@ -161,8 +165,8 @@ try {
         const y = bar.y + bar.height / 2;
         await page.locator(tab("settings")).tap();
         await drag(80, y, 190, 0, async () => {
-          assert.equal(await page.locator("#profile-panel-details").evaluate(el => el.childElementCount), 0,
-            "Dragging back during a direct jump keeps the skipped tab unmounted");
+          assert.ok(await page.locator("#profile-panel-details").evaluate(el => el.hidden && el.childElementCount > 0),
+            "Dragging during a direct jump leaves the previously visited panel hidden");
         });
         await page.waitForFunction(() => !document.querySelector("[data-tab-panels][data-sliding]"));
         await selected("settings");
@@ -413,6 +417,14 @@ try {
         const reading = page.locator('li[data-song="30"]');
         await reading.waitFor();
         await reading.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
+        const sticky = await page.evaluate(() => {
+          const strip = document.querySelector(".hhwx-page-tabs").getBoundingClientRect();
+          return { toolbar: document.querySelector("header").getBoundingClientRect().bottom,
+            tabTop: strip.top, tabBottom: strip.bottom,
+            heading: document.querySelector("[data-collection=songs] [data-collection-heading]").getBoundingClientRect().top };
+        });
+        assert.equal(sticky.tabTop, sticky.toolbar);
+        assert.equal(sticky.heading, sticky.tabBottom, "the collection heading is visible directly below the profile tabs");
         const before = await reading.boundingBox();
         await drag(235, before.y + before.height / 2, -150, 0);
         await selected("details");

@@ -13,8 +13,10 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, inputLab
   help: ReactNode; inputLabel?: string; trailingAction?: ReactNode; stackedActions?: boolean; onQueryChange: (query: string) => void; onClear: () => void;
 }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const appliedQuery = useRef(query);
   useEffect(() => {
-    if (searchInputRef.current) searchInputRef.current.value = query;
+    if (searchInputRef.current && appliedQuery.current !== query) searchInputRef.current.value = query;
+    appliedQuery.current = query;
   }, [query]);
   return (
     <div className={cn("hhwx-catalog-search-toolbar flex flex-col gap-2", !stackedActions && "sm:flex-row sm:items-center sm:gap-3")}>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getEventTabsCollapseProgress, getEventViewScrollTarget } from "../src/app/[locale]/bandori/events/EventViewTabs.tsx";
+import { getEventTabsCollapseProgress } from "../src/app/[locale]/bandori/events/EventViewTabs.tsx";
+import { getPageTabScrollTarget } from "../src/hooks/usePageTabScroll.ts";
 import { bindTabSwipe } from "../src/lib/bind-tab-swipe.ts";
 
 function tabs(context, value = "tracker", mobile = true) {
@@ -10,7 +11,7 @@ function tabs(context, value = "tracker", mobile = true) {
   const positions = [];
   const endings = [];
   const bar = {
-    ownerDocument: { defaultView: { matchMedia: () => ({ matches: mobile }) } },
+    ownerDocument: { defaultView: { innerWidth: 390, matchMedia: () => ({ matches: mobile }) } },
     getBoundingClientRect: () => ({ width: 360 }),
     setPointerCapture: id => captures.add(id),
     hasPointerCapture: id => captures.has(id),
@@ -19,7 +20,7 @@ function tabs(context, value = "tracker", mobile = true) {
     removeEventListener: type => listeners.delete(type),
   };
   const motion = {
-    onStart: () => value === "info" ? 1 : 0,
+    index: value === "info" ? 1 : 0,
     onProgress: position => positions.push(position),
     onEnd: index => {
       const view = ["tracker", "info"][index];
@@ -57,6 +58,21 @@ test("swiping back selects tracking; swiping past either edge does not wrap", co
     const t = tabs(context, value);
     t.emit("pointerdown"); t.emit("pointermove", { clientX: x }); t.emit("pointerup", { clientX: x });
     assert.deepEqual(t.changes, expected);
+    if (!expected.length) {
+      assert.deepEqual(t.positions, [], "an outward drag never starts a preview");
+      assert.equal(t.emit("click", { detail: 1 }).prevented, true, "dragging over a control does not activate it");
+    }
+  }
+});
+
+test("gestures from the browser's edges leave history navigation available", context => {
+  for (const [view, start, end] of [["info", 11, 150], ["tracker", 380, 220]]) {
+    const t = tabs(context, view);
+    t.emit("pointerdown", { clientX: start });
+    t.emit("pointermove", { clientX: end });
+    t.emit("pointerup", { clientX: end });
+    assert.deepEqual(t.positions, []);
+    assert.deepEqual(t.changes, []);
   }
 });
 
@@ -115,17 +131,18 @@ test("desktop, mouse drags, and gestures without a start cannot switch views", c
 });
 
 test("tab positions keep the shared heading in place and never restore above sticky tabs", () => {
-  assert.equal(getEventViewScrollTarget(300, 900), 300);
-  assert.equal(getEventViewScrollTarget(300, 100), 100);
-  assert.equal(getEventViewScrollTarget(300, 900, 450), 750);
-  assert.equal(getEventViewScrollTarget(350, 100, 450), 100);
-  assert.equal(getEventViewScrollTarget(150, 600, -250), 150);
-  assert.equal(getEventViewScrollTarget(300, 900, 0), 300);
-  assert.equal(getEventViewScrollTarget(300, 0, 450), 0);
-  assert.equal(getEventViewScrollTarget(300, 299, 450), 299);
-  assert.equal(getEventViewScrollTarget(300, 300, 450), 750);
-  assert.equal(getEventViewScrollTarget(300.4, 300, 450), 750.4);
-  assert.equal(getEventViewScrollTarget(300.4, 299, 450), 299);
+  assert.equal(getPageTabScrollTarget(300, 900), 300);
+  assert.equal(getPageTabScrollTarget(300, 100), 100);
+  assert.equal(getPageTabScrollTarget(300, 900, 450), 750);
+  assert.equal(getPageTabScrollTarget(350, 100, 450), 100);
+  assert.equal(getPageTabScrollTarget(150, 600, -250), 150);
+  assert.equal(getPageTabScrollTarget(300, 900, 0), 300);
+  assert.equal(getPageTabScrollTarget(300, 0, 450), 0);
+  assert.equal(getPageTabScrollTarget(300, 299, 450), 299);
+  assert.equal(getPageTabScrollTarget(300, 300, 450), 750);
+  assert.equal(getPageTabScrollTarget(300.4, 300, 450), 750.4);
+  assert.equal(getPageTabScrollTarget(300.4, 299, 450), 299);
+  assert.equal(getPageTabScrollTarget(300.375, 900), 301);
 });
 
 test("page zoom leaves horizontal panning to the browser", context => {

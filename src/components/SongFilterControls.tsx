@@ -11,7 +11,11 @@ type SongFilterState<S extends string> = {
 function LevelInput({ label, value, onCommit, inputRef }: {
   label: string; value: number | null; onCommit: (value: number | null) => void; inputRef: RefObject<HTMLInputElement | null>;
 }) {
-  useEffect(() => { if (inputRef.current) inputRef.current.value = value === null ? "" : String(value); }, [value, inputRef]);
+  const appliedValue = useRef(value);
+  useEffect(() => {
+    if (inputRef.current && appliedValue.current !== value) inputRef.current.value = value === null ? "" : String(value);
+    appliedValue.current = value;
+  }, [value, inputRef]);
   const commit = () => {
     const raw = inputRef.current?.value ?? "";
     const number = Number(raw);

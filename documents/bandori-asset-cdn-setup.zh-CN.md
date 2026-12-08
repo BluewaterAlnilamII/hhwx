@@ -37,7 +37,7 @@ Live2D 播放由后续页面承担。
 
 ## Web 配置
 
-卡牌 UI 内建资源使用稳定、非内容寻址路径，并保留游戏原始资源名。完整卡框位于 `bandori/resources/images/card-frame/{resourceName}.png`，独立 MenuAtlas sprite 位于 `bandori/resources/atlases/menu-atlas/{spriteName}.png`。这些对象只从 JP base APK 一次性提取，使用一年 `immutable` 缓存发布，不通过公开 index 发现。Web 应用按固定 allowlist 组装 URL；未配置资源 CDN 时失败关闭，不回退 Bestdori。卡牌渲染组件使用已有的矢量叠层：`bandori/res/icon/band_{bandId}.svg`、`bandori/res/icon/{attribute}.svg` 与 `bandori/res/icon/master.svg`；缩略图和完整卡面均使用对应的 SVG 乐团与属性标记，Master 标记则在需要显示该叠层的位置使用。五张组合稀有度预览也保持不变，仍位于 `bandori/res/icon/star_1.png` 至 `star_5.png`。这些固定遗留对象由自有 R2 提供，运行时不会请求 Bestdori。
+卡牌 UI 内建资源使用稳定、非内容寻址路径，并保留游戏原始资源名。完整卡框位于 `bandori/resources/images/card-frame/{resourceName}.png`，独立 MenuAtlas sprite 位于 `bandori/resources/atlases/menu-atlas/{spriteName}.png`。这些对象只从 JP base APK 一次性提取，使用一年 `immutable` 缓存发布，不通过公开 index 发现。Web 应用按固定 allowlist 组装 URL；未配置资源 CDN 时失败关闭，不回退 Bestdori。方形缩略图按游戏的 180 × 180 画布绘制。乐团标记使用按团名区分的原图并还原图集留白。属性、星星、卡框、数值底条 `bg_thumb_parameter` 和 Master Rank 底图 `bg_masterrank` 都来自 MenuAtlas。Master Rank 大于零时再叠加 `bandori/resources/atlases/rank-number-atlas/masterrank_{rank}.png`。展示综合力的列表使用游戏的排序数值栏。站内额外的技能等级仍在大于 1 时单独显示。完整卡面和独立控件继续使用现有乐团与属性矢量标记。五张组合稀有度预览也保持不变，仍位于 `bandori/res/icon/star_1.png` 至 `star_5.png`。这些固定遗留对象由自有 R2 提供，运行时不会请求 Bestdori。
 
 Web 应用从以下环境变量读取 Bandori 资源 URL：
 
@@ -176,7 +176,7 @@ bandori/resources/images/card-frame/{resourceName}.png
 bandori/resources/atlases/menu-atlas/{spriteName}.png
 ```
 
-固定的遗留缩略图矢量叠层：
+固定的遗留矢量图标路径：
 
 ```text
 {CDN_BASE}/bandori/res/icon/band_{bandId}.svg

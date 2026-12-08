@@ -1,4 +1,4 @@
-.collections { --gap: 4px; --heading-space: 10px; position: relative; }
+.collections { --gap: 4px; --heading-space: 4px; position: relative; }
 .collections:has(.module) { margin-top: calc(-1 * var(--heading-space)); }
 .module + .module { border-top: 1px solid var(--theme-color-border-subtle); margin-top: 24px; padding-top: calc(20px - var(--heading-space)); }
 .heading { display: flex; align-items: flex-start; gap: 8px; }
@@ -72,11 +72,11 @@
 .dividerTicks i { width: 4px; height: 7px; border: 1px solid currentColor; border-radius: 1px; }
 .dividerTicks i[data-filled=true] { background: currentColor; }
 .more { display: flex; width: fit-content; min-height: 44px; margin: 4px auto 0; padding-inline: 8px; align-items: center; gap: 4px; font-size: 13px; color: var(--theme-color-action-secondary-foreground); }
-.scrollStart { display: block; width: 1px; height: 1px; margin-bottom: -1px; scroll-margin-top: 70px; pointer-events: none; }
+.scrollStart { display: block; width: 1px; height: 1px; margin-bottom: -1px; scroll-margin-top: calc(var(--profile-tabs-bottom) + 11px); pointer-events: none; }
 [data-collection-heading].heading {
   --heading-inset: 16px;
-  position: sticky; top: 59px; z-index: 8;
-  min-height: calc(36px + 2 * var(--heading-space)); margin: 0 calc(-1 * var(--heading-inset));
+  position: sticky; top: var(--profile-tabs-bottom); z-index: 8;
+  min-height: calc(36px + 2 * var(--heading-space)); margin: 0 calc(-1 * var(--heading-inset)) 6px;
   padding: var(--heading-space) var(--heading-inset);
   background: var(--theme-color-panel-background);
 }

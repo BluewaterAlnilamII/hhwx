@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { observeWindowOffset, useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useListReadingPosition } from "@/hooks/useListReadingPosition";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
@@ -50,25 +50,15 @@ export function BandoriCardGridActions({ remainingCount, batchSize, onShowMore, 
   );
 }
 
+function subscribeToDesktopBreakpoint(listener: () => void) {
+  const query = window.matchMedia(TAILWIND_SM_MEDIA_QUERY);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
 function useDesktopBreakpoint() {
-  const [isDesktop, setIsDesktop] = useState(() => (
-    typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && window.matchMedia(TAILWIND_SM_MEDIA_QUERY).matches
-  ));
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia(TAILWIND_SM_MEDIA_QUERY);
-    const update = (event: MediaQueryListEvent) => setIsDesktop(event.matches);
-    mediaQuery.addEventListener("change", update);
-    return () => mediaQuery.removeEventListener("change", update);
-  }, []);
-
-  return isDesktop;
+  return useSyncExternalStore(subscribeToDesktopBreakpoint,
+    () => window.matchMedia(TAILWIND_SM_MEDIA_QUERY).matches, () => false);
 }
 
 function useElementWidth() {
@@ -256,6 +246,11 @@ function WindowVirtualizedBandoriCardGrid<T>({
   });
   const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
     count: rowCount,
+    observeElementOffset: (instance, onChange) => {
+      // On tab reveal the shared window may have scrolled while this grid was suspended.
+      onChange(window.scrollY, false);
+      return observeWindowOffset(instance, onChange);
+    },
     estimateSize: () => rowHeight,
     overscan,
     scrollMargin,

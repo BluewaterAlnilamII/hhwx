@@ -1,4 +1,5 @@
 "use client";
+import { RetainedTab } from "@/components/RetainedTab";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { SectionTab, SectionTabIndicator, SectionTabs } from "@/components/SectionTabs";
@@ -113,7 +114,7 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
     <ProfileHeader profile={profile} ownProfile={profile.isOwner ? ownProfile : null} degree={degree} onAccountChange={updateAccount} saving={Boolean(cover.pending)} onSave={value => cover.save(value, "cover")} onSaveSignature={saveSignature} feedback={cover.feedbackFor("cover")} />
     <div className={styles.columns}>
       <div ref={root} className={styles.main}>
-        <SectionTabs aria-label={t("navigation")}>
+        <SectionTabs className="hhwx-page-tabs" aria-label={t("navigation")}>
           {tabs.map((name, index) => <SectionTab key={name} label={t(name)} id={`profile-tab-${name}`} aria-selected={selectedTab === name} aria-controls={`profile-panel-${name}`} tabIndex={selectedTab === name ? 0 : -1}
             onClick={e => selectTab(name, e.detail === 0)} onKeyDown={e => {
               const next = e.key === "ArrowRight" ? (index + 1) % tabs.length : e.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -125,7 +126,7 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
             <ProfileFavorites profile={profile} viewerId={viewerId} homeVisible={selectedTab === "home"} editable={profile.isOwner && !ownProfileError && ownProfile?.emailVerified} />
           </div>
           {tabs.includes("details") && <div id="profile-panel-details" role="tabpanel" aria-labelledby="profile-tab-details" className={styles.panel} inert={selectedTab !== "details"} aria-hidden={selectedTab !== "details"} hidden={!isVisible("details")}>
-            {isVisible("details") && (needsTitleCatalog && !catalog
+            <RetainedTab visible={isVisible("details")}>{needsTitleCatalog && !catalog
               ? (catalogError ? <LoadingError className="min-h-40" onRetry={refreshCatalog} /> : <LoadingIndicator label={commonT("states.loading")} className="min-h-40" />)
               : profile.bindings.map(account => {
               const groups = groupProfileDegrees(account, degreesByServer.get(account.server)!);
@@ -139,11 +140,11 @@ function ProfilePage({ publicUid, viewerId }: { publicUid: number; viewerId: str
                   </div> : null)}
                 </div>}
               </section>;
-            }))}
+            })}</RetainedTab>
           </div>}
           {profile.isOwner && <div id="profile-panel-settings" role="tabpanel" aria-labelledby="profile-tab-settings" className={styles.panel} inert={selectedTab !== "settings"} aria-hidden={selectedTab !== "settings"} hidden={!isVisible("settings")}>
-            {isVisible("settings") && profile.preferences && (ownProfileError ? <LoadingError onRetry={() => { void retryOwnProfile(); }} /> : !ownProfile ? <LoadingIndicator label={commonT("states.loading")} /> :
-              <ProfileSettings preferences={profile.preferences} readOnly={!ownProfile.emailVerified} modules={modules} accounts={accounts} />)}
+            <RetainedTab visible={isVisible("settings")}>{profile.preferences && (ownProfileError ? <LoadingError onRetry={() => { void retryOwnProfile(); }} /> : !ownProfile ? <LoadingIndicator label={commonT("states.loading")} /> :
+              <ProfileSettings preferences={profile.preferences} readOnly={!ownProfile.emailVerified} modules={modules} accounts={accounts} />)}</RetainedTab>
           </div>}
         </div>
       </div>

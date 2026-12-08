@@ -30,7 +30,7 @@ export function lockTabControls(root: HTMLElement) {
 }
 
 export type TabSwipeMotion = {
-  onStart: () => number;
+  index: number;
   onProgress: (position: number) => void;
   onEnd: (index: number) => void;
 };
@@ -44,6 +44,7 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
   let pointer: { id: number; x: number; y: number; origin: number | null } | null = null;
   let width = 0;
   let suppressClick = false;
+  const hasNeighbor = (dx: number) => dx < 0 ? motion().index < count - 1 : motion().index > 0;
   const clear = () => {
     const id = pointer?.id;
     pointer = null;
@@ -64,6 +65,7 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
     if (isLocked()) return;
     const view = bar.ownerDocument.defaultView;
     if (event.pointerType === "mouse" || !view?.matchMedia("(max-width: 1279px)").matches
+      || event.clientX < 20 || event.clientX > view.innerWidth - 20
       || (view.visualViewport?.scale ?? 1) > 1) return;
     if (typeof Element !== "undefined" && event.target instanceof Element && ignore(event.target, bar, event)) return;
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: null };
@@ -77,11 +79,13 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
       if (Math.max(Math.abs(x), Math.abs(y)) < 8) return;
       if (Math.abs(x) <= Math.abs(y) * 1.2) { clear(); return; }
       suppressClick = true;
+      if (!hasNeighbor(x)) { clear(); return; }
       bar.setPointerCapture(event.pointerId);
       width = viewport.getBoundingClientRect().width;
-      pointer.origin = motion().onStart();
+      pointer.origin = motion().index;
     }
-    motion().onProgress(Math.max(0, Math.min(count - 1, pointer.origin - x / width)));
+    const delta = Math.max(-1, Math.min(1, x / width));
+    motion().onProgress(Math.max(0, Math.min(count - 1, pointer.origin - delta)));
   };
   const end = (event: PointerEvent) => {
     if (!pointer || pointer.id !== event.pointerId) return;
@@ -104,9 +108,10 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
   // Cancel only a claimed horizontal gesture; descendants retain native scrolling and pinch zoom.
   const touchMove = (event: TouchEvent) => {
     if (!pointer || event.touches.length !== 1) return;
-    const x = Math.abs(event.touches[0].clientX - pointer.x);
+    const dx = event.touches[0].clientX - pointer.x;
+    const x = Math.abs(dx);
     const y = Math.abs(event.touches[0].clientY - pointer.y);
-    if (event.cancelable && (pointer.origin !== null || (x >= 8 && x > y * 1.2))) event.preventDefault();
+    if (event.cancelable && (pointer.origin !== null || (x >= 8 && x > y * 1.2 && hasNeighbor(dx)))) event.preventDefault();
   };
   bar.addEventListener("pointerdown", down);
   bar.addEventListener("pointermove", move);

@@ -1,8 +1,9 @@
 "use client";
+import { useHasOpenedTab } from "@/components/RetainedTab";
 
 import Heading from "@/components/Heading";
 import { BandoriParameterSelect } from "@/components/bandori/BandoriParameterControls";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useId, useMemo, useState } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { FilterToggle } from "@/components/FilterControls";
@@ -33,6 +34,7 @@ import {
 const EXCLUDED_PROFILE_CARD_INITIAL_VISIBLE_COUNT = 60;
 const EXCLUDED_PROFILE_CARD_VISIBLE_INCREMENT = 60;
 export type TeamBuilderCardPreferencesPanelProps = {
+  isSettled: boolean;
   collection: BandoriProfileCardEntryCollection;
   profileCards: UserGameProfileCardRecord[];
   preferences: TeamBuilderCardPreferences;
@@ -53,6 +55,7 @@ export type TeamBuilderCardPreferencesPanelProps = {
 };
 
 export default function TeamBuilderCardPreferencesPanel({
+  isSettled,
   collection,
   profileCards,
   preferences,
@@ -71,6 +74,9 @@ export default function TeamBuilderCardPreferencesPanel({
   onToggleExcludedCard,
   onBulkSetExcludedCards,
 }: TeamBuilderCardPreferencesPanelProps) {
+  // Let the tab finish its synchronous handoff before mounting the incoming card tiles.
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const showCards = useHasOpenedTab(useDeferredValue(isSettled));
   const locale = useLocale() as AppLocale;
   const preferredServer = useBandoriPreferredServer();
   const t = useTranslations("bandori.teamBuilder.preferences");
@@ -82,7 +88,6 @@ export default function TeamBuilderCardPreferencesPanel({
     () => new Set(preferences.excludedCardIds),
     [preferences.excludedCardIds],
   );
-  const [isExcludedFilterPanelOpen, setIsExcludedFilterPanelOpen] = useState(false);
   const [visibleExcludedProfileCardState, setVisibleExcludedProfileCardState] = useState({
     key: "",
     count: EXCLUDED_PROFILE_CARD_INITIAL_VISIBLE_COUNT,
@@ -254,8 +259,8 @@ export default function TeamBuilderCardPreferencesPanel({
           <div role="status" aria-live="polite" className="rounded-xl bg-[var(--theme-color-semantic-warning-background)] p-3 text-sm font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{temporaryCardActionNotice}</div>
         ) : null}
         {temporaryCardEntries.length > 0 ? (
-          <div className="grid justify-center gap-[6px] grid-cols-[repeat(auto-fill,56px)] sm:grid-cols-[repeat(auto-fill,76px)]">
-            {temporaryCardEntries.map((entry) => (
+          <div className="team-builder-card-grid grid justify-center gap-[6px] grid-cols-[repeat(auto-fill,56px)] sm:grid-cols-[repeat(auto-fill,76px)]">
+            {temporaryCardEntries.map((entry) => showCards ? (
               <BandoriCardTile
                 interaction={{
                   kind: "action",
@@ -272,7 +277,7 @@ export default function TeamBuilderCardPreferencesPanel({
                 skillEffectLanguageTag={entry.skillEffectLanguageTag}
                 size="compact"
               />
-            ))}
+            ) : <span key={entry.card.instanceId} className="size-(--bandori-compact-card-size)" aria-hidden="true" />)}
           </div>
         ) : (
           <p className="py-3 text-center text-sm font-normal text-[var(--theme-color-text-muted)]">{t("emptyTemporary")}</p>
@@ -303,13 +308,13 @@ export default function TeamBuilderCardPreferencesPanel({
             </div>
           </div>
           <FilterToggle compact
-            expanded={isExcludedFilterPanelOpen}
+            expanded={filtersExpanded}
             label={t("openFilters")}
             expandedLabel={t("closeFilters")}
-            onToggle={() => setIsExcludedFilterPanelOpen((open) => !open)}
+            onToggle={() => setFiltersExpanded(open => !open)}
           />
         </div>
-        {isExcludedFilterPanelOpen ? (
+        {filtersExpanded ? (
           <BandoriCardFilterContent
             filter={effectiveExcludedCardFilter}
             resultCountLabel={
@@ -340,11 +345,13 @@ export default function TeamBuilderCardPreferencesPanel({
               </div>
             ) : null}
             <VirtualizedBandoriCardGrid
+              className="team-builder-card-grid"
               items={filteredProfileCardEntries}
               visibleLimit={visibleExcludedProfileCardCount}
-              layoutKey={isExcludedFilterPanelOpen ? "excluded-filters-open" : "excluded-filters-closed"}
+              layoutKey={`${filtersExpanded}:${isSettled}`}
               getKey={(entry) => entry.card.cardId}
               renderItem={(entry) => {
+                if (!showCards) return null;
                 const isExcluded = excludedCardIdSet.has(entry.card.cardId);
                 return (
                   <BandoriCardTile

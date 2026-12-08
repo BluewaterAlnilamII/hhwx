@@ -218,20 +218,29 @@ export default function useCollectionNavigation(groups: FavoriteGroup[] | null, 
 
   const sectionCount = groups?.length;
   useEffect(() => {
-    if (!root.current || !sectionCount) return;
-    const observer = new IntersectionObserver(entries => {
-      setStuck(previous => {
-        const next = new Set(previous);
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.collectionStart!;
-          if (!entry.isIntersecting && entry.boundingClientRect.top < 59) next.add(id);
-          else next.delete(id);
-        }
-        return next;
-      });
-    }, { rootMargin: "-59px 0px 0px" });
-    root.current.querySelectorAll("[data-collection-start]").forEach(marker => observer.observe(marker));
-    return () => observer.disconnect();
+    const collections = root.current;
+    const strip = collections?.closest("[data-tab-panels]")?.previousElementSibling;
+    if (!collections || !strip || !sectionCount) return;
+    let observer: IntersectionObserver | undefined;
+    const resize = new ResizeObserver(() => {
+      observer?.disconnect();
+      if (!strip.getClientRects().length) return;
+      const top = parseFloat(getComputedStyle(strip).top) + strip.getBoundingClientRect().height;
+      observer = new IntersectionObserver(entries => {
+        setStuck(previous => {
+          const next = new Set(previous);
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.collectionStart!;
+            if (!entry.isIntersecting && entry.boundingClientRect.top < top) next.add(id);
+            else next.delete(id);
+          }
+          return next;
+        });
+      }, { rootMargin: `-${top}px 0px 0px` });
+      for (const marker of collections.querySelectorAll("[data-collection-start]")) observer.observe(marker);
+    });
+    resize.observe(strip);
+    return () => { observer?.disconnect(); resize.disconnect(); };
   }, [sectionCount, editing, expanded]);
 
   useEffect(() => () => { exitAnimations.current.forEach(animation => animation.cancel()); }, [view]);

@@ -104,11 +104,22 @@
     border-bottom: 1px solid var(--theme-color-border-subtle);
   }
 
+  .hhwx-page-tabs {
+    --section-tab-height: 100%;
+    position: sticky;
+    top: var(--site-toolbar-height);
+    z-index: 30;
+    height: var(--page-tab-height);
+  }
+  .hhwx-page-tabs > .hhwx-section-tabs {
+    height: 100%;
+  }
+
   .hhwx-section-tabs > [role='tab'] {
     position: relative;
     flex-shrink: 0;
-    height: 3.25rem;
-    font-size: 0.875rem;
+    height: var(--section-tab-height);
+    font-size: var(--text-sm);
     line-height: 1.25rem;
     color: inherit;
   }
@@ -152,6 +163,9 @@
   }
   @media (width < 23rem) {
     [data-with-icon] > .hhwx-section-tab-label { gap: .125rem; padding-inline: .125rem; }
+  }
+  .hhwx-page-tabs [data-with-icon] > .hhwx-section-tab-label {
+    padding-block: 0;
   }
   @media (hover: hover) {
     .hhwx-section-tabs .hhwx-section-tab-label::after {
@@ -533,11 +547,12 @@
 
   [data-tab-panels] {
     position: relative;
+    isolation: isolate;
     display: flow-root;
     overflow-x: clip;
     overflow-anchor: none;
   }
-  [data-tab-panels][data-sliding] { overflow: clip; min-height: var(--swipe-visible-height); }
+  [data-tab-panels][data-sliding] { overflow: clip; height: var(--tab-slide-height); }
   [data-tab-panels][data-sliding] > :not([data-slide-origin]) { position: absolute; inset-inline: 0; }
 
   .hhwx-choice-frame {
@@ -777,6 +792,8 @@
 
 :root {
   --site-toolbar-height: 59px;
+  --section-tab-height: 3.25rem;
+  --page-tab-height: max(44px, 2.75rem);
 
   /* Chart data ink remains Event Tracker-owned rather than theme-owned. */
   --eventtracker-bestdori-color: var(--theme-color-text-muted);
@@ -786,6 +803,10 @@
   --eventtracker-nonworking-band-fill: color-mix(in srgb, var(--theme-color-border-default) 32%, transparent);
   --eventtracker-nonworking-band-stroke: color-mix(in srgb, var(--theme-color-border-default) 34%, transparent);
 
+}
+
+@media (min-width: 1280px) {
+  :root { --page-tab-height: 3.125rem; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1097,29 +1118,64 @@ body {
   animation: bubbleIn 0.3s ease-out forwards;
 }
 
-.bandori-card-thumbnail-star {
-  bottom: calc(var(--bandori-card-star-bottom) + var(--bandori-card-star-slot) * var(--bandori-card-star-step));
-  height: var(--bandori-card-star-height);
-  left: var(--bandori-card-star-left);
-  width: var(--bandori-card-star-width);
+/* One unit on the game's 180 × 180 square thumbnail, at the card's rendered size. */
+[data-bandori-thumbnail-overlay] {
+  --unit: calc(100cqw / 180);
+  position: absolute;
+  pointer-events: none;
 }
-
-@container (max-width: 60px) {
-  .bandori-card-thumbnail[data-size="tile"] .bandori-card-thumbnail-star {
-    bottom: calc(0px + var(--bandori-card-star-slot) * 8.5px);
-    height: 9.5px;
-    left: 1px;
-    width: 10.5px;
-  }
+[data-bandori-thumbnail-overlay="star"] {
+  left: calc(4.8 * var(--unit));
+  top: calc((149.8 - 26 * var(--star-slot)) * var(--unit));
+  width: calc(30.4 * var(--unit));
+  height: calc(30.4 * var(--unit));
 }
-
-@container (min-width: 120px) {
-  .bandori-card-thumbnail[data-size="editor"] .bandori-card-thumbnail-star {
-    bottom: calc(0.5px + var(--bandori-card-star-slot) * 18.8px);
-    height: 23px;
-    left: 3px;
-    width: 24px;
-  }
+[data-bandori-thumbnail-overlay="band"] {
+  left: calc(2 * var(--unit));
+  top: var(--unit);
+  width: calc(44 * var(--unit));
+  height: calc(50 * var(--unit));
+}
+[data-bandori-thumbnail-overlay="attribute"] {
+  right: calc(2.5 * var(--unit));
+  top: calc(2.5 * var(--unit));
+  width: 25%;
+  height: 25%;
+}
+[data-bandori-thumbnail-overlay="master"] {
+  right: calc(-8 * var(--unit));
+  top: calc(48 * var(--unit));
+  width: 30%;
+  height: 30%;
+}
+[data-bandori-thumbnail-overlay="master-digit"] {
+  right: calc(3.25 * var(--unit));
+  top: calc(61.5 * var(--unit));
+  width: calc(30 * var(--unit));
+  height: calc(30 * var(--unit));
+}
+[data-bandori-thumbnail-overlay="parameter"] {
+  right: calc(7 * var(--unit));
+  bottom: calc(8 * var(--unit));
+  width: calc(112 * var(--unit));
+  height: calc(29 * var(--unit));
+  /* The 29px sprite has 18px/11px caps. Reserve one solid column for CSS to stretch. */
+  border-image-slice: 0 10 0 18 fill;
+  border-image-width: 0 calc(10 * var(--unit)) 0 calc(18 * var(--unit));
+}
+[data-bandori-thumbnail-overlay="power"] {
+  right: calc(12 * var(--unit));
+  bottom: calc(8 * var(--unit));
+  width: calc(94 * var(--unit));
+  height: calc(40 * var(--unit));
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  color: white;
+  font-size: calc(24 * var(--unit));
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .hhwx-saved-star {

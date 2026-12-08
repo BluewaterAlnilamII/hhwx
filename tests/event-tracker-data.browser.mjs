@@ -21,6 +21,7 @@ const bundle = await build({
     import {createRoot} from 'react-dom/client';
     import {NextIntlClientProvider} from 'next-intl';
     import {useTrackerData} from './src/app/[locale]/bandori/events/_tracker/useTrackerData';
+    import {useBandoriEventDetail} from './src/app/[locale]/bandori/events/_info/useBandoriEventDetail';
     import {useComparisonTrackerData} from './src/app/[locale]/bandori/events/_tracker/useComparisonTrackerData';
     import {useBestdoriPrediction} from './src/app/[locale]/bandori/events/_tracker/useBestdoriPrediction';
     import {useBandoriMusicMaster} from './src/hooks/useBandoriMusicMaster';
@@ -33,13 +34,14 @@ const bundle = await build({
       const [paused, setPaused] = useState(false), [eventId, setEventId] = useState(1);
       const [needsMusic, setNeedsMusic] = useState(false);
       const tracker = useTrackerData(eventId, 'event', 1000, 0, null, 3, true, paused);
+      const detail = useBandoriEventDetail(eventId, !paused);
       const comparison = useComparisonTrackerData({enabled:true, paused, configs, events:tracker.allEvents,
         monthlyOptions, alignment:'start', currentStart:tracker.startDate, currentEnd:tracker.endDate,
         liveTarget:tracker.liveTarget, server:3});
       const prediction = useBestdoriPrediction({enabled:true, paused, eventId, tier:1000});
       const refreshable = useCachedFetch('fixture-'+eventId, '/api/fixture?event='+eventId, undefined, {enabled:!paused});
       useBandoriMusicMaster(needsMusic);
-      useLayoutEffect(() => { window.probe = {tracker, comparison, prediction, refreshable, paused}; });
+      useLayoutEffect(() => { window.probe = {tracker, detail, comparison, prediction, refreshable, paused}; });
       return <><button onClick={() => setPaused(p => !p)}>Pause</button>
         <button onClick={() => setEventId(3)}>Change event</button>
         <button onClick={() => setNeedsMusic(true)}>Need music</button>
@@ -88,6 +90,7 @@ try {
       event:[{tier:1000,time:now,ep:999}],songs:[]});
   }, now);
   await page.waitForFunction(() => window.probe.tracker.chartData.at(-1)?.ep === 999);
+  await page.waitForFunction(() => window.probe.detail.data !== null);
   await page.evaluate(() => { window.beforePause = window.probe; });
   await page.getByText('Pause', {exact:true}).click();
   await page.waitForFunction(() => window.probe.paused && window.listeners.size === 0);
@@ -97,10 +100,11 @@ try {
   assert.equal(requests.length, requestCount, 'Hidden views neither refresh nor subscribe');
   assert.deepEqual(await page.evaluate(() => ({
     main: window.beforePause.tracker.chartData === window.probe.tracker.chartData,
+    detail: window.beforePause.detail.data === window.probe.detail.data,
     comparisons: window.beforePause.comparison.comparisonLines === window.probe.comparison.comparisonLines,
     prediction: window.beforePause.prediction.predictionPoints === window.probe.prediction.predictionPoints,
     status: window.probe.prediction.status,
-  })), {main:true,comparisons:true,prediction:true,status:'ready'});
+  })), {main:true,detail:true,comparisons:true,prediction:true,status:'ready'});
   await page.getByText('Pause', {exact:true}).click();
   await page.waitForFunction(() => window.listeners.size === 2);
   await page.waitForFunction(() => window.probe.refreshable.refreshing === false);
@@ -111,6 +115,7 @@ try {
   await page.getByText('Change event', {exact:true}).click();
   assert.equal(await page.evaluate(() => window.probe.tracker.chartData.length), 0, 'Another event cannot reuse the old snapshot');
   assert.equal(await page.evaluate(() => window.probe.refreshable.data), null);
+  assert.equal(await page.evaluate(() => window.probe.detail.data), null, "A different event has its own information");
   await page.getByText('Pause', {exact:true}).click();
   await page.waitForFunction(() => window.probe.tracker.chartData.at(-1)?.ep === 300);
   await Promise.all([page.waitForResponse('**/api/bandori/master/music'), page.getByText('Need music', {exact:true}).click()]);

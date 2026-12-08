@@ -112,8 +112,10 @@ try {
       otherPlayers: Array(4).fill({ skillId: "1", skillLevel: "1", conditionSatisfied: true }),
     }));
     window.searches = [];
+    window.chartChecks = [];
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...args) {
+      if (message.type === "check-chart") window.chartChecks.push(message.song);
       if (message.type === "search") {
         const observation = { constraints: message.calculation.constraints ?? {}, formula: message.event.formula, status: null };
         if (message.calculation.scoreControl) observation.scoreControl = message.calculation.scoreControl;
@@ -216,10 +218,45 @@ try {
     const persistentHeader = calculator.locator("header").first();
     await persistentHeader.getByRole("tab", { name: "活动", selected: true }).waitFor();
     const beforeSwipe = page.viewportSize();
+    await page.setViewportSize({width:1440,height:900});
+    const scrollRange = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    assert.equal(await scrollRange(), 0, "the event fits the desktop viewport");
+    const firstCardPreview = await calculator.evaluateHandle(root => {
+      const panels = root.querySelector("[data-tab-panels]");
+      const cardPanel = document.getElementById(root.querySelector("[data-team-step=profile]").getAttribute("aria-controls"));
+      const counts = [];
+      const observer = new MutationObserver(() => {
+        if (panels.hasAttribute("data-sliding") && !cardPanel.hidden) counts.push(cardPanel.querySelectorAll("article").length);
+      });
+      observer.observe(panels, { subtree: true, childList: true, attributes: true });
+      return { counts, observer };
+    });
+    await openStep("卡牌");
+    assert.equal(await firstCardPreview.evaluate(({ counts, observer }) => {
+      observer.disconnect();
+      return counts.length > 0 && counts.every(count => count === 0);
+    }), true, "the first slide previews the card panel without mounting its tiles");
+    await firstCardPreview.dispose();
+    await calculator.getByRole("button", {name:/Fixture CN/}).click();
+    const cardFilters = calculator.locator(".team-builder-exclusions");
+    await cardFilters.getByRole("button", {name:"展开筛选"}).click();
+    assert.ok(await scrollRange() > 0, "long card content can scroll");
+    await page.evaluate(() => scrollTo({ top: 180, behavior: "instant" }));
+    await openStep("活动");
+    assert.ok(await page.evaluate(() => scrollY > 0), "the short tab can keep the shared header pinned");
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForFunction(() => document.documentElement.scrollHeight === innerHeight);
+    for (const name of ["活动", "演出", "歌曲", "计算"]) {
+      await openStep(name);
+      assert.equal(await scrollRange(), 0, `the short ${name} tab fits again after visiting a long tab`);
+    }
+    await openStep("卡牌");
+    await cardFilters.getByRole("button", {name:"收起筛选"}).click();
+    await openStep("活动");
     await page.setViewportSize({width:390,height:844});
     const touch = await page.context().newCDPSession(page);
     await touch.send("Emulation.setTouchEmulationEnabled", {enabled:true});
-    async function dragStep(from, delta, expected, reduced = false) {
+    async function dragStep(from, delta, expected, { reduced = false, inspectPreview } = {}) {
       await from.scrollIntoViewIfNeeded();
       const {x,y,width,height} = await from.boundingBox();
       const start = {x:x+width/2,y:y+height/2};
@@ -230,19 +267,120 @@ try {
       assert.equal(await calculator.locator("[data-tab-panels][data-sliding]").count(), reduced ? 0 : 1);
       const during = await indicator.boundingBox();
       assert.equal(Math.abs(during.x - before.x) > 1, !reduced, "the indicator follows the panel unless reduced motion is active");
+      await inspectPreview?.();
       await touch.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
       await persistentHeader.getByRole("tab",{name:expected,exact:true,selected:true}).waitFor();
       await waitForStep();
     }
     const stepBar = persistentHeader.getByRole("tablist");
     await dragStep(stepBar,-30,"活动");
-    for (const name of ["演出","歌曲","卡牌","计算"]) await dragStep(stepBar,-90,name);
-    await dragStep(calculator.locator(".team-builder-summary"),90,"卡牌");
+    for (const name of ["演出","歌曲","卡牌"]) await dragStep(stepBar,-90,name);
+    const cardTab = persistentHeader.getByRole("tab", {name:"卡牌", exact:true});
+    const cardPanel = page.locator(`[id="${await cardTab.getAttribute("aria-controls")}"]`);
+    await cardPanel.getByRole("button", {name:/Fixture CN/}).click();
+    await cardPanel.getByRole("button", {name:"添加当期卡牌", exact:true}).click();
+    await cardPanel.locator("[data-reading-row] article").first().waitFor();
+    const tiles = cardPanel.locator("article");
+    const count = await tiles.count();
+    const ownedSlots = await cardPanel.locator("[data-reading-row]").count();
+    assert.equal(count, ownedSlots + 1, "both owned and temporary cards are present");
+    const height = await cardPanel.evaluate(panel => panel.offsetHeight);
+    const fixedHeight = await persistentHeader.evaluate(bar => bar.getBoundingClientRect().height);
+    async function assertPinned() {
+      const bounds = await persistentHeader.evaluate(bar => ({
+        top: bar.getBoundingClientRect().top,
+        height: bar.getBoundingClientRect().height,
+        toolbarBottom: document.querySelector("header").getBoundingClientRect().bottom,
+      }));
+      assert.equal(bounds.top, bounds.toolbarBottom);
+      assert.equal(bounds.height, fixedHeight);
+    }
+    const cardY = await page.evaluate(() => { scrollTo(0, 180); return scrollY; });
+    assert.ok(cardY > 40);
+    await assertPinned();
+    await openStep("活动");
+    await assertPinned();
+    await openStep("卡牌");
+    await assertPinned();
+    assert.equal(await page.evaluate(() => scrollY), cardY);
+    await page.setViewportSize({width:390, height:600});
+    await openStep("歌曲");
+    const songY = await page.evaluate(() => { scrollTo(0, 120); return scrollY; });
+    assert.ok(songY > 40);
+    const songHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    await dragStep(stepBar, -90, "卡牌", {inspectPreview: async () => {
+      assert.deepEqual(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight]), [songY, songHeight],
+        "the card preview keeps the song's document height and vertical position");
+    }});
+    assert.equal(await page.evaluate(() => scrollY), cardY);
+    await dragStep(stepBar, 90, "歌曲", {inspectPreview: assertPinned});
+    await assertPinned();
+    assert.equal(await page.evaluate(() => scrollY), songY);
+    await openStep("卡牌");
+    await page.setViewportSize({width:390, height:844});
+    const tile = await tiles.first().elementHandle();
+    await dragStep(stepBar,-30,"卡牌", {inspectPreview: async () => {
+      assert.equal(await tiles.count(), count);
+      assert.equal(await cardPanel.locator("article:visible").count(), 0, "outgoing cards are hidden while their slots stay in place");
+      assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
+    }});
+    assert.equal(await tiles.first().evaluate((current, original) => current === original, tile), true);
+    await dragStep(stepBar,-90,"计算");
+    const retainedCardSlots = async () => {
+      await cardPanel.locator("[data-reading-row]").first().waitFor({state:"attached"});
+      assert.equal(await cardPanel.locator("[data-reading-row]").count(), ownedSlots);
+      assert.equal(await tiles.count(), count, "a returning preview retains the full roster");
+      assert.equal(await cardPanel.locator("article:visible").count(), 0);
+      assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
+    };
+    await dragStep(stepBar,30,"计算",{inspectPreview:retainedCardSlots});
+    await dragStep(calculator.locator(".team-builder-summary"),90,"卡牌",{inspectPreview:retainedCardSlots});
+    await tiles.nth(count - 1).waitFor();
+    assert.equal(await tiles.first().evaluate((current, original) => current === original, tile), true);
+    await tile.dispose();
+    assert.equal(await cardPanel.evaluate(panel => panel.offsetHeight), height);
+    await cardPanel.getByRole("button", {name:"清除所有临时卡牌"}).click();
     for (const name of ["歌曲","演出","活动"]) await dragStep(stepBar,90,name);
     await page.emulateMedia({reducedMotion:"reduce"});
-    await dragStep(stepBar,-90,"演出",true);
-    await dragStep(stepBar,90,"活动",true);
+    await dragStep(stepBar,-90,"演出",{reduced:true});
+    await dragStep(stepBar,90,"活动",{reduced:true});
+    await openStep("卡牌");
+    await tiles.first().waitFor();
     await page.emulateMedia({reducedMotion:"no-preference"});
+    // Start both gestures on content, with the chosen song outside the filtered list.
+    await page.route("**/api/bandori/master/music", route => route.fulfill({ json: { success: true, data: {
+      ...musicMaster, ...Object.fromEntries(Array.from({ length: 64 }, (_, i) => [
+        100 + i, { ...musicMaster[1], musicTitle: Array(4).fill(`Swipe fixture ${i}`) },
+      ])),
+    } } }), { times: 1 });
+    await page.reload();
+    await page.setViewportSize({width:390, height:600});
+    await openStep("歌曲");
+    const query = calculator.getByRole("searchbox");
+    await query.fill("Swipe fixture");
+    await query.press("Enter");
+    const list = calculator.getByRole("listbox");
+    await list.getByRole("option").nth(63).waitFor({state:"attached"});
+    assert.equal(await list.getByRole("option", {selected: true}).count(), 0);
+    await list.evaluate(el => {
+      el.scrollIntoView({block:"center", behavior:"instant"});
+      el.scrollTop = 500;
+    });
+    const reading = await list.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const row = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).closest('[role="option"]');
+      return { song: row.value, top: row.getBoundingClientRect().top, list: el.scrollTop, page: scrollY };
+    });
+    assert.equal(reading.list, 500);
+    await dragStep(list.locator(`[value="${reading.song}"]`), -90, "卡牌");
+    const cardAction = cardPanel.getByRole("button", {name:"排除卡牌", exact:true}).first();
+    await cardAction.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
+    await dragStep(cardAction, 90, "歌曲");
+    assert.equal(await query.inputValue(), "Swipe fixture");
+    assert.deepEqual(await list.evaluate((el, song) => ({
+      top: el.querySelector(`[value="${song}"]`).getBoundingClientRect().top, list: el.scrollTop, page: scrollY,
+    }), reading.song), {top:reading.top, list:reading.list, page:reading.page});
+    await page.reload();
     await touch.send("Emulation.setTouchEmulationEnabled", {enabled:false});
     await touch.detach();
     await page.setViewportSize(beforeSwipe);
@@ -483,7 +621,17 @@ try {
       await search.fill(`#${getGameProfileCards(profile)[0].cardId}`);
       await search.press("Enter");
       await exclusions.getByRole("button", { name: "排除这 1 张" }).waitFor();
+      const sort = exclusions.getByRole("combobox", { name: "排序" });
+      await sort.selectOption("id");
+      await openCalculate();
+      await openStep("卡牌");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.equal(await search.inputValue(), `#${getGameProfileCards(profile)[0].cardId}`);
+      assert.equal(await sort.inputValue(), "id");
       await exclusions.getByRole("button", { name: "收起筛选" }).click();
+      await openStep("歌曲");
+      await openStep("卡牌");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
       await exclusions.getByRole("button", { name: "排除这 1 张" }).click();
       await exclusions.getByRole("heading", { name: "排除卡牌（1）", exact: true }).waitFor();
       await exclusions.getByRole("button", { name: "展开筛选" }).click();
@@ -510,15 +658,12 @@ try {
       "ordinary UI uses the three shared families followed by the browser's sans-serif fallback");
     for (const viewport of [initialViewport, ...[320, 375, 390, 430].map(width => ({ width, height: 844 }))]) {
       await page.setViewportSize(viewport);
-      const padding = await eventTab.locator(".hhwx-section-tab-label").evaluate(label => {
-        const style = getComputedStyle(label);
-        return [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
-      });
-      const verticalPadding = viewport.width < 640 ? 12 : 16;
-      assert.deepEqual(padding, [verticalPadding, verticalPadding], "the labels retain vertical breathing room");
+      const expectedHeight = viewport.width < 1280 ? 44 : 50;
+      assert.equal((await persistentHeader.boundingBox()).height, expectedHeight, "page-tab height includes both borders");
       const bar = await steps.boundingBox();
       const last = await calculateTab.boundingBox();
       const first = await eventTab.boundingBox();
+      assert.equal(first.height, expectedHeight - 2, "the button fills the space between the two borders");
       const leftMargin = first.x - bar.x;
       const rightMargin = bar.x + bar.width - last.x - last.width;
       if (viewport.width < 640) {
@@ -566,6 +711,8 @@ try {
             return style.fontSize === "14px" && style.fontWeight === "600";
           })), "summary terms follow the same detail-label role on desktop and phones");
         }
+        // Measure the panels' normal-flow seam before either bar is pinned.
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
         const header = await persistentHeader.boundingBox();
         const body = await content.boundingBox();
         if (name === "卡牌") {
@@ -645,7 +792,7 @@ try {
             assert.ok(Math.abs(offset) <= 1, "the rank label sits beside the first chip (offset " + offset + ")");
           }
         }
-        assert.equal(header.y + header.height, body.y, name + " meets the header without an external gap");
+        assert.equal(header.y + header.height - 1, body.y, name + " shares one divider with the tab strip");
         const sections = name === "歌曲" ? content.locator(".team-builder-song-layout > div")
           : name === "计算" ? content.locator(".team-builder-setup > *") : null;
         if (sections) {
@@ -700,8 +847,6 @@ try {
     await page.getByRole("dialog").getByRole("textbox").fill("Fixture VS");
     await page.getByRole("dialog").getByRole("button", { name: /Fixture VS/ }).waitFor();
     await page.keyboard.press("Escape");
-    const bounds = await eventTab.boundingBox();
-    assert.equal(bounds.height, 52, "mobile subsections retain the public profile tab height");
     const indicator = steps.locator(".hhwx-section-tab-indicator");
     await eventTab.focus();
     await page.keyboard.press("End");
@@ -854,6 +999,33 @@ try {
     assert.equal(await page.evaluate(() => window.searches.length), searchesBeforeInvalidLimit);
     const result = page.locator(".team-builder-result").first();
     const infoCard = result.locator(".team-builder-lineup article button[aria-haspopup=dialog]").first();
+    const previewSize = page.viewportSize();
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({width, height:400});
+      const lineup = result.locator(".team-builder-lineup");
+      const overlap = await lineup.evaluate(async row => {
+        const strip = document.querySelector("main.team-builder [role=tablist]");
+        const badges = [...row.querySelectorAll("article > span")];
+        const leader = badges.find(badge => badge.textContent === "队长");
+        const box = leader.getBoundingClientRect();
+        const stickyTop = parseFloat(getComputedStyle(strip.closest("header")).top);
+        scrollTo({top: scrollY + box.top + box.height / 2 - stickyTop - strip.clientHeight / 2, behavior:"instant"});
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const bar = strip.getBoundingClientRect();
+        return {
+          divider: getComputedStyle(strip).borderBottomWidth,
+          badges: badges.map(badge => {
+            const b = badge.getBoundingClientRect();
+            const x = b.left + b.width / 2, y = b.top + b.height / 2;
+            return y >= bar.top && y < bar.bottom && strip.contains(document.elementFromPoint(x, y));
+          }),
+        };
+      });
+      assert.equal(overlap.divider, "1px", "the scrolling panel cannot take the tab divider with it");
+      assert.ok(overlap.badges.length && overlap.badges.every(Boolean), "the pinned strip covers the lineup badges");
+    }
+    await page.setViewportSize(previewSize);
+    await infoCard.evaluate(button => button.scrollIntoView({block:"center", behavior:"instant"}));
     await infoCard.hover();
     assert.equal(await cursor(infoCard), "default", "A lineup card only previews information");
     await result.locator("article [popover]:popover-open").first().waitFor();
@@ -2063,6 +2235,17 @@ try {
     await maximizeMode.click();
     await openStep("歌曲");
     await suitable.waitFor();
+    const searchNode = await page.getByRole("searchbox").elementHandle();
+    await searchNode.fill("draft");
+    const chartChecks = await page.evaluate(() => window.chartChecks.length);
+    await openStep("卡牌");
+    await openStep("歌曲");
+    assert.equal(await page.getByRole("searchbox").evaluate((current, original) => current === original, searchNode), true);
+    assert.equal(await searchNode.inputValue(), "draft", "returning preserves an unsubmitted search");
+    await searchNode.fill("");
+    await searchNode.dispose();
+    assert.equal(await suitable.isVisible(), true);
+    assert.equal(await page.evaluate(() => window.chartChecks.length), chartChecks, "revisiting Songs reuses its chart check");
     const expert = page.getByRole("radio", { name: /^Expert / });
     await expert.focus();
     await expert.press("ArrowLeft");
@@ -2136,7 +2319,7 @@ try {
       assert.deepEqual(await perfectField.boundingBox(), before);
     }
     const searchOffset = () => page.getByRole("searchbox").evaluate(input =>
-      input.getBoundingClientRect().top - document.querySelector('[role="radiogroup"]').getBoundingClientRect().top);
+      input.getBoundingClientRect().top - input.closest('[role=tabpanel]').querySelector('[role="radiogroup"]').getBoundingClientRect().top);
     const emptyChart = Promise.withResolvers();
     const requested = Promise.withResolvers();
     await context.route("**/api/bandori/charts/1/easy", async route => {
@@ -2378,6 +2561,75 @@ try {
     await openStep("演出");
     await page.getByRole("button", { name: "自由演出", exact: true }).click();
     await chooseProfile("Fixture CN");
+    {
+      const originalSize = page.viewportSize();
+      await page.setViewportSize({width:390, height:600});
+      await openStep("卡牌");
+      await cardPanel.getByRole("button", {name:"显示全部", exact:true}).click();
+      const grid = cardPanel.locator("[data-bandori-virtual-grid]");
+      const visibleCards = () => grid.evaluate(el => [...el.querySelectorAll("[data-reading-row] article")]
+        .filter(tile => {
+          const box = tile.getBoundingClientRect();
+          return box.top >= 120 && box.bottom <= innerHeight && getComputedStyle(tile).visibility === "visible";
+        }).map(tile => tile.closest("[data-reading-row]").dataset.readingRow));
+      await grid.evaluate(el => scrollTo(0, scrollY + el.getBoundingClientRect().top + el.offsetHeight / 2));
+      await page.waitForFunction(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("[data-reading-row]"));
+      const reading = await visibleCards();
+      assert.ok(reading.length > 5);
+      await openStep("歌曲");
+      await openStep("卡牌");
+      // Exercise the virtualizer's next scroll update as well as the handoff frame.
+      await page.evaluate(async () => {
+        for (const delta of [12, -12]) {
+          const ended = new Promise(resolve => window.addEventListener("scrollend", resolve, {once:true}));
+          scrollBy(0, delta);
+          await ended;
+        }
+      });
+      assert.deepEqual(await visibleCards(), reading, "the same cards remain on screen after returning and scrolling");
+
+      async function tapPreview(tab) {
+        const sample = await tab.evaluateHandle(button => {
+          const panel = document.getElementById(button.getAttribute("aria-controls"));
+          const viewport = panel.parentElement;
+          const frames = [];
+          function record() {
+            if (!viewport.hasAttribute("data-sliding")) return;
+            if (!panel.hidden) frames.push({y:scrollY, top:panel.getBoundingClientRect().top});
+            requestAnimationFrame(record);
+          }
+          const observer = new MutationObserver(() => {
+            if (!viewport.hasAttribute("data-sliding")) return;
+            observer.disconnect();
+            record();
+          });
+          observer.observe(viewport, {attributes:true});
+          return frames;
+        });
+        await tab.click();
+        await waitForStep();
+        const frames = await sample.jsonValue();
+        await sample.dispose();
+        assert.ok(frames.length > 1);
+        return frames;
+      }
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      const bottom = await page.evaluate(() => scrollY);
+      assert.ok((await tapPreview(calculateTab)).every(frame => frame.y === bottom), "the outgoing step keeps its footer and the document stays still");
+      await openStep("卡牌");
+      for (const [oldWidth, oldHeight, width, height] of [[390,600,390,860], [1440,640,1440,960], [390,600,740,900]]) {
+        await page.setViewportSize({width:oldWidth, height:oldHeight});
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await openStep("歌曲");
+        await page.setViewportSize({width, height});
+        const preview = await tapPreview(cardTab);
+        const landed = await cardPanel.evaluate(el => el.getBoundingClientRect().top);
+        assert.ok(Math.abs(preview.at(-1).top - landed) <= 1, `the ${width}px preview shows the reachable reading position`);
+        assert.equal(await page.evaluate(() => scrollY), await scrollRange());
+      }
+      await page.setViewportSize(originalSize);
+      await openCalculate();
+    }
     await maximizeMode.click();
     await targets.getByRole("button", { name: "活动Pt", exact: true }).click();
     await limit.fill("15");
