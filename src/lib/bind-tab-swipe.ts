@@ -35,13 +35,38 @@ export type TabSwipeMotion = {
   onEnd: (index: number) => void;
 };
 
+const SWIPE_SLOP_PX = 8;
+const FLICK_WINDOW_MS = 80;
+const FLICK_DISTANCE_PX = 48;
+
+function flickDirection(startX: number, recent: PointerEvent[], release: PointerEvent) {
+  const travel = release.clientX - startX;
+  if (Math.abs(travel) < FLICK_DISTANCE_PX) return 0;
+  const direction = Math.sign(travel);
+  const since = release.timeStamp - FLICK_WINDOW_MS;
+  let later = release;
+  let furthest = 0;
+  for (let i = recent.length - 1; i >= 0 && later.timeStamp > since; i--) {
+    const sample = recent[i];
+    // Measure to the edge of the time window even when it falls between two moves.
+    const fraction = sample.timeStamp < since ? (later.timeStamp - since) / (later.timeStamp - sample.timeStamp) : 1;
+    const x = later.clientX + (sample.clientX - later.clientX) * fraction;
+    const distance = (release.clientX - x) * direction;
+    if (furthest - distance >= SWIPE_SLOP_PX) break;
+    if (distance >= FLICK_DISTANCE_PX) return direction;
+    furthest = Math.max(furthest, distance);
+    later = sample;
+  }
+  return 0;
+}
+
 export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, isLocked, ignore, motion }: {
   viewport?: HTMLElement;
   isLocked: () => boolean;
   ignore: (target: Element, root: HTMLElement, event: PointerEvent) => boolean;
   motion: () => TabSwipeMotion;
 }) {
-  let pointer: { id: number; x: number; y: number; origin: number | null } | null = null;
+  let pointer: { start: PointerEvent; recent: PointerEvent[]; dragX: number; origin: number | null } | null = null;
   let width = 0;
   let suppressClick = false;
   const hasNeighbor = (dx: number) => dx < 0 ? motion().index < count - 1 : motion().index > 0;
@@ -50,7 +75,7 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
     return Math.max(0, Math.min(count - 1, origin - delta));
   };
   const clear = () => {
-    const id = pointer?.id;
+    const id = pointer?.start.pointerId;
     pointer = null;
     if (id !== undefined && bar.hasPointerCapture(id)) bar.releasePointerCapture(id);
   };
@@ -72,15 +97,15 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
       || event.clientX < 20 || event.clientX > view.innerWidth - 20
       || (view.visualViewport?.scale ?? 1) > 1) return;
     if (typeof Element !== "undefined" && event.target instanceof Element && ignore(event.target, bar, event)) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: null };
+    pointer = { start: event, recent: [event], dragX: event.clientX, origin: null };
   };
   const move = (event: PointerEvent) => {
-    if (!pointer || pointer.id !== event.pointerId) return;
-    const x = event.clientX - pointer.x;
-    const y = event.clientY - pointer.y;
+    if (!pointer || pointer.start.pointerId !== event.pointerId) return;
+    const x = event.clientX - pointer.start.clientX;
+    const y = event.clientY - pointer.start.clientY;
     if (pointer.origin === null) {
       if (isLocked()) { clear(); return; }
-      if (Math.max(Math.abs(x), Math.abs(y)) < 8) return;
+      if (Math.max(Math.abs(x), Math.abs(y)) < SWIPE_SLOP_PX) return;
       if (Math.abs(x) <= Math.abs(y) * 1.2) { clear(); return; }
       suppressClick = true;
       if (!hasNeighbor(x)) { clear(); return; }
@@ -88,18 +113,24 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
       width = viewport.getBoundingClientRect().width;
       pointer.origin = motion().index;
       // Start where horizontal intent was confirmed, including when the browser batched the first moves.
-      pointer.x = event.clientX;
+      pointer.dragX = event.clientX;
     }
-    motion().onProgress(positionAt(pointer.origin, event.clientX - pointer.x));
+    while (pointer.recent.length > 1 && event.timeStamp - pointer.recent[1].timeStamp >= FLICK_WINDOW_MS) pointer.recent.shift();
+    pointer.recent.push(event);
+    motion().onProgress(positionAt(pointer.origin, event.clientX - pointer.dragX));
   };
   const end = (event: PointerEvent) => {
-    if (!pointer || pointer.id !== event.pointerId) return;
-    const x = event.clientX - pointer.x;
-    const origin = pointer.origin;
+    if (!pointer || pointer.start.pointerId !== event.pointerId) return;
+    const { origin, dragX, start, recent } = pointer;
     clear();
     if (origin === null) return;
-    const position = positionAt(origin, x);
-    motion().onEnd(event.type === "pointerup" && Math.abs(position - origin) > 0.5 ? Math.round(position) : origin);
+    let next = origin;
+    if (event.type === "pointerup") {
+      const position = positionAt(origin, event.clientX - dragX);
+      if (Math.abs(position - origin) > 0.5) next = Math.round(position);
+      else next = Math.max(0, Math.min(count - 1, origin - flickDirection(start.clientX, recent, event)));
+    }
+    motion().onEnd(next);
   };
   const click = (event: MouseEvent) => {
     if (suppressClick && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
@@ -108,10 +139,10 @@ export function bindTabSwipe(bar: HTMLElement, count: number, { viewport = bar, 
   // Cancel only a claimed horizontal gesture; descendants retain native scrolling and pinch zoom.
   const touchMove = (event: TouchEvent) => {
     if (!pointer || event.touches.length !== 1) return;
-    const dx = event.touches[0].clientX - pointer.x;
+    const dx = event.touches[0].clientX - pointer.start.clientX;
     const x = Math.abs(dx);
-    const y = Math.abs(event.touches[0].clientY - pointer.y);
-    if (event.cancelable && (pointer.origin !== null || (x >= 8 && x > y * 1.2 && hasNeighbor(dx)))) event.preventDefault();
+    const y = Math.abs(event.touches[0].clientY - pointer.start.clientY);
+    if (event.cancelable && (pointer.origin !== null || (x >= SWIPE_SLOP_PX && x > y * 1.2 && hasNeighbor(dx)))) event.preventDefault();
   };
   bar.addEventListener("pointerdown", down);
   bar.addEventListener("pointermove", move);

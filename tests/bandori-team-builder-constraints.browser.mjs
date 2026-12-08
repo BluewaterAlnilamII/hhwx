@@ -261,33 +261,37 @@ try {
     const touch = await page.context().newCDPSession(page);
     await touch.send("Emulation.setTouchEmulationEnabled", {enabled:true});
     const pageDrag = Math.ceil((await calculator.locator("[data-tab-panels]").boundingBox()).width * .6);
-    const finger = (type, point) => touch.send("Input.dispatchTouchEvent", {type, touchPoints: point ? [point] : []});
+    const finger = (type, point, timestamp) => touch.send("Input.dispatchTouchEvent", {type, timestamp, touchPoints: point ? [point] : []});
     async function tapControl(control) {
       await control.scrollIntoViewIfNeeded();
       const {x,y,width,height} = await control.boundingBox();
       await finger("touchStart", {x:x + width/2, y:y + height/2});
       await finger("touchEnd");
     }
-    async function dragStep(from, delta, expected, { reduced = false, native = false, inspectPreview } = {}) {
+    async function dragStep(from, delta, expected, { reduced = false, native = false, inspectPreview, durationMs = 320 } = {}) {
       await from.scrollIntoViewIfNeeded();
       const {x,y,width,height} = await from.boundingBox();
       const start = {x:x+width*(delta < 0 ? .75 : .25),y:y+height/2};
       const indicator = persistentHeader.locator("[data-tab-indicator]");
       const before = await indicator.boundingBox();
-      await finger("touchStart", start);
-      await finger("touchMove", {x:start.x + Math.sign(delta)*10, y:start.y});
+      const release = Date.now() / 1000;
+      const duration = durationMs / 1000;
+      await finger("touchStart", start, release - duration);
+      await finger("touchMove", {x:start.x + Math.sign(delta)*10, y:start.y}, release - duration * .85);
       assert.ok(Math.abs((await indicator.boundingBox()).x - before.x) < 1, "claiming the drag starts at the resting position");
-      await finger("touchMove", {x:start.x+delta,y:start.y});
+      await finger("touchMove", {x:start.x+delta,y:start.y}, release - .01);
       assert.equal(await calculator.locator("[data-tab-panels][data-sliding]").count(), reduced || native ? 0 : 1);
       const during = await indicator.boundingBox();
       assert.equal(Math.abs(during.x - before.x) > 1, !reduced && !native);
       await inspectPreview?.();
-      await finger("touchEnd");
+      await finger("touchEnd", undefined, release);
       await persistentHeader.getByRole("tab",{name:expected,exact:true,selected:true}).waitFor();
       await waitForStep();
     }
     const stepBar = persistentHeader.getByRole("tablist");
     await dragStep(stepBar,-66,"活动");
+    await dragStep(stepBar,-66,"演出",{durationMs:55});
+    await dragStep(stepBar,66,"活动",{durationMs:55});
     for (const name of ["演出","歌曲"]) await dragStep(stepBar,-pageDrag,name);
     const selectedDifficulty = calculator.getByRole("radio", {checked:true});
     const previousDifficulty = await selectedDifficulty.inputValue();
