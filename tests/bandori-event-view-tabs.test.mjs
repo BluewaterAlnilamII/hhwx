@@ -5,6 +5,7 @@ import { getPageTabScrollTarget } from "../src/hooks/usePageTabScroll.ts";
 import { bindTabSwipe } from "../src/lib/bind-tab-swipe.ts";
 
 function tabs(context, value = "tracker", mobile = true) {
+  let timeStamp = 0;
   const listeners = new Map();
   const captures = new Set();
   const changes = [];
@@ -32,7 +33,8 @@ function tabs(context, value = "tracker", mobile = true) {
   context.after(cleanup);
   return { bar, changes, positions, endings, captures, listeners, cleanup,
     emit(type, detail = {}) {
-      const event = { type, target: bar, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 200, clientY: 100,
+      timeStamp += 100;
+      const event = { type, timeStamp, target: bar, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 200, clientY: 100,
         preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }, ...detail };
       listeners.get(type)?.(event);
       return event;
@@ -210,7 +212,7 @@ test("drag progress follows movement in both directions without committing befor
   assert.deepEqual(t.endings, ["tracker"]);
 });
 
-test("release chooses the nearest page in either direction, with ties staying on the current page", context => {
+test("slow release chooses the nearest page in either direction, with ties staying on the current page", context => {
   for (const start of ["tracker", "info"]) {
     const direction = start === "tracker" ? -1 : 1;
     const other = start === "tracker" ? "info" : "tracker";
@@ -223,6 +225,50 @@ test("release chooses the nearest page in either direction, with ties staying on
       t.emit("pointermove", { clientX, clientY: 270 });
       t.emit("pointerup", { clientX, clientY: 270 });
       assert.deepEqual(t.endings, [distance > 180 ? other : start]);
+    }
+  }
+});
+
+test("a quick flick switches one tab in either direction even with one batched move and no preview displacement", context => {
+  for (const [from, to, sign] of [["tracker", "info", -1], ["info", "tracker", 1]]) {
+    const t = tabs(context, from);
+    t.emit("pointerdown", {clientX: 200, timeStamp: 0});
+    t.emit("pointermove", {clientX: 200 + sign * 90, timeStamp: 42});
+    assert.deepEqual(t.positions, [from === "tracker" ? 0 : 1]);
+    t.emit("pointerup", {clientX: 200 + sign * 90, timeStamp: 55});
+    assert.deepEqual(t.endings, [to]);
+  }
+});
+
+test("a short drag switches only when it is still moving briskly in the intended direction at release", context => {
+  for (const [moves, endTime, expected] of [
+    [[[275, 150], [245, 300], [210, 450]], 460, "tracker"], // slow
+    [[[280, 12], [210, 48]], 230, "tracker"], // held
+    [[[285, 15], [235, 45], [228, 55], [229, 60]], 64, "info"], // slight lift jitter
+    [[[285, 15], [235, 45], [228, 55], [232, 60], [236, 65]], 70, "tracker"], // gradual pullback
+    [[[280, 12], [190, 40], [210, 52]], 58, "tracker"], // pulled back
+    [[[285, 10], [275, 20]], 24, "tracker"], // tiny flick
+    [[[280, 250], [270, 500], [210, 545]], 555, "info"], // slow start, quick finish
+  ]) {
+    const t = tabs(context);
+    t.emit("pointerdown", {clientX: 300, timeStamp: 0});
+    for (const [clientX, timeStamp] of moves) t.emit("pointermove", {clientX, timeStamp});
+    t.emit("pointerup", {clientX: moves.at(-1)[0], timeStamp: endTime});
+    assert.deepEqual(t.endings, [expected], JSON.stringify(moves));
+  }
+});
+
+test("the same trajectory settles on the same tab at different pointer sampling rates", context => {
+  for (const interval of [8, 16, 32]) {
+    for (const [distance, expected] of [[88, "info"], [72, "tracker"]]) {
+      const t = tabs(context);
+      t.emit("pointerdown", {clientX: 300, timeStamp: 0});
+      for (let time = interval; time < 132; time += interval) {
+        t.emit("pointermove", {clientX: 300 - distance * time / 132, timeStamp: time});
+      }
+      t.emit("pointermove", {clientX: 300 - distance, timeStamp: 132});
+      t.emit("pointerup", {clientX: 300 - distance, timeStamp: 134});
+      assert.deepEqual(t.endings, [expected], `${distance}px with ${interval}ms between moves`);
     }
   }
 });
