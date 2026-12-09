@@ -243,7 +243,7 @@ function MusicPlayerPanel({ onRequestClose }: Pick<ToolbarMusicPlayerProps, "onR
           <span>{formatPlaybackTime(safeDuration)}</span>
         </div>
         <div className={`relative h-5 ${isError ? "cursor-not-allowed" : ""}`}>
-          <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full ${isError ? "bg-[var(--theme-color-semantic-danger-background)]" : "bg-[var(--theme-color-range-track-background)]"}`}>
+          <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full ${isError ? "bg-[var(--theme-color-semantic-danger-background)]" : "bg-[var(--theme-color-progress-track-background)]"}`}>
             {loopStartPercent !== null && loopEndPercent !== null ? (
               <div className="absolute inset-0">
                 <span
@@ -253,7 +253,7 @@ function MusicPlayerPanel({ onRequestClose }: Pick<ToolbarMusicPlayerProps, "onR
               </div>
             ) : null}
             <span
-              className={`absolute inset-y-0 left-0 rounded-full bg-[var(--theme-color-action-accent-background)] ${seekPreviewTime === null ? "transition-[width] duration-150" : ""}`}
+              className={`absolute inset-y-0 left-0 rounded-full bg-[var(--theme-color-progress-fill)] ${seekPreviewTime === null ? "transition-[width] duration-150" : ""}`}
               style={{ width: isError ? "0%" : `${progressPercent}%` }}
             />
             <div className="absolute inset-0">
@@ -355,7 +355,7 @@ function MusicPlayerPanel({ onRequestClose }: Pick<ToolbarMusicPlayerProps, "onR
             step={0.01}
             value={volume}
             onChange={(event) => setVolume(Number(event.currentTarget.value))}
-            className="hidden w-12 accent-[var(--theme-color-action-accent-background)] sm:block"
+            className="hidden w-12 accent-[var(--theme-color-progress-fill)] sm:block"
             aria-label={t("volume")}
           />
         </div>

@@ -417,7 +417,7 @@ export default function CalendarPage() {
             aria-expanded={showIcsModal}
             aria-controls={showIcsModal ? "calendar-subscription" : undefined}
             onClick={() => setShowIcsModal(!showIcsModal)}
-            className="hhwx-button flex items-center gap-2 rounded-xl border border-[var(--theme-color-border-subtle)] px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-95 bg-[var(--theme-color-action-primary-background)] text-[var(--theme-color-action-primary-foreground)]"
+            className="hhwx-button flex items-center gap-2 rounded-xl border border-[var(--theme-color-border-subtle)] px-4 py-2 text-sm font-semibold transition-colors hhwx-action-accent"
           >
             📅 订阅日历
           </button>
@@ -434,7 +434,7 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     onClick={handleSelectAllBands}
-                    className="hhwx-button rounded-full px-3 py-1 text-xs font-semibold shadow-xs transition-opacity hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+                    className="hhwx-button rounded-full px-3 py-1 text-xs font-semibold shadow-xs transition-colors hhwx-action-accent"
                   >
                     全选
                   </button>
@@ -604,7 +604,7 @@ export default function CalendarPage() {
                 className={`hhwx-button h-control px-4 rounded-xl text-sm font-semibold transition-colors ${
                   copied
                     ? "bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)]"
-                    : " hover:opacity-95 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+                    : "hhwx-action-accent"
                 }`}
               >
                 {copied ? "已复制" : "复制"}

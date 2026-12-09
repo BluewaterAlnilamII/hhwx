@@ -33,8 +33,6 @@ import { getBandoriServerDayStart } from "@/lib/bandori/event-tracker/monthly-ra
 import {
   BESTDORI_PREDICTION_COLOR,
   BESTDORI_PREDICTION_DATA_KEY,
-  NON_WORKING_DAY_BAND_FILL,
-  NON_WORKING_DAY_BAND_STROKE,
 } from "./constants";
 import FixedYAxis from "./FixedYAxis";
 import {
@@ -240,9 +238,10 @@ const TrackerChartCanvas = memo(function TrackerChartCanvas({
             key={band.key}
             x1={band.start}
             x2={band.end}
-            fill={NON_WORKING_DAY_BAND_FILL}
-            stroke={NON_WORKING_DAY_BAND_STROKE}
-            strokeOpacity={1}
+            fill="var(--theme-color-calendar-rest-day-background)"
+            fillOpacity={1}
+            stroke="none"
+            zIndex={-101}
             ifOverflow="extendDomain"
           />
         ))}

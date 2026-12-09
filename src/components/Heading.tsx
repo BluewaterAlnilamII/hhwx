@@ -64,7 +64,11 @@ export default function Heading({
           {icon}
         </span>
       ) : null}
-      {children}
+      {icon && accentSlot ? (
+        <span>
+          <span data-section-heading-accent={accentSlot}>{children}</span>
+        </span>
+      ) : children}
     </HeadingElement>
   );
 }

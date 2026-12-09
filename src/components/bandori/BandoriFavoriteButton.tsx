@@ -50,7 +50,8 @@ function FavoriteControl({ target, detail, compact, overlayClassName }: { target
   const { selected, loading, failed, label, pending, activate, feedback } = useBandoriFavoriteAction(target);
   const [added, setAdded] = useState(false);
   const Icon = failed ? RotateCcw : Star;
-  const icon = <Icon size={overlayClassName ? 16 : 22} className={selected ? "hhwx-saved-star" : undefined} aria-hidden="true" onAnimationEnd={() => setAdded(false)} />;
+  const starClassName = selected ? "hhwx-saved-star" : "hhwx-unsaved-star";
+  const icon = <Icon size={overlayClassName ? 16 : 22} className={failed ? undefined : starClassName} aria-hidden="true" onAnimationEnd={() => setAdded(false)} />;
   return <span className={overlayClassName ?? styles.control}>
     <button type="button" className={cn("hhwx-button hhwx-favorite-motion", !overlayClassName && styles.star, loading && "invisible")} data-detail={detail} data-compact={compact || undefined} aria-pressed={selected}
       title={label} aria-label={label}

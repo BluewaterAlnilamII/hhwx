@@ -12,6 +12,9 @@
   --theme-color-bandori-difficulty-special-foreground: #ffffff;
 
   /* Site-wide recipes shared by every visual theme. */
+  --theme-seed-semantic-success: #008348;
+  --theme-seed-semantic-warning: #b14700;
+  --theme-seed-semantic-danger: #e0002f;
   --theme-color-shell-canvas-background: var(--theme-seed-shell-canvas);
   --theme-color-shell-header-background: var(--theme-seed-brand-primary);
   --theme-color-shell-header-border: color-mix(in srgb, var(--theme-seed-shell-tint) 70%, var(--theme-seed-surface) 30%);
@@ -23,11 +26,11 @@
   --theme-color-shell-navigation-item-background-hover: var(--theme-seed-surface);
   --theme-color-shell-navigation-item-foreground-hover: var(--theme-color-text-default);
   --theme-color-shell-navigation-item-background-current: var(--theme-seed-brand-primary);
-  --theme-color-shell-navigation-item-border-current: var(--theme-seed-brand-primary);
+  --theme-color-shell-navigation-item-border-current: var(--theme-seed-brand-detail);
   --theme-color-shell-navigation-item-foreground-current: var(--theme-color-text-default);
   --theme-color-shell-scrollbar-track: color-mix(in srgb, var(--theme-seed-neutral) 18%, var(--theme-seed-surface) 82%);
-  --theme-color-shell-scrollbar-thumb: var(--theme-seed-shell-scrollbar);
-  --theme-color-shell-scrollbar-thumb-hover: var(--theme-seed-shell-scrollbar);
+  --theme-color-shell-scrollbar-thumb: var(--theme-color-action-secondary-foreground);
+  --theme-color-shell-scrollbar-thumb-hover: var(--theme-color-shell-scrollbar-thumb);
 
   --theme-color-surface-background: var(--theme-seed-surface);
   --theme-color-floating-background: var(--theme-color-surface-background);
@@ -60,13 +63,19 @@
   --theme-color-panel-border: var(--theme-color-border-default);
   --theme-shadow-panel: var(--theme-shadow-surface-raised);
   --theme-color-text-default: var(--theme-seed-text-primary);
-  --theme-color-favorite-background-hover: color-mix(in srgb, var(--theme-color-stamp-favorite) 28%, var(--theme-color-panel-background));
-  --theme-color-favorite-background: color-mix(in srgb, var(--theme-color-stamp-favorite) 11%, var(--theme-color-panel-background));
+  /* Favorite states keep the original Smile Patrol colors across bands. */
+  --theme-color-favorite-fill: #ffdd22;
+  --theme-color-favorite-empty-stroke: #475569;
+  --theme-color-favorite-background-hover: color-mix(in srgb, var(--theme-color-favorite-fill) 28%, var(--theme-color-panel-background));
+  --theme-color-favorite-background: color-mix(in srgb, var(--theme-color-favorite-fill) 11%, var(--theme-color-panel-background));
   --theme-color-text-muted: var(--theme-seed-text-secondary);
   --theme-color-text-muted-on-dark: var(--theme-seed-neutral);
   --theme-color-border-subtle: var(--theme-seed-neutral);
   --theme-color-border-default: var(--theme-seed-shell-tint);
   --theme-color-control-border-accent: var(--theme-seed-brand-emphasis);
+  --theme-color-notice-stripe-start: var(--theme-seed-brand-support);
+  --theme-color-notice-stripe-middle: var(--theme-seed-brand-primary);
+  --theme-color-notice-stripe-end: var(--theme-seed-brand-detail);
 
   /* Heading hierarchy is visual and independent from the rendered h1-h6 element. */
   --theme-color-heading-page-foreground: var(--theme-seed-brand-emphasis);
@@ -172,7 +181,7 @@
   --theme-color-control-border-disabled: var(--theme-color-semantic-neutral-border);
   --theme-color-control-foreground-disabled: var(--theme-color-semantic-neutral-foreground);
   --theme-color-switch-off-background: color-mix(in srgb, var(--theme-color-text-muted) 70%, var(--theme-color-control-background));
-  --theme-color-focus-ring: var(--theme-color-semantic-info-border);
+  --theme-color-focus-ring: var(--theme-color-action-secondary-border);
   --theme-color-focus-ring-on-dark: var(--theme-color-semantic-info-foreground-on-dark);
   --theme-color-control-ring-pressed: var(--theme-color-selection-subtle-ring);
   --theme-color-menu-item-background-current: var(--theme-color-control-background-pressed);
@@ -180,13 +189,13 @@
   --theme-color-menu-item-indicator-background-current: var(--theme-color-selection-strong-background);
   --theme-color-menu-item-indicator-foreground-current: var(--theme-color-selection-strong-foreground);
   --theme-color-selection-subtle-background: var(--theme-color-semantic-info-background);
-  --theme-color-selection-subtle-foreground: var(--theme-color-semantic-info-foreground);
-  --theme-color-selection-subtle-ring: var(--theme-color-semantic-info-border);
+  --theme-color-selection-subtle-foreground: var(--theme-color-action-secondary-foreground);
+  --theme-color-selection-subtle-ring: var(--theme-color-action-secondary-border);
   --theme-color-choice-background-hover: color-mix(in srgb, var(--theme-color-text-muted) 10%, var(--theme-color-panel-background));
   --theme-color-selection-subtle-background-hover: color-mix(in srgb, var(--theme-color-selection-subtle-ring) 18%, var(--theme-color-selection-subtle-background));
-  --theme-color-selection-strong-background: var(--theme-seed-semantic-info);
+  --theme-color-selection-strong-background: var(--theme-color-action-accent-background);
   --theme-color-selection-strong-foreground: var(--theme-color-text-on-emphasis);
-  --theme-color-selection-strong-ring: var(--theme-color-semantic-info-border);
+  --theme-color-selection-strong-ring: var(--theme-color-action-secondary-border);
   --theme-shadow-selection-subtle: 0 8px 18px color-mix(in srgb, var(--theme-color-selection-subtle-ring) 14%, transparent);
 
   /* Tabs share neutral idle states; a visual theme only supplies its emphasis. */
@@ -194,18 +203,15 @@
   --theme-color-tab-background-hover: var(--theme-color-control-background);
   --theme-color-tab-foreground-hover: var(--theme-color-text-default);
   --theme-color-tab-indicator-hover: var(--theme-color-border-subtle);
-  --theme-color-tab-foreground-selected: var(--theme-seed-brand-emphasis);
-  --theme-color-tab-indicator-selected: var(--theme-seed-brand-emphasis);
+  --theme-color-tab-foreground-selected: var(--theme-color-action-secondary-foreground);
+  --theme-color-tab-indicator-selected: var(--theme-color-tab-foreground-selected);
 
   /* Solid action fills stay independent from status text and progress indicators. */
-  --theme-color-action-primary-background: var(--theme-color-action-accent-background);
-  --theme-color-action-primary-background-hover: var(--theme-color-action-accent-background-hover);
-  --theme-color-action-primary-foreground: var(--theme-color-action-accent-foreground);
-  --theme-shadow-action-primary: none;
   --theme-color-action-secondary-background: var(--theme-color-semantic-info-background);
   --theme-color-action-secondary-background-hover: color-mix(in srgb, var(--theme-seed-semantic-info) 8%, var(--theme-color-control-background));
   --theme-color-action-secondary-foreground: var(--theme-color-semantic-info-foreground);
-  --theme-color-action-secondary-border: var(--theme-color-semantic-info-border);
+  --theme-color-text-link-foreground: var(--theme-color-semantic-info-foreground);
+  --theme-color-action-secondary-border: var(--theme-color-action-secondary-foreground);
   --theme-color-action-accent-background: var(--theme-seed-semantic-info);
   --theme-color-action-accent-background-hover: color-mix(in srgb, var(--theme-color-action-accent-background) 88%, var(--theme-seed-text-primary));
   --theme-color-action-accent-foreground: var(--theme-color-text-on-emphasis);
@@ -213,8 +219,6 @@
   --theme-color-action-success-foreground: var(--theme-color-text-on-emphasis);
   --theme-color-action-danger-background: var(--theme-seed-semantic-danger);
   --theme-color-action-danger-foreground: var(--theme-color-text-on-emphasis);
-  --theme-color-profile-banner-background: var(--theme-color-action-accent-background);
-  --theme-color-profile-banner-foreground: var(--theme-color-text-on-emphasis);
   --theme-color-action-destructive-background: var(--theme-color-control-background);
   --theme-color-action-destructive-background-hover: var(--theme-color-semantic-danger-background);
   --theme-color-action-destructive-border: var(--theme-color-semantic-danger-border);
@@ -222,21 +226,26 @@
 
   /* Non-chart progress indicators. Event Tracker data visualization stays independent. */
   --theme-color-loading-indicator: var(--theme-seed-brand-primary);
-  --theme-color-progress-foreground: var(--theme-color-semantic-info-foreground);
   --theme-color-progress-track-background: color-mix(in srgb, var(--theme-color-text-muted) 10%, var(--theme-color-surface-background));
-  --theme-color-progress-indicator-background: var(--theme-color-semantic-info-foreground);
-  /* Interactive ranges use action-accent fill; passive progress keeps information ink. */
-  --theme-color-range-track-background: var(--theme-color-progress-track-background);
+  --theme-color-progress-fill: var(--theme-color-action-secondary-foreground);
 
   --theme-color-status-warning-indicator: var(--theme-color-semantic-warning-border);
   --theme-color-notification-badge-background: var(--theme-seed-semantic-danger);
   --theme-color-notification-badge-foreground: var(--theme-color-text-on-emphasis);
   --theme-color-notification-badge-ring: var(--theme-color-shell-header-background);
 
-  --theme-color-calendar-rest-day-foreground: var(--theme-seed-brand-emphasis);
-  --theme-color-calendar-rest-day-background: color-mix(in srgb, var(--theme-seed-brand-emphasis) 4%, var(--theme-color-panel-background));
+  --theme-color-calendar-rest-day-foreground: #c2322b;
+  --theme-color-calendar-rest-day-background: #fefae6;
   --theme-color-calendar-event-foreground: var(--theme-color-text-on-emphasis);
   --theme-color-calendar-event-shade: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-visual-theme] {
+    --theme-color-favorite-empty-stroke: #a9bdca;
+    --theme-color-calendar-rest-day-foreground: #f6928a;
+    --theme-color-calendar-rest-day-background: #40353b;
+  }
 }
 
 /* Bandori player colors and nameplate geometry are game artwork, not theme accents. */
@@ -350,9 +359,9 @@
 .hhwx-notice-heading {
   background-color: color-mix(in srgb, var(--theme-color-shell-navigation-item-background-current) 22%, var(--theme-color-floating-background));
   background-image: linear-gradient(122deg,
-    transparent 29%, var(--theme-seed-shell-tint) 29% 46%,
-    transparent 46% 52%, var(--theme-seed-brand-primary) 52% 86%,
-    var(--theme-seed-brand-detail) 86%);
+    transparent 29%, var(--theme-color-notice-stripe-start) 29% 46%,
+    transparent 46% 52%, var(--theme-color-notice-stripe-middle) 52% 86%,
+    var(--theme-color-notice-stripe-end) 86%);
   background-size: min(32%, 8rem) 100%;
   background-position: right;
   background-repeat: no-repeat;

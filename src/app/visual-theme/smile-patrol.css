@@ -8,7 +8,7 @@
   --smile-patrol-palette-pink-f5a4cd: #f5a4cd;
   --smile-patrol-palette-yellow-f9e065: #f9e065;
   --smile-patrol-palette-red-ef392b: #ef392b;
-  --smile-patrol-palette-red-orange-f35e38: #f35e38;
+  --smile-patrol-palette-red-orange-f05e3a: #f05e3a;
 
   /* Light content fill; controls, plotting surfaces and inverse ink have separate roles. */
   --smile-patrol-content-surface: #fcfcfc;
@@ -19,30 +19,25 @@
   --theme-color-home-counter-foreground: #ffffff;
   --theme-color-home-sign-foreground: #000000;
   --theme-color-home-sign-background: #ffffff;
-  --theme-seed-shell-tint: var(--smile-patrol-palette-yellow-f9e065);
-  --theme-seed-shell-scrollbar: var(--smile-patrol-palette-blue-006699);
+  --theme-seed-brand-support: var(--smile-patrol-palette-yellow-f9e065);
+  --theme-seed-shell-tint: var(--theme-seed-brand-support);
   --theme-seed-surface: #fffef4;
   /* Inverse ink is independent from surfaces that may change with the color scheme. */
   --theme-color-text-on-emphasis: #fffef4;
-  --theme-color-profile-banner-background: var(--smile-patrol-palette-blue-006699);
   --theme-seed-neutral: #cbd5e1;
   --theme-seed-text-primary: #0f172a;
   --theme-seed-text-secondary: #475569;
   --theme-seed-semantic-info: var(--smile-patrol-palette-blue-006699);
-  --theme-seed-semantic-success: #008348;
-  --theme-seed-semantic-warning: #b14700;
-  --theme-color-chat-mentioned-accent: var(--smile-patrol-palette-yellow-f9e065);
-  --theme-color-stamp-favorite: color-mix(in srgb, var(--smile-patrol-palette-yellow-ffee22) 80%, var(--smile-patrol-palette-orange-ff9922));
-  --theme-seed-semantic-danger: #e0002f;
+  --theme-color-chat-mentioned-accent: var(--theme-seed-brand-support);
   --theme-seed-brand-primary: var(--smile-patrol-palette-orange-ff9922);
   --theme-seed-brand-emphasis: var(--smile-patrol-palette-red-ef392b);
-  --theme-seed-brand-detail: var(--smile-patrol-palette-red-orange-f35e38);
-  --theme-seed-decoration-a: var(--smile-patrol-palette-red-orange-f35e38);
+  --theme-seed-brand-detail: var(--smile-patrol-palette-red-orange-f05e3a);
+  --theme-seed-decoration-a: var(--smile-patrol-palette-red-orange-f05e3a);
   --theme-seed-decoration-b: var(--smile-patrol-palette-purple-aa33cc);
   --theme-seed-decoration-c: var(--smile-patrol-palette-blue-006699);
 
   --theme-color-shell-canvas-background: #faf8f4;
-  --smile-patrol-canvas-strong: color-mix(in srgb, var(--smile-patrol-palette-yellow-f9e065) 80%, var(--smile-patrol-palette-yellow-ffee22));
+  --smile-patrol-canvas-strong: color-mix(in srgb, var(--theme-seed-shell-tint) 80%, var(--smile-patrol-palette-yellow-ffee22));
   --smile-patrol-canvas-soft: color-mix(in srgb, var(--theme-seed-shell-tint) 45%, var(--theme-color-shell-canvas-background));
   --smile-patrol-canvas-pale: color-mix(in srgb, var(--theme-seed-shell-tint) 24%, var(--theme-color-shell-canvas-background));
   --smile-patrol-canvas-mist: color-mix(in srgb, var(--theme-seed-shell-tint) 8%, var(--theme-color-shell-canvas-background));
@@ -76,17 +71,9 @@
   /* Information and operations have separate roles; solid fills pair with inverse ink. */
   --theme-color-action-accent-background: color-mix(in srgb, var(--smile-patrol-palette-cyan-44ddff) 15%, var(--smile-patrol-palette-blue-006699));
   --theme-color-action-secondary-foreground: var(--smile-patrol-palette-blue-006699);
-  --theme-color-action-secondary-border: var(--theme-color-action-secondary-foreground);
   --theme-color-action-secondary-background: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 4%, var(--theme-color-control-background));
   --theme-color-action-secondary-background-hover: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 8%, var(--theme-color-control-background));
-  --theme-color-selection-subtle-foreground: var(--theme-color-action-secondary-foreground);
-  --theme-color-selection-subtle-ring: var(--theme-color-action-secondary-border);
-  --theme-color-selection-strong-background: var(--theme-color-action-accent-background);
-  --theme-color-selection-strong-ring: var(--theme-color-action-secondary-border);
-  --theme-color-tab-foreground-selected: var(--theme-color-action-secondary-foreground);
-  --theme-color-tab-indicator-selected: var(--theme-color-action-secondary-border);
-  --theme-color-focus-ring: var(--theme-color-action-secondary-border);
-  --theme-color-range-track-background: #e5e9ec;
+  --theme-color-progress-track-background: #e5e9ec;
   --theme-color-calendar-event-foreground: #ffffff;
   --theme-color-comment-reaction-background: var(--smile-patrol-content-surface);
   --theme-shadow-panel: none;
@@ -104,7 +91,6 @@
     --theme-color-action-secondary-background-hover: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 6%, var(--theme-color-control-background));
     --theme-color-control-background-hover: var(--theme-color-action-secondary-background);
     --theme-color-control-background-pressed: var(--theme-color-action-secondary-background-hover);
-    --theme-color-calendar-rest-day-foreground: color-mix(in srgb, var(--theme-seed-brand-emphasis) 80%, var(--theme-seed-text-primary));
     --theme-color-shell-sidebar-background: var(--theme-color-panel-background);
     --theme-color-shell-sidebar-backdrop: color-mix(in srgb, var(--theme-seed-text-primary) 28%, transparent);
     --theme-color-shell-navigation-item-background-current: var(--smile-patrol-canvas-strong);
@@ -246,7 +232,6 @@
     --theme-shadow-surface-raised: 0 3px 14px #00000024;
     --theme-shadow-floating: 0 8px 30px #00000047;
     --theme-shadow-chat-mention-card: 0 3px 8px #00000033, inset 0 -1px 0 var(--theme-color-border-subtle), inset 0 3px 4px -4px #00000066;
-    --theme-shadow-action-primary: none;
 
     --theme-color-heading-page-foreground: var(--smile-patrol-palette-pink-f5a4cd);
     --theme-color-heading-section-accent-a-background: color-mix(in srgb, var(--theme-seed-decoration-a) 14%, var(--theme-color-panel-background));
@@ -259,7 +244,7 @@
     /* Readable status ink is independent from solid action and badge fills. */
     --theme-color-semantic-info-foreground: color-mix(in srgb, var(--smile-patrol-palette-blue-006699) 50%, #ffffff);
     --theme-color-chat-mention-foreground: color-mix(in srgb, var(--smile-patrol-palette-blue-006699) 35%, #ffffff);
-    --theme-color-chat-mentioned-background: color-mix(in srgb, var(--smile-patrol-palette-yellow-f9e065) 12%, #171717);
+    --theme-color-chat-mentioned-background: color-mix(in srgb, var(--theme-color-chat-mentioned-accent) 12%, #171717);
     --theme-color-semantic-success-foreground: color-mix(in srgb, var(--theme-seed-semantic-success) 50%, #ffffff);
     --theme-color-semantic-warning-foreground: color-mix(in srgb, var(--theme-seed-semantic-warning) 45%, #ffffff);
     --theme-color-semantic-danger-foreground: color-mix(in srgb, var(--theme-seed-semantic-danger) 40%, #ffffff);
@@ -273,14 +258,15 @@
     --theme-color-notification-badge-foreground: #ffffff;
 
     --theme-color-action-secondary-foreground: var(--smile-patrol-palette-cyan-44ddff);
+    --theme-color-text-link-foreground: var(--theme-color-action-secondary-foreground);
+    --theme-color-progress-fill: var(--theme-color-semantic-info-foreground);
     --theme-color-action-accent-background: #0070a0;
-    --theme-color-range-track-background: #08111a;
+    --theme-color-progress-track-background: #08111a;
     --theme-color-focus-ring-on-dark: var(--theme-color-focus-ring);
     --theme-color-control-border-accent: color-mix(in srgb, var(--theme-seed-brand-emphasis) 85%, white);
     /* Pure white keeps small labels readable on the saturated status action fills. */
     --theme-color-action-success-foreground: #ffffff;
     --theme-color-action-danger-foreground: #ffffff;
-    --theme-color-calendar-rest-day-foreground: color-mix(in srgb, var(--theme-seed-brand-emphasis) 55%, #ffffff);
     --theme-color-calendar-event-shade: #00000080;
   }
 

@@ -141,7 +141,7 @@ test("simulator seek controls share the music player spacing, color, and borderl
     runtime,
     /grid-cols-\[2\.5rem_2\.25rem_minmax\(0,5rem\)\][\s\S]*?<label htmlFor=\{inputId\} className="justify-self-end">/u,
   );
-  assert.match(runtime, /className="w-full min-w-0 accent-\[var\(--theme-color-action-accent-background\)\]"/u);
+  assert.match(runtime, /className="w-full min-w-0 accent-\[var\(--theme-color-progress-fill\)\]"/u);
   assert.match(
     runtime,
     /aria-pressed=\{isMuted\}\s+className=\{MUSIC_PLAYER_TOGGLE_BUTTON_CLASS_NAME\}/u,
@@ -476,7 +476,7 @@ test("range looping reuses the serialized seek handoff without claiming a gaples
   assert.match(runtime, /suppressedLoopPointClickRef\.current === kind[\s\S]*setLoopPointAtPresentationTime\(kind\)/u);
   assert.match(runtime, /loopStartPercentage !== null && loopEndPercentage !== null/u);
   assert.match(runtime, /loopStartPercentage !== null[\s\S]*loopEndPercentage !== null/u);
-  assert.match(runtime, /className="absolute inset-y-0 left-0 rounded-full bg-\[var\(--theme-color-action-accent-background\)\]"\s+style=\{\{ width: `\$\{playbackPercentage\}%` \}\}\s*\/>/u);
+  assert.match(runtime, /className="absolute inset-y-0 left-0 rounded-full bg-\[var\(--theme-color-progress-fill\)\]"\s+style=\{\{ width: `\$\{playbackPercentage\}%` \}\}\s*\/>/u);
   assert.match(runtime, /className="absolute inset-0"[\s\S]*left: `\$\{loopStartPercentage\}%`[\s\S]*left: `\$\{loopEndPercentage\}%`/u);
   assert.match(runtime, /-left-2[^"\n]*w-\[calc\(100%\+1rem\)\]/u);
   assert.doesNotMatch(runtime, /等待设置终点|循环中|waiting for loop/iu);

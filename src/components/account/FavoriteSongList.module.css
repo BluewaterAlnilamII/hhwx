@@ -85,6 +85,7 @@
 .menuHeading h2 a:hover { text-decoration: underline; }
 .menu > :is(button, a) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding-inline: 10px; text-align: start; border-radius: 4px; font-size: 14px; }
 .menu > :is(button, a) svg { width: 18px; height: 18px; color: var(--theme-color-text-muted); }
+.menu > button[aria-pressed=true] :global(.lucide-star-off) { stroke: var(--theme-color-favorite-fill); }
 .menu .queueStart { border-top: 1px solid var(--theme-color-border-subtle); margin-top: 4px; border-radius: 0; }
 .menu[aria-modal=true] {
   --sheet-gap: 8px;

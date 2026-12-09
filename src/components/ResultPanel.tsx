@@ -54,7 +54,7 @@ export default function ResultPanel({
                 <div className="flex flex-col gap-3 justify-center items-center w-full max-w-xs mx-auto mb-4">
                     <button
                         onClick={onRestart}
-                        className="hhwx-button w-full px-6 py-2.5 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)] font-semibold rounded-xl hover:opacity-90 transition text-sm"
+                        className="hhwx-button w-full px-6 py-2.5 hhwx-action-accent font-semibold rounded-xl transition text-sm"
                     >
                         {t("restart")}
                     </button>

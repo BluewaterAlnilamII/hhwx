@@ -121,12 +121,12 @@ export default function AccountProfilePage() {
         <AccountErrorState message={profileError} />
       ) : profile ? (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-profile-banner-background)] p-6 text-[var(--theme-color-profile-banner-foreground)] shadow-lg">
+          <div className="hhwx-panel rounded-3xl border p-6 text-[var(--theme-color-text-default)]">
             <div className="flex flex-wrap items-center gap-4">
               <AccountAvatarCardControl profile={profile} onProfileChange={updateProfile} />
               <div>
                 <div className="text-2xl font-bold">{profile.username}</div>
-                <div className="mt-1 text-sm text-[var(--theme-color-profile-banner-foreground)]/80">{profile.email || userEmail || "-"}</div>
+                <div className="mt-1 text-sm text-[var(--theme-color-text-muted)]">{profile.email || userEmail || "-"}</div>
               </div>
             </div>
           </div>

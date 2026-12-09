@@ -112,7 +112,7 @@ export default function OthelloPage() {
             <div className="flex justify-center gap-3">
               <button
                 onClick={handleResume}
-                className="hhwx-button rounded-xl bg-[var(--theme-color-action-accent-background)] px-6 py-2.5 text-sm font-semibold text-[var(--theme-color-action-accent-foreground)] transition hover:opacity-90"
+                className="hhwx-button rounded-xl hhwx-action-accent px-6 py-2.5 text-sm font-semibold transition"
               >
                 {t("accept")}
               </button>

@@ -1,0 +1,247 @@
+[data-visual-theme="pastel-quintet"] {
+  --pastel-band: #33ddaa;
+  --pastel-green: #58db86;
+  --pastel-info-ink: #205f67;
+  --pastel-component-ink: #615171;
+  --pastel-pink: #f33899;
+  --pastel-logo-blush: #f0bed6;
+  --pastel-aya: #ff88bb;
+  --pastel-hina: #55ddee;
+  --pastel-chisato: #ffeeaa;
+  --pastel-maya: #99dd88;
+  --pastel-maya-ink: #3f5f38;
+  --pastel-eve: #ddbbff;
+
+  color-scheme: light;
+  --theme-seed-shell-canvas: color-mix(in srgb, var(--pastel-band) 7%, white);
+  --theme-color-shell-canvas-background: color-mix(in srgb, var(--pastel-band) 22%, white);
+  --pastel-mist: white;
+  --pastel-canvas-dot: color-mix(in srgb, var(--pastel-band) 26%, transparent);
+  --theme-effect-shell-canvas-image: none;
+
+  --theme-seed-surface: #fff;
+  --theme-seed-neutral: #c6dcd3;
+  --theme-seed-text-primary: #263a35;
+  --theme-seed-text-secondary: #4c655c;
+  --theme-seed-brand-primary: var(--pastel-green);
+  --theme-seed-brand-support: var(--pastel-aya);
+  --theme-seed-brand-emphasis: var(--pastel-pink);
+  --theme-seed-brand-detail: var(--pastel-maya-ink);
+  --theme-seed-shell-tint: var(--pastel-band);
+  --theme-seed-decoration-a: var(--pastel-chisato);
+  --theme-seed-decoration-b: var(--pastel-hina);
+  --theme-seed-decoration-c: var(--pastel-eve);
+  --theme-seed-semantic-info: var(--pastel-info-ink);
+
+  --theme-color-home-counter-background: #000;
+  --theme-color-home-counter-foreground: #fff;
+  --theme-color-home-sign-background: #fff;
+  --theme-color-home-sign-foreground: #000;
+  --theme-color-control-background: var(--theme-seed-surface);
+  --theme-color-text-on-emphasis: #fff;
+  --theme-color-control-placeholder: var(--theme-color-text-muted);
+  --theme-color-border-default: var(--theme-color-border-subtle);
+  --theme-color-shell-sidebar-background: var(--theme-color-panel-background);
+  --theme-color-shell-sidebar-border: var(--theme-color-border-default);
+  --theme-color-shell-sidebar-backdrop: color-mix(in srgb, #11221f 40%, transparent);
+  --theme-color-shell-navigation-item-background-current: color-mix(in srgb, var(--pastel-band) 22%, var(--theme-seed-surface));
+  --theme-color-heading-section-accent-a-background: var(--theme-seed-decoration-a);
+  --theme-color-heading-section-accent-b-background: var(--theme-seed-decoration-b);
+  --theme-color-heading-section-accent-c-background: var(--theme-seed-decoration-c);
+  --theme-color-heading-section-accent-a-foreground: var(--pastel-component-ink);
+  --theme-color-heading-section-accent-b-foreground: var(--pastel-component-ink);
+  --theme-color-heading-section-accent-c-foreground: var(--pastel-component-ink);
+
+  --theme-color-action-accent-background: var(--pastel-component-ink);
+  --theme-color-action-accent-foreground: var(--theme-color-text-on-emphasis);
+  --theme-color-action-secondary-foreground: var(--pastel-component-ink);
+  --theme-color-action-secondary-background: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 6%, var(--theme-color-control-background));
+  --theme-color-action-secondary-background-hover: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 13%, var(--theme-color-control-background));
+  --theme-color-control-background-hover: var(--theme-color-action-secondary-background);
+  --theme-color-control-background-pressed: var(--theme-color-action-secondary-background-hover);
+  --theme-color-selection-subtle-background: var(--theme-color-action-secondary-background);
+  --theme-color-focus-ring-on-dark: var(--theme-color-focus-ring);
+  --theme-color-loading-indicator: var(--theme-seed-brand-emphasis);
+  --theme-color-chat-mentioned-accent: var(--theme-seed-brand-emphasis);
+  --theme-shadow-panel: none;
+  --theme-shadow-toolbar-header: none;
+  --theme-shadow-navigation-current: none;
+  --theme-shadow-navigation-hover: none;
+  --theme-shadow-shell-sidebar: none;
+}
+
+.pastel-canvas {
+  display: none;
+}
+
+[data-visual-theme="pastel-quintet"] .pastel-canvas {
+  --chisato-x: 91.7%;
+  --chisato-y: 36.5%;
+  display: block;
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  background:
+    radial-gradient(ellipse at 4% 78%, color-mix(in srgb, var(--pastel-eve) 22%, transparent), transparent 52%),
+    radial-gradient(ellipse at 94% 22%, color-mix(in srgb, var(--pastel-green) 23%, transparent), transparent 57%),
+    var(--theme-color-shell-canvas-background);
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.pastel-canvas::before,
+.pastel-canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.pastel-canvas::before {
+  background: var(--pastel-mist);
+  mask: url('./pastel-quintet-mist.svg') center / cover no-repeat;
+}
+
+.pastel-canvas::after {
+  background: radial-gradient(circle, var(--pastel-canvas-dot) 0 .85px, transparent 1.25px) 0 0 / 7px 7px;
+  mask-image: repeating-linear-gradient(143deg, transparent 0 58px, black 60px 83px, transparent 85px 98px, black 100px 107px, transparent 109px 175px);
+}
+
+.pastel-canvas > i {
+  position: absolute;
+  z-index: 1;
+  width: var(--size);
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  background: currentColor;
+  mask: url('./pastel-quintet-mark.svg') center / contain no-repeat;
+}
+.pastel-canvas .pastel-small-mark {
+  color: white;
+  opacity: .72;
+}
+
+.pastel-canvas .pastel-small-mark[data-ink="original"] {
+  mask: none;
+  background: url("https://cdn.hhwx.org/bandori/res/icon/band_4.svg") center / contain no-repeat;
+  opacity: 1;
+}
+
+.pastel-canvas [data-member="aya"] {
+  --size: clamp(38px, 5vw, 76px);
+  left: 20.9%;
+  top: 23.2%;
+  rotate: -18deg;
+  color: var(--pastel-aya);
+}
+.pastel-canvas [data-member="hina"] {
+  --size: clamp(50px, 7vw, 100px);
+  left: 95.9%;
+  top: 67.5%;
+  rotate: 17deg;
+  color: var(--pastel-hina);
+}
+.pastel-canvas [data-member="chisato"] {
+  --size: clamp(28px, 3vw, 46px);
+  left: var(--chisato-x);
+  top: var(--chisato-y);
+  rotate: -12deg;
+  color: var(--pastel-chisato);
+}
+.pastel-canvas [data-member="maya"] {
+  --size: clamp(30px, 3.6vw, 54px);
+  left: 14.7%;
+  top: 60%;
+  rotate: 29deg;
+  color: var(--pastel-maya);
+}
+.pastel-canvas [data-member="eve"] {
+  --size: clamp(58px, 8vw, 116px);
+  left: 18.8%;
+  top: 87.6%;
+  rotate: -31deg;
+  color: var(--pastel-eve);
+}
+
+@media (prefers-color-scheme: light) {
+  .pastel-canvas .pastel-small-mark { opacity: 1; }
+  .pastel-canvas .pastel-small-mark[data-ink="original"] { opacity: .65; }
+
+  .pastel-canvas::before {
+    mask-image:
+      radial-gradient(ellipse 15% 24% at var(--chisato-x) var(--chisato-y), rgb(0 0 0 / 90%) 10%, transparent 100%),
+      url('./pastel-quintet-mist.svg');
+    mask-size: 100% 100%, cover;
+  }
+
+  [data-visual-theme="pastel-quintet"] {
+    :is(.hhwx-accent-button, .hhwx-action-accent, .hhwx-action-focus, .hhwx-field):focus-visible {
+      box-shadow: 0 0 0 2px var(--theme-color-action-accent-foreground);
+      outline: 2px solid var(--theme-color-action-accent-background);
+      outline-offset: 2px;
+    }
+
+    [data-section-heading-accent="a"] { --pastel-title-strip: var(--theme-color-heading-section-accent-a-background); }
+    [data-section-heading-accent="b"] { --pastel-title-strip: var(--theme-color-heading-section-accent-b-background); }
+    [data-section-heading-accent="c"] { --pastel-title-strip: var(--theme-color-heading-section-accent-c-background); }
+
+    [data-section-heading-accent] {
+      padding-inline: 4px;
+      background: linear-gradient(var(--pastel-title-strip), var(--pastel-title-strip)) left bottom / 100% 7px no-repeat;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-visual-theme="pastel-quintet"] {
+    color-scheme: dark;
+    --theme-seed-shell-canvas: #11221f;
+    --theme-color-shell-canvas-background: color-mix(in srgb, var(--pastel-component-ink) 30%, black);
+    --pastel-mist: color-mix(in srgb, var(--pastel-band) 18%, var(--theme-seed-surface));
+    --pastel-canvas-dot: color-mix(in srgb, var(--pastel-band) 19%, transparent);
+    --theme-seed-surface: #192c28;
+    --theme-seed-neutral: #415b52;
+    --theme-seed-text-primary: #e5f2ee;
+    --theme-seed-text-secondary: #b1c6bd;
+    --theme-seed-brand-primary: var(--pastel-band);
+    --theme-seed-brand-emphasis: var(--pastel-aya);
+    --theme-seed-brand-detail: var(--pastel-maya);
+    --theme-color-heading-section-accent-a-background: color-mix(in srgb, var(--theme-seed-decoration-a) 12%, var(--theme-seed-surface));
+    --theme-color-heading-section-accent-b-background: color-mix(in srgb, var(--theme-seed-decoration-b) 12%, var(--theme-seed-surface));
+    --theme-color-heading-section-accent-c-background: color-mix(in srgb, var(--theme-seed-decoration-c) 12%, var(--theme-seed-surface));
+    --theme-color-heading-section-accent-a-foreground: var(--theme-seed-decoration-a);
+    --theme-color-heading-section-accent-b-foreground: var(--theme-seed-decoration-b);
+    --theme-color-heading-section-accent-c-foreground: var(--theme-seed-decoration-c);
+
+    --theme-color-shell-header-background: #192c28;
+    --theme-color-shell-scrollbar-thumb: color-mix(in srgb, var(--theme-color-action-secondary-foreground) 60%, var(--theme-color-panel-background));
+    --theme-color-shell-scrollbar-thumb-hover: var(--theme-color-action-secondary-foreground);
+    --theme-color-shell-header-border: var(--theme-seed-neutral);
+    --theme-color-shell-navigation-item-background-current: color-mix(in srgb, var(--pastel-band) 12%, var(--theme-seed-surface));
+    --theme-color-shell-navigation-item-foreground-current: var(--pastel-band);
+    --theme-color-toolbar-control-background: var(--theme-color-control-background);
+    --theme-color-toolbar-control-background-hover: var(--theme-color-control-background-hover);
+    --theme-color-toolbar-control-border: var(--theme-color-border-subtle);
+    --theme-color-toolbar-control-icon-background-hover: var(--theme-color-control-background);
+    --theme-color-overlay-background: rgb(6 18 15 / 72%);
+    --theme-color-shell-sidebar-backdrop: var(--theme-color-overlay-background);
+    --theme-color-text-muted-on-dark: var(--theme-color-text-muted);
+    --theme-color-semantic-info-foreground: var(--pastel-hina);
+    --theme-color-semantic-success-foreground: #81dfab;
+    --theme-color-semantic-warning-foreground: #ffbc80;
+    --theme-color-semantic-danger-foreground: #ff9da8;
+    --theme-color-semantic-info-border: var(--theme-color-semantic-info-foreground);
+    --theme-color-semantic-info-foreground-on-dark: var(--theme-color-semantic-info-foreground);
+    --theme-color-semantic-success-border: var(--theme-color-semantic-success-foreground);
+    --theme-color-semantic-warning-border: var(--theme-color-semantic-warning-foreground);
+    --theme-color-semantic-danger-border: var(--theme-color-semantic-danger-foreground);
+    --theme-color-calendar-event-shade: rgb(0 0 0 / 50%);
+    --theme-color-action-secondary-foreground: var(--pastel-eve);
+    --theme-shadow-floating: 0 8px 24px rgb(0 0 0 / 28%);
+    --theme-shadow-toolbar-control: none;
+    --theme-shadow-toolbar-control-hover: none;
+    --theme-shadow-toolbar-control-selected: none;
+  }
+}
