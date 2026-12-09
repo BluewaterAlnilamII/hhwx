@@ -382,7 +382,7 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
           </button>
           <button
             onClick={goToToday}
-            className="hhwx-button ml-1.5 shrink-0 rounded-xl px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-opacity hover:opacity-95 sm:ml-2 md:ml-2.5 md:px-4 md:py-2 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+            className="hhwx-button ml-1.5 shrink-0 rounded-xl px-2.5 py-1.5 text-sm font-semibold shadow-xs transition-colors sm:ml-2 md:ml-2.5 md:px-4 md:py-2 hhwx-action-accent"
           >
             今天
           </button>
@@ -439,7 +439,7 @@ export default function CalendarGrid({ events, holidayData }: CalendarGridProps)
                       <span
                         className={`relative z-1 inline-flex text-sm leading-none ${
                           today
-                            ? "h-7 w-7 items-center justify-center rounded-full bg-[var(--theme-color-action-accent-background)] font-bold text-[var(--theme-color-text-on-emphasis)] shadow-xs"
+                            ? "h-7 w-7 items-center justify-center rounded-full bg-[var(--theme-color-selection-strong-background)] font-bold text-[var(--theme-color-selection-strong-foreground)] shadow-xs"
                             : !cell.isCurrentMonth
                               ? isRestDay
                                 ? "font-medium text-[var(--theme-color-calendar-rest-day-foreground)]"

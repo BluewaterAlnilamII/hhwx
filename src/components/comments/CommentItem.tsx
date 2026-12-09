@@ -329,12 +329,12 @@ export const CommentItem = memo(function CommentItem({
                 <a
                   href={replyToPermalink}
                   onClick={handleReplyToClick}
-                  className="rounded-full text-xs font-medium text-[var(--theme-color-action-secondary-foreground)] underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
+                  className="rounded-full text-xs font-medium text-[var(--theme-color-text-link-foreground)] underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)]"
                 >
                   {t("thread.replyTo", { username: comment.replyToUsername })}
                 </a>
               ) : (
-                <span className="text-xs font-medium text-[var(--theme-color-action-secondary-foreground)]">
+                <span className="text-xs font-medium text-[var(--theme-color-text-link-foreground)]">
                   {t("thread.replyTo", { username: comment.replyToUsername })}
                 </span>
               )

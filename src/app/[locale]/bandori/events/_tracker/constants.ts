@@ -32,8 +32,6 @@ const MAX_COMPARISON_LINES = 5;
 const COMPARISON_LINE_COLORS = ["#ec4899", "#f59e0b", "#10b981", "#06b6d4", "#8b5cf6"] as const;
 const BESTDORI_PREDICTION_COLOR = "var(--eventtracker-bestdori-color)";
 const BESTDORI_PREDICTION_DATA_KEY = "bestdoriPredictionEp";
-const NON_WORKING_DAY_BAND_FILL = "var(--eventtracker-nonworking-band-fill)";
-const NON_WORKING_DAY_BAND_STROKE = "var(--eventtracker-nonworking-band-stroke)";
 
 /** 根据追踪模式返回对应的可选排名档位列表。 */
 function readLegacyProjectionCookie(cookieName: string): boolean | null {
@@ -107,6 +105,4 @@ export {
   COMPARISON_LINE_COLORS,
   BESTDORI_PREDICTION_COLOR,
   BESTDORI_PREDICTION_DATA_KEY,
-  NON_WORKING_DAY_BAND_FILL,
-  NON_WORKING_DAY_BAND_STROKE,
 };

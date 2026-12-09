@@ -92,13 +92,11 @@ const StampPickerOption = memo(function StampPickerOption({
         onClick={() => setSaved(onFavorite(stamp) && window.matchMedia("(prefers-reduced-motion: no-preference)").matches)}
         className={cn(
           "hhwx-button group/favorite absolute right-0 top-0 inline-flex size-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--theme-color-focus-ring)] sm:size-7",
-          favorite
-            ? "text-[var(--theme-color-stamp-favorite)]"
-            : "text-[var(--theme-color-text-muted)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100",
+          !favorite && "sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100",
         )}
       >
         <span data-saved={saved && favorite || undefined} className="hhwx-favorite-motion relative inline-flex size-5 items-center justify-center rounded-full bg-[var(--theme-color-floating-background)] shadow-xs [--favorite-ring-size:20px] group-hover/favorite:bg-[var(--theme-color-choice-background-hover)] group-aria-pressed/favorite:group-hover/favorite:bg-[var(--theme-color-favorite-background-hover)]">
-          <Star size={14} fill={favorite ? "currentColor" : "none"} aria-hidden="true" onAnimationEnd={() => setSaved(false)} />
+          <Star size={14} className={favorite ? "hhwx-saved-star" : "hhwx-unsaved-star"} aria-hidden="true" onAnimationEnd={() => setSaved(false)} />
         </span>
       </button>
     </div>
@@ -345,7 +343,7 @@ export const StampPickerButton = memo(function StampPickerButton({
             <div role="group" aria-label={t("pickers.stampCategories")} className="flex min-h-0 shrink-0 sm:w-11 sm:flex-col">
               <div className="flex shrink-0 sm:flex-col">
                 {categoryButton("all", t("pickers.stampAll"), <Grid2X2 size={20} aria-hidden="true" />)}
-                {categoryButton("favorites", t("pickers.stampFavorites"), <Star size={20} fill="currentColor" className="text-[var(--theme-color-stamp-favorite)]" aria-hidden="true" />)}
+                {categoryButton("favorites", t("pickers.stampFavorites"), <Star size={20} className="hhwx-saved-star" aria-hidden="true" />)}
               </div>
               <div aria-hidden="true" className="mx-1 my-1.5 w-0.5 shrink-0 rounded-full bg-[var(--theme-color-border-subtle)] sm:mx-0.5 sm:my-1 sm:h-0.5 sm:w-auto" />
               <div ref={categoriesRef} className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-contain touch-pan-x [scrollbar-width:none] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:touch-pan-y [&::-webkit-scrollbar]:hidden"

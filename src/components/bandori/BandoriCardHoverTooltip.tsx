@@ -114,7 +114,7 @@ const BandoriCardHoverTooltip = forwardRef<HTMLDivElement, BandoriCardHoverToolt
             href={detailHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2 inline-flex rounded-sm text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] underline decoration-current underline-offset-4 transition hover:text-[var(--theme-color-action-secondary-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
+            className="mt-2 inline-flex rounded-sm text-xs font-semibold text-[var(--theme-color-text-link-foreground)] underline decoration-current underline-offset-4 transition hover:text-[var(--theme-color-text-link-foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
           >
             {t("cardDetails")}
           </Link>

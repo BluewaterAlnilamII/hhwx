@@ -209,7 +209,7 @@ const FULLSCREEN_STAGE_HEIGHT_DVW = BANDORI_NATIVE_STAGE_SIZE.height
 const FULLSCREEN_OVERLAY_BUTTON_CLASS_NAME =
   "hhwx-button pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-slate-950/65 text-white shadow-lg outline-hidden backdrop-blur-sm transition hover:bg-slate-950/80 focus-visible:ring-2 focus-visible:ring-white/85 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950/65";
 const FULLSCREEN_OVERLAY_ACTIVE_BUTTON_CLASS_NAME =
-  "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] hover:bg-[var(--theme-color-action-accent-background-hover)]";
+  "bg-[var(--theme-color-selection-strong-background)] text-[var(--theme-color-selection-strong-foreground)] hover:bg-[var(--theme-color-selection-strong-background)]";
 // Frame stepping follows a stable simulator clock instead of the display's
 // variable refresh rate, while hold repetition stays slow enough for inspection.
 const FRAME_STEP_HOLD_DELAY_MS = 350;
@@ -528,7 +528,7 @@ function SimulatorVolumeControl({
         step={BANDORI_NATIVE_VOLUME_STEP}
         value={value}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
-        className="w-full min-w-0 accent-[var(--theme-color-action-accent-background)]"
+        className="w-full min-w-0 accent-[var(--theme-color-progress-fill)]"
       />
     </div>
   );
@@ -2989,7 +2989,7 @@ export default function ChartSimulatorRuntime({
         <div className="relative h-8">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-visible rounded-full bg-[var(--theme-color-range-track-background)]"
+            className="pointer-events-none absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-visible rounded-full bg-[var(--theme-color-progress-track-background)]"
           >
             {loopStartPercentage !== null && loopEndPercentage !== null ? (
               <div className="absolute inset-0">
@@ -3003,7 +3003,7 @@ export default function ChartSimulatorRuntime({
               </div>
             ) : null}
             <span
-              className="absolute inset-y-0 left-0 rounded-full bg-[var(--theme-color-action-accent-background)]"
+              className="absolute inset-y-0 left-0 rounded-full bg-[var(--theme-color-progress-fill)]"
               style={{ width: `${playbackPercentage}%` }}
             />
             <div className="absolute inset-0">
@@ -3035,7 +3035,7 @@ export default function ChartSimulatorRuntime({
             onChange={(event) => previewScrub(Number(event.currentTarget.value))}
             onPointerUp={commitScrub}
             onBlur={commitScrub}
-            className="absolute inset-y-0 -left-2 z-10 m-0 h-8 w-[calc(100%+1rem)] cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-[var(--theme-color-action-accent-background)] [&::-moz-range-thumb]:shadow-md [&::-moz-range-track]:h-2 [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-[var(--theme-color-action-accent-background)] [&::-webkit-slider-thumb]:shadow-md"
+            className="absolute inset-y-0 -left-2 z-10 m-0 h-8 w-[calc(100%+1rem)] cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--theme-color-focus-ring)] [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-[var(--theme-color-progress-fill)] [&::-moz-range-thumb]:shadow-md [&::-moz-range-track]:h-2 [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-[var(--theme-color-progress-fill)] [&::-webkit-slider-thumb]:shadow-md"
           />
         </div>
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">

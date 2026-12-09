@@ -2,22 +2,118 @@
 
 中文说明见 [theme-guide.zh-CN.md](theme-guide.zh-CN.md).
 
-This is the current contract for Smile Patrol's light and dark web UI. CSS is the executable source of truth; this guide explains ownership and intended use. The [archived design reviews](https://github.com/BluewaterAlnilamII/hhwx/blob/ed8b72a21c25986c5becf50daad5c3b402c7cd74/design-qa.md) record earlier iterations.
+This guide covers the shared web UI and its two visual themes, Pastel Quintet and Smile Patrol. Pastel Quintet takes its palette from the band Pastel＊Palettes. CSS defines the rendered appearance. The [archived design reviews](https://github.com/BluewaterAlnilamII/hhwx/blob/ed8b72a21c25986c5becf50daad5c3b402c7cd74/design-qa.md) record earlier iterations.
 
 ## Configuration and ownership
 
-The locale [layout](../src/app/[locale]/layout.tsx) imports `globals.css` and selects `data-visual-theme="smile-patrol"`. `globals.css` imports Tailwind and `visual-theme/index.css`; the latter imports recipes before Smile Patrol. Light/dark mode follows the browser's `prefers-color-scheme`. There is no separate application theme toggle or JavaScript palette.
+The locale [layout](../src/app/[locale]/layout.tsx) selects `data-visual-theme="pastel-quintet"` on the root element for every page. The [theme entry point](../src/app/visual-theme/index.css) loads the shared recipes and both theme files. Setting the same attribute to `smile-patrol` activates Smile Patrol. The site currently sets this choice for all visitors. Each theme follows the browser's `prefers-color-scheme`.
 
 | Layer | Edit here | Responsibility |
 | --- | --- | --- |
-| Fixed palette and seed assignments | [smile-patrol.css](../src/app/visual-theme/smile-patrol.css) | Nine HHW accent colors, neutral/functional inputs and theme effects |
+| Pastel Quintet | [pastel-quintet.css](../src/app/visual-theme/pastel-quintet.css) | Band and member colors, information colors, canvas and band icon in both schemes |
 | Shared semantic defaults | [recipes.css](../src/app/visual-theme/recipes.css) | Theme-independent role relationships and paired action colors |
-| Current theme and scheme values | [smile-patrol.css](../src/app/visual-theme/smile-patrol.css) | Base values followed by light/dark media overrides; dark native controls use `color-scheme: dark` |
+| Smile Patrol | [smile-patrol.css](../src/app/visual-theme/smile-patrol.css) | Nine HHW accent colors, functional colors and shell decoration in both schemes |
 | Shared appearance | [globals.css](../src/app/globals.css) | `hhwx-*` classes consuming roles; components retain their dimensions and layout |
 
-Components use `--theme-color-*`, `--theme-shadow-*` and shared appearance classes. They must not read `--theme-seed-*` or private `--smile-patrol-*` inputs. Do not add local site-color literals or `dark:` overrides to compensate for a missing role. Introduce a role only when an existing role cannot express a real responsibility.
+Components use `--theme-color-*`, `--theme-shadow-*` and shared appearance classes. The selected tab uses the action text color while enabled and the disabled text color while disabled. Its underline follows the label in both states. Components must not read `--theme-seed-*` or a theme’s private palette inputs. Do not add local site-color literals or `dark:` overrides to compensate for a missing role. Introduce a role only when an existing role cannot express a real responsibility.
 
 The shared appearance classes are in Tailwind's `components` layer. Utilities can override that layer: remove competing local background, foreground, border or shadow utilities when a shared class owns them. Use explicit color hints such as `outline-[color:var(--theme-color-selection-subtle-ring)]` when Tailwind could confuse a color with a width.
+
+## Color roles across themes
+
+Theme files supply brand seeds. Shared recipes map them to semantic colors consumed by pages and components. The table omits the `--theme-` prefix and lists current sRGB values.
+
+| Role | Variable | Smile Patrol light | Pastel Quintet light | Smile Patrol dark | Pastel Quintet dark |
+| --- | --- | --- | --- | --- | --- |
+| Primary brand | `seed-brand-primary` | `#FF9922` | `#58DB86` | `#FF9922` | `#33DDAA` |
+| Brand detail | `seed-brand-detail` | `#F05E3A` | `#3F5F38` | `#F05E3A` | `#99DD88` |
+| Supporting brand | `seed-brand-support` | `#F9E065` | `#FF88BB` | `#F9E065` | `#FF88BB` |
+| Brand emphasis | `seed-brand-emphasis` | `#EF392B` | `#F33899` | `#EF392B` | `#FF88BB` |
+| Page heading | `color-heading-page-foreground` | `#EF392B` | `#F33899` | `#F5A4CD` | `#FF88BB` |
+| Canvas base | `color-shell-canvas-background` | `#FAF8F4` | `#D2F8EC` | `#121C26` | `#1D1822` |
+| Content surface | `color-panel-background` | `#FCFCFC` | `#FFFFFF` | `#1C2936` | `#192C28` |
+| Information ink | `color-semantic-info-foreground` | `#006699` | `#205F67` | `#80B3CC` | `#55DDEE` |
+| Component ink | `color-action-secondary-foreground` | `#006699` | `#615171` | `#44DDFF` | `#DDBBFF` |
+| Solid action fill | `color-action-accent-background` | `#0A78A8` | `#615171` | `#0070A0` | `#615171` |
+| Section accent A seed | `seed-decoration-a` | `#F05E3A` | `#FFEEAA` | `#F05E3A` | `#FFEEAA` |
+| Section accent B seed | `seed-decoration-b` | `#AA33CC` | `#55DDEE` | `#AA33CC` | `#55DDEE` |
+| Section accent C seed | `seed-decoration-c` | `#006699` | `#DDBBFF` | `#006699` | `#DDBBFF` |
+
+Each theme defines its background decoration. The Smile Patrol light canvas mixes 80% soft yellow `#F9E065` with 20% bright yellow `#FFEE22` for the strongest sunlight band, rendered as `#FAE358` and reused for the current navigation item. The dark band uses `#203749`. Pastel Quintet uses band mint `#33DDAA` for the canvas tint and dot pattern, with white mist in light mode and `#1E4C3F` mist in dark mode. The app manifest separately declares the installed app launch background and window theme color.
+
+Ordinary text links default to the information foreground and progress fills default to the component color (`action-secondary-foreground`). Components use the dedicated link and progress roles so either can be adjusted independently. Dark Smile Patrol overrides both defaults: links use the bright cyan component color and progress uses the muted blue information color. Light success, warning and danger colors are defined once in the shared recipes as `#008348`, `#B14700` and `#E0002F`. The names below omit the `--theme-color-` prefix.
+
+| Responsibility | Existing roles | Elements that use them |
+| --- | --- | --- |
+| Reading information | `semantic-info-foreground` | Event countdowns, tracked scores and progress percentages. Regular body copy uses `text-default`. |
+| Identifying text actions | `text-link-foreground`, `tab-foreground-selected` | Ordinary text links and enabled selected tabs. The tab label and its underline always share a color. |
+| Progress controls | `progress-fill`, `progress-track-background` | Read-only event progress, playback seek bars and volume sliders use the same fill. Custom tracks also share one background. |
+| Indicating a wait | `loading-indicator` | Standalone loading spinners. Spinners inside buttons follow the button text. |
+| Ordinary solid actions | `action-accent-background`, `action-accent-foreground`, `action-accent-background-hover` | Save, confirm, send and play share one fill and foreground, regardless of button size or shape. |
+| Showing a selection | `selection-subtle-*`, `selection-strong-*` | Selected filters, switches and current menu items. Choose their fill, foreground and outline together. |
+| Locating the keyboard target | `focus-ring` | The focus ring follows the keyboard position and needs to be visible against the adjacent colors. |
+
+| Where the color appears | Smile Patrol | Pastel Quintet |
+| --- | --- | --- |
+| Page surround and current navigation item | Soft yellow `#F9E065` and bright yellow `#FFEE22` in light mode. Dark mode uses an ink-blue canvas and soft yellow navigation text. | Diffuse mint mist with alternating wide and narrow diagonal bands of dots. Dark mode layers green mist over charcoal violet. Band mint tints the current navigation background in light mode and colors its text in dark mode. |
+| Toolbar background | Orange `#FF9922` in light mode, ink blue in dark mode. | Bright green `#58DB86` in light mode, deep green in dark mode. |
+| Brand detail on toolbar icons and the current navigation stripe | Both use logo red-orange `#F05E3A` in light mode. Dark mode uses lighter red-orange icons and a soft yellow stripe. | Both use deep green `#3F5F38`, adapted from Maya’s green, in light mode. The idle icon background is white. Both use Maya’s green `#99DD88` in dark mode. |
+| Scrollbar thumb | Light mode uses component blue `#006699`. Dark mode uses the subtle border color at rest and information ink on hover. | Light mode uses component purple `#615171`. Dark mode uses muted component lavender, with full lavender on hover. |
+| Page title and idle event picker outline | Both use red `#EF392B` in light mode. Dark mode uses pink `#F5A4CD` for the title and a lighter red for the outline. | Both use logo pink `#F33899` in light mode and Aya’s pink `#FF88BB` in dark mode. Mentioned chat rows also use these pink accents. Smile Patrol marks those rows in soft yellow. |
+| Information text, selected tab and keyboard focus | All three use blue `#006699` in light mode. Dark mode uses lighter blue for information and cyan `#44DDFF` for tabs and focus. | Light mode uses deep teal `#205F67` for information text and text links. Selected tabs and focus indicators use muted purple `#615171`. Solid actions and single-line fields have a white inner focus band. Dark mode uses Hina cyan for information and links, and Eve lavender for selected tabs and focus. |
+| Ordinary solid actions | Approximately `#0A78A8` in light mode and `#0070A0` in dark mode. | Both modes use muted purple `#615171` with white text. |
+| Standalone loading spinner | Orange `#FF9922` in both modes. | Logo pink `#F33899` in light mode and Aya’s pink `#FF88BB` in dark mode. |
+| Event overview, rewards and songs | Red-orange `#F05E3A`, purple `#AA33CC` and blue `#006699` mark the icons in order. Dark mode lightens each. | In light mode, cream `#FFEEAA`, cyan `#55DDEE` and lavender `#DDBBFF` fill the icon backgrounds and matching title strips. All three icons use muted purple `#615171` for their strokes. In dark mode the icons use Chisato’s cream, Hina’s cyan and Eve’s lavender. Titles use the plain layout. |
+| Notice stripes in supporting, primary and detail colors | Soft yellow `#F9E065`, orange `#FF9922` and logo red-orange `#F05E3A`, from left to right. | Light mode uses Aya’s pink `#FF88BB`, bright green `#58DB86` and Maya’s deep green `#3F5F38` in the same order. Dark mode uses Aya’s pink, band mint and Maya’s green `#99DD88`. |
+
+The favorite star and the success, warning and danger states each have a shared meaning. Both themes use a neutral gray outline for an unsaved star and yellow `#FFDD22` for both the saved star’s outline and fill. Light-mode status text uses green `#008348`, orange `#B14700` and red `#E0002F` respectively. Each theme supplies its dark-mode status text colors.
+
+Both themes share calendar rest-day colors. Light mode uses `#C2322B` ink on `#FEFAE6`, and dark mode uses `#F6928A` ink on `#40353B`. The event tracker uses the same opaque rest-day fill beneath the chart grid. Weekend headers use the rest-day ink, and current-month rest days use the corresponding cell fill. Today uses the current-item marker. Event bars retain the colors supplied by their event data.
+
+## Pastel Quintet palette
+
+Light mode uses white reading surfaces over a mint canvas layered with soft white mist. Green (`#58DB86`) carries the toolbar. Logo pink (`#F33899`) highlights the event selector border, page titles and mentions. Countdowns, percentages and text links use deep teal (`#205F67`). Components use muted purple (`#615171`) for solid action backgrounds, selected tabs and their underlines, selection outlines and progress fills. Solid actions use white text and darken on hover and press. On solid actions and single-line fields, keyboard focus adds a 2 px white inner band and a 2 px outer band in the component color. Chisato’s cream (`#FFEEAA`), Hina’s cyan (`#55DDEE`) and Eve’s lavender (`#DDBBFF`) provide backgrounds for section heading icons.
+
+Dark mode uses deep green surfaces with band mint on the active navigation item. The event selector border, page titles and mention accents use Aya’s pink (`#FF88BB`). Information text and links use Hina cyan (`#55DDEE`). Operation outlines, selected tabs, focus rings and progress fills use Eve lavender (`#DDBBFF`). Dark solid actions pair `#615171` with white. Both modes use a fixed viewport layer with diffuse mist beneath diagonal bands of dots. Five marks reuse the song catalog’s band icon, with its white details cut out. On desktop Aya, Maya and Eve sit on the left, and Chisato and Hina on the right, each in her member color. The notice stripes use the supporting, primary and detail colors in both schemes. The middle stripe is widest. [Source band icon](https://cdn.hhwx.org/bandori/res/icon/band_4.svg)
+
+### Component colors for section headings
+
+Page titles and the event selector border use brand emphasis. Ordinary section headings have their own text color. [Heading](../src/components/Heading.tsx) draws the accompanying icon with one of three foreground and background pairs chosen by the caller. Event overview uses A, rewards use B, and songs use C. In light mode, Smile Patrol draws each icon in its slot color and mixes 10% of that color into the control surface behind it.
+
+**Where the current palette appears**
+
+| Source | Light mode | Dark mode |
+| --- | --- | --- |
+| Band mint `#33DDAA` | Tint for the current navigation item background | Current navigation text and middle notice stripe |
+| Additional green `#58DB86` | Toolbar and middle notice stripe | These use the dark panel and band mint respectively |
+| Logo pink `#F33899` | First notice stripe, page titles, resting event selector outline, chat mention marker, standalone spinner | These use Aya pink |
+| Logo blush `#F0BED6` | Reserved in the palette | Reserved in the palette |
+| Aya `#FF88BB` | Supporting brand color in the first notice stripe | Page titles, resting event selector outline, chat mention marker, standalone spinner |
+| Hina `#55DDEE` | Slot B title strip and gift background | Slot B gift, information text and links |
+| Chisato `#FFEEAA` | Slot A title strip and clipboard background | Slot A clipboard |
+| Maya `#99DD88` | Its deep green derivative `#3F5F38` supplies the brand detail on toolbar icons, the current navigation stripe and the last notice stripe | Toolbar icons, current navigation stripe, last notice stripe and Maya’s background mark |
+| Eve `#DDBBFF` | Slot C title strip and music note background | Slot C music note, operation outlines, selection, focus, progress and Eve’s background mark |
+
+**Light section icons.** The clipboard, gift and music note all use a single muted purple stroke (`#615171`). Within each slot the icon background and title strip share one color. Slot A uses Chisato cream (`#FFEEAA`), B uses Hina cyan (`#55DDEE`) and C uses Eve lavender (`#DDBBFF`).
+
+**Light-only title strip.** In light Pastel Quintet, section headings with an icon and a named slot have a 7 px strip behind the bottom of their text. Slots A, B and C use Chisato cream, Hina cyan and Eve lavender respectively. The strip extends 4 px beyond each end of the text and includes the server suffix in the event songs heading. On wrapped headings each line gets a strip following its own text width. The label keeps its dark reading color.
+
+**Dark mode keeps the original layout.** Chisato cream, Hina cyan and Eve lavender draw the icons on their existing tinted backgrounds. The light heading text to the right sits directly on the dark panel. The title strip belongs to the light scheme only.
+
+**Additional color values.** The theme implementation uses the following independently chosen colors alongside the band palette.
+
+| Role | Choice and rationale |
+| --- | --- |
+| Information and components | Deep teal `#205F67`, adapted from Hina’s cyan `#55DDEE`, colors information text and links. Muted purple `#615171`, adapted from Eve’s lavender `#DDBBFF`, colors action buttons, selected tabs, focus indicators and progress controls. Light scrollbar thumbs share the component color. Earlier trials compared warm brown `#6A4B48`, berry `#90245F` and plum `#704477`. |
+| Light reading surfaces | Body (`#263A35`), secondary text (`#4C655C`) and borders (`#C6DCD3`) are green-tinted neutrals. White reading surfaces and the black-and-white counter serve their own roles. |
+| Dark reading surfaces | Canvas mixed from 30% component purple and black, panels, ordinary controls and floating surfaces `#192C28`, borders `#415B52`, primary and secondary text `#E5F2EE` / `#B1C6BD`, and overlay `rgb(6 18 15 / 72%)`. These site colors provide surface separation and text contrast. |
+| Status | Light success, warning and danger retain the existing `#008348`, `#B14700` and `#E0002F`. This theme specifies separate dark foregrounds of `#81DFAB`, `#FFBC80` and `#FF9DA8`. They communicate functional state. |
+
+### White text on solid color
+
+Pastel Quintet uses white on muted purple (`#615171`) for solid action buttons in both modes. The account summary on the account and edit profile pages uses the ordinary panel, default text and muted email text in both themes. A broadcast-style panel could use a short colored strip to name the panel, with its body on the reading surface. Ordinary section headings use the icon and text pairing above.
+
+Check contrast where the letters actually sit on the strip. Ordinary text needs at least 4.5∶1 and large text at least 3∶1. The theme’s bright green (`#58DB86`) gives 1.77∶1 with white and 6.84∶1 with body ink (`#263A35`). Light toolbar icons use deep green (`#3F5F38`) on white for 7.23∶1. [WCAG text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
 
 ## Default content width
 
@@ -35,17 +131,17 @@ The nine HHW accent seeds are fixed. Neutrals and functional success/warning/dan
 | `#FF9922` orange | Header, loading indicator, diagonal mix | Loading indicator |
 | `#44DDFF` sky blue | 15% of the derived operation fill | Operation text/icons, outlines, selected tabs and keyboard focus |
 | `#AA33CC` purple | Decoration slot B | Lightened decoration slot B |
-| `#006699` blue | Information and operation ink/outlines, 85% of operation fill, profile banner, scrollbar, decoration C | Profile banner; lightened information ink, decoration C and silver canvas mix |
+| `#006699` blue | Information and operation ink/outlines, 85% of operation fill, scrollbar, decoration C | Lightened information ink, decoration C and silver canvas mix |
 | `#F5A4CD` pink | Reserved; not used for ordinary text | Page headings |
-| `#F9E065` soft yellow | Canvas bands and navigation | Restrained current-navigation accent |
-| `#EF392B` red | Page headings and derived rest-day text | Lightened rest-day text |
-| `#F35E38` red-orange | Toolbar icon and decoration A | Lightened toolbar icon and decoration A |
+| `#F9E065` soft yellow | Supporting brand color in the first notice stripe, also used for canvas bands, navigation and the chat mention marker | Restrained current-navigation accent |
+| `#EF392B` red | Page headings and event picker border | Lightened event picker border |
+| `#F05E3A` red-orange | Toolbar icons, current navigation stripe, last notice stripe and decoration A | Lightened toolbar icons and decoration A |
 
 Information uses HHW blue `#006699` in light mode and a 50% mix of HHW blue and white in dark mode. Light operation text/outlines also use `#006699`; operation fills mix 15% sky blue with 85% HHW blue (approximately `#0A78A8`). Information and operation roles remain separate even where values match. Dark operations use `#44DDFF` for text/outlines and `#0070A0` for solid fills with inverse ink. These are two treatments of the same operation category, not two additional semantic categories. Status ink may brighten independently of solid fills. Pink is a heading accent, not an error color.
 
 ## Current role pairs
 
-Values below are the current configuration, not literals to copy into components. Mixed colors are rounded to their nearest hex value for reference.
+The table shows the current Smile Patrol configuration. Components consume the corresponding roles. Mixed colors are rounded to their nearest hex value for reference.
 
 | Role / surface | Light | Dark |
 | --- | --- | --- |
@@ -56,15 +152,13 @@ Values below are the current configuration, not literals to copy into components
 | Chart plot / axis | `#FFFFFF` / `#FFFEF4` | Both `#192532` |
 | Body / muted text | `#0F172A` / `#475569` | `#E9F0F5` / `#A9BDCA` |
 | Page heading | `#EF392B` | `#F5A4CD` |
-| Information ink and passive progress fill | `#006699` | Approximately `#80B3CC` |
+| Information ink and progress control fill | `#006699` | Approximately `#80B3CC` |
 | Operation text / outline | `#006699` | `#44DDFF` |
 | Quiet selection background / text | Information tint / `#006699` | Information tint / `#44DDFF` |
 | Strong selection and solid blue operation | Approximately `#0A78A8` / `#FFFEF4` | `#0070A0` / `#E9F0F5` |
-| Interactive seek / volume fill | Same as solid blue operation | Same as solid blue operation |
 | Custom range track / thumb edge | `#E5E9EC` / white | `#08111A` / white |
 | Solid success action | `#008348` / `#FFFEF4` | `#008348` / `#FFFFFF` |
 | Solid danger action | `#E0002F` / `#FFFEF4` | `#E0002F` / `#FFFFFF` |
-| Primary action | Same blue fill and inverse ink as solid blue operation | Same blue fill and inverse ink as solid blue operation |
 | Selected tab and standard focus | Operation blue | Sky blue |
 
 The legacy `--theme-seed-surface: #FFFEF4` still supplies light chart-axis and other base recipes. Independent inverse ink also uses that value in light mode. Neither is the content-panel source. `--smile-patrol-content-surface` owns light panel/floating content; the dark panel currently inherits the dark surface role. `--theme-seed-shell-canvas: #FFEA2F` is a legacy input still used by light toolbar icon hover; the actual canvas has its own explicit role. Do not mass-replace these values to change panels.
@@ -102,21 +196,21 @@ Make the interface understandable through layout, hierarchy, grouping, and famil
 | Page panel | `hhwx-panel`; nested content uses the panel background with its own geometry |
 | Song Meta table | Compact and full tables share `hhwx-meta-table` and `table-*` roles: a quiet header, alternating visible rows, subtle separators, and row feedback on hover-capable input or visible keyboard focus. Smile Patrol uses restrained cool-blue fills in light mode and lifted blue surfaces in dark mode. Header labels are smaller and lighter than song titles; numeric cells and their headers stay centered. |
 | Neutral button/input | `hhwx-control`, including selected and disabled states where applicable |
-| Solid blue operation | `hhwx-action-accent`, or the matching `action-accent-background` / `foreground` pair in custom controls |
-| Quiet operation, link or reply/expand button | `action-secondary-*`; neutral or lightly tinted surface, operation text and border |
+| Solid accent action | `hhwx-action-accent`, or the matching `action-accent-background` / `foreground` pair in custom controls |
+| Inline text link | `hhwx-text-link` uses `text-link-foreground`. The default follows the secondary action foreground. Pastel Quintet uses its information text color. |
+| Quiet operation or reply/expand button | `action-secondary-*` supplies the foreground, border and lightly tinted surface. |
 | Content-title link in compact song cards and Song Meta tables | `hhwx-title-link` uses default text color, an underline on hover, and an underline plus the standard outline on visible keyboard focus. Compact and catalog Meta titles share this appearance; group headings retain their own color role. |
 | Bandori difficulty badges | Cards, details and Meta use the shared `hhwx-bandori-difficulty` appearance: solid blue / green / yellow / red / magenta for EASY / NORMAL / HARD / EXPERT / SPECIAL, with the existing `rounded-lg` (8 px) corners shared by song play/pause buttons. Meta badges are 22 px on narrow layouts and 24 px on wide layouts. The fills slightly soften the game's color identities while retaining distinct hues and solid color. Green and yellow use dark ink; the other fills use white. These domain colors stay fixed in both schemes. Missing charts retain a pale neutral cross. Other games keep their own presentation. |
 | Solid success or danger action | Matching `action-success-*` or `action-danger-*` background/foreground pair; hover keeps the same fill unless separately configured |
 | Quiet destructive action | Existing `action-destructive-*` roles; these use a quiet surface, distinct from solid danger feedback |
 | Floating menu, help, tooltip or dialog | `hhwx-floating-surface`, or matching floating roles when geometry is specialized |
-| Short informational notice | `NoticeDialog` places the title in a warm, diagonally striped band. In English the title is “Did you know?”, the body begins with “You know, ” and the button reads “Oh really...？”. In Simplified Chinese the title is “你知道吗”, the body begins with “其实” and the button reads “是吗……”. Callers supply only the text following the opening phrase, capitalized as it would appear mid-sentence. Reserve the circled information icon for contextual help triggers. |
+| Short informational notice | `NoticeDialog` places the title in a diagonally striped band in the theme colors. In English the title is “Did you know?”, the body begins with “You know, ” and the button reads “Oh really...？”. In Simplified Chinese the title is “你知道吗”, the body begins with “其实” and the button reads “是吗……”. Callers supply only the text following the opening phrase, capitalized as it would appear mid-sentence. Reserve the circled information icon for contextual help triggers. |
 | Chat message canvas and own bubbles | `chat-background` and paired `chat-own-background` / `chat-own-foreground`; others use control fill and default text. Smile Patrol mixes cyan into the control fill for own bubbles, inheriting the active light/dark roles. |
 | Explicit chat mentions | `chat-mention-background` / `chat-mention-foreground` provide the same blue treatment in drafts and sent text. `chat-mentioned-background` / `chat-mentioned-accent` mark the whole message from another account mentioning the viewer, independently of read state. Smile Patrol uses soft yellow, with a warm dark surface; these are attention roles, not warning statuses. |
 | Chat mention notification | A compact floating surface emerges below the dialog header. Only the sender uses `chat-mention-foreground`; the suffix uses normal text and the time uses muted text. `--theme-shadow-chat-mention-card` supplies the lower edge and shallow elevation. Entry/retraction respect reduced motion, while consecutive mentions keep the same card position. |
-| Chat message feedback | `chat-row-hover` marks fine-pointer hover and the target of an open message menu/reaction picker; `chat-row-locate` briefly emphasizes a navigation target without an outline. Mentioned rows use `chat-mentioned-hover` / `chat-mentioned-locate` to retain warm yellow. Normal backdrops extend 3 px above and below the row content; mentioned rows keep their original bounds and gaps. The same row defines the message context-menu/long-press hit area, while independent controls own their gestures. An independent fading layer reveals the current hover/menu/base state underneath. Button press scaling is scoped to chat and disabled with reduced motion; keyboard focus indicators stay intact. |
+| Chat message feedback | `chat-row-hover` marks fine-pointer hover and the target of an open message menu/reaction picker; `chat-row-locate` briefly emphasizes a navigation target without an outline. Mentioned rows use `chat-mentioned-hover` / `chat-mentioned-locate` to retain the mention accent. Normal backdrops extend 3 px above and below the row content; mentioned rows keep their original bounds and gaps. The same row defines the message context-menu/long-press hit area, while independent controls own their gestures. An independent fading layer reveals the current hover/menu/base state underneath. Button press scaling is scoped to chat and disabled with reduced motion; keyboard focus indicators stay intact. |
 | Selection / focus | Their respective roles; these are separate responsibilities even when colors match |
-| Passive progress, such as event completion | `progress-*` information roles |
-| Draggable seek and volume | `action-accent-background` for fill/accent, matching the play button; custom tracks use `range-track-background` |
+| Progress controls | `progress-fill` colors read-only and draggable progress, volume accents and the simulator’s seek thumb. Custom tracks use `progress-track-background`. |
 
 Never use status **text** or **border** roles, or a progress fill, as the background behind inverse button text. A status dot can legitimately use status ink; a labeled solid button requires a complete pair. For example:
 
@@ -124,17 +218,17 @@ Never use status **text** or **border** roles, or a progress fill, as the backgr
 className="bg-[var(--theme-color-action-success-background)] text-[var(--theme-color-action-success-foreground)]"
 ```
 
-Ordinary form controls show keyboard focus in `--theme-color-focus-ring` along the inside of the visible edge. Selection styling remains independent of focus. The remaining `focus-ring-on-dark` / information-on-dark recipe serves the colored toolbar; fixed blue profile banners and media overlays may retain their contrasting inverse focus treatment. These surface-specific exceptions do not select the application color scheme. The remaining muted-on-dark alias serves chart ink.
+Ordinary form controls show keyboard focus in `--theme-color-focus-ring` along the inside of the visible edge. Selection styling remains independent of focus. The remaining `focus-ring-on-dark` / information-on-dark recipe serves the colored toolbar; media overlays may retain their contrasting inverse focus treatment. These surface-specific exceptions do not select the application color scheme. The remaining muted-on-dark alias serves chart ink.
 
 Keep compact ranking-button dimensions, rings and spacing; do not add a checkmark slot. Native dropdowns retain neutral surfaces and do not inherit a blue selected-container fill. Geometry does not change with color scheme.
 
 Apply these roles to secondary states too: operation hover uses action roles, selected options/tabs use selection/tab roles, and informational notices and unread dots keep information roles. Image-loading and unavailable-image placeholders use `control-background-muted` with `text-muted`; they are UI feedback, not domain artwork. Do not reduce muted tooltip text opacity without checking its composited contrast on the floating surface.
 
-Keep the existing white custom range-thumb edges in both schemes. Native volume controls retain their native geometry; their accent follows the solid operation fill. Do not make draggable media progress inherit passive event-progress colors.
+The simulator’s seek thumb keeps its white edge in both schemes. Native volume sliders retain their native geometry and use the same progress fill.
 
 Band colors, card artwork, chart-series identities, game pieces and fixed media-overlay ink belong to their content domains. The remaining local `dark:` utilities cover chart-series red/blue text; they are not examples for ordinary site controls. Preserve the actual logo silhouette when changing its decorative treatment. Stamp sound badges use the complete official `icon_voice_stamp` PNG at the artwork's bottom right, at 24% of the rendered artwork width, without a CSS disc, ring, or recoloring. Artwork and badge share one coordinate plane sized to the image or animation aspect ratio, then scale together to fit the available space; button padding and layout letterboxing are outside that plane. Pickers and comment/reward views show it whenever `voiceUrl` exists, including changed-stamp sound effects; chat playback retains its normal-voiced-stamp condition.
 
-The shared stamp picker keeps four image columns at every width. Below `sm`, categories form one horizontal strip below the stamp grid; at `sm` and above, they form a left sidebar. Server selection stays at the top at every width. All and Favorites stay fixed while the eight band icons and Other scroll independently of the stamp grid. Favorite stars occupy the top right: always visible on mobile/touch and for saved stamps, otherwise revealed by hover or keyboard focus. The visible disc is 20 px with a 14 px star, while its hit area stays 32 px on mobile and 28 px on desktop. Saved stars and the Favorites category icon use a solid yellow `stamp-favorite` role in both color schemes. Category glyphs are 20 px and band artwork is 24 px inside adjacent 40 px buttons. A 2 px divider separates All/Favorites from the scrollable categories, horizontal on desktop and vertical on mobile. Selecting a star never selects or sends the stamp; there is no context-menu or long-press action. Favorites are browser-local, shared across comment/chat pickers, shown in catalog order (ascending ID, normal before changed for the same ID), and distinguish region, ID and normal/changed kind. Reopening or editing favorites reads the latest browser storage so stale tabs do not overwrite each other; failed writes retain local edits until a later successful edit persists them. Region, category, category-strip offsets and the current category's stamp anchors persist for the current browser-tab session, including close/reopen and reloads. Switching categories discards saved grid positions so the new category starts at the top, including when returning to a previously visited category; missing catalog entries do not delete favorites. The picker uses the existing band icons and character groups without new backend metadata.
+The shared stamp picker keeps four image columns at every width. Below `sm`, categories form one horizontal strip below the stamp grid; at `sm` and above, they form a left sidebar. Server selection stays at the top at every width. All and Favorites stay fixed while the eight band icons and Other scroll independently of the stamp grid. Favorite stars occupy the top right: always visible on mobile/touch and for saved stamps, otherwise revealed by hover or keyboard focus. The visible disc is 20 px with a 14 px star, while its hit area stays 32 px on mobile and 28 px on desktop. Across visual themes, unsaved stars have an empty center and a neutral gray outline (`#475569` in light mode, `#A9BDCA` in dark mode). Saved stars and the Favorites category use the same yellow (`#FFDD22`) for both fill and outline in either mode. This treatment also applies to song, card and event favorites. Category glyphs are 20 px and band artwork is 24 px inside adjacent 40 px buttons. A 2 px divider separates All/Favorites from the scrollable categories, horizontal on desktop and vertical on mobile. Selecting a star never selects or sends the stamp; there is no context-menu or long-press action. Favorites are browser-local, shared across comment/chat pickers, shown in catalog order (ascending ID, normal before changed for the same ID), and distinguish region, ID and normal/changed kind. Reopening or editing favorites reads the latest browser storage so stale tabs do not overwrite each other; failed writes retain local edits until a later successful edit persists them. Region, category, category-strip offsets and the current category's stamp anchors persist for the current browser-tab session, including close/reopen and reloads. Switching categories discards saved grid positions so the new category starts at the top, including when returning to a previously visited category; missing catalog entries do not delete favorites. The picker uses the existing band icons and character groups without new backend metadata.
 
 Calendar bars retain band identity, white labels and no added colored outlines. Dark mode shades the existing bar through `--theme-color-calendar-event-shade`; light mode leaves it transparent. Plain white text on some bright light-mode bands remains an accepted contrast limitation, not a blanket accessibility pass.
 
@@ -292,7 +386,7 @@ The off track uses `--theme-color-switch-off-background`, separate from disabled
 
 Login, registration, password recovery, password changes, and email changes share `AccountFormPage`: one panel, a `max-w-lg` container, and a lightweight back link naming the actual destination. Panel padding is 16 px on mobile and 40 px on desktop. Account overview and game-profile pages retain their wider layouts.
 
-Account forms use a 24 px semibold heading in the default text color, without a step counter or eyebrow. This is a functional-form exception to the site's colored page-heading treatment. Put known email addresses in a readable summary instead of a disabled input. Each form has one full-width primary action, using the shared blue fill and inverse white ink in both themes. Resend and navigation actions use the secondary text treatment. Button spinners inherit their text color, while standalone loading indicators retain their own orange role.
+Account forms use a 24 px semibold heading in the default text color, without a step counter or eyebrow. This is a functional-form exception to the site's colored page-heading treatment. Put known email addresses in a readable summary instead of a disabled input. Each form has one full-width primary action, using the shared solid action colors in both schemes. Resend and navigation actions use the secondary text treatment. Button spinners inherit their text color, while standalone loading indicators use the theme’s loading color.
 
 Use concise, conventional labels: Username, Email, Password, and Verification code. The username remains a nonunique display name; the label does not change account identity or login rules. Completion states share `AccountFormResult`: centered status icon, neutral heading and one centered action capped at 192 px. Successful registration, password changes and email changes use the success icon; an already-registered email uses an information icon. Omit conversational instructions and prose that merely repeats the next action. Show the new email after an email change so the result can be checked.
 
@@ -304,7 +398,7 @@ Password fields provide a keyboard-accessible show/hide button without a confirm
 
 Ordinary inputs and selects use `hhwx-field` for the frame, spacing and value typography, and `hhwx-control` for hover, focus, invalid and disabled states. Search icons can reserve space inside the field. Hover, focus, selection, validation and disabled colors update on the first paint in both motion modes. Actions, tabs, switches and choices show a pointer over their entire hit area. Standalone actions use `hhwx-button` when their shared component or action style does not already provide the cursor. A native `button` can also host a preview or a drag handle. The handle shows `grab` at rest and `grabbing` during a drag. An image that opens a larger view uses the zoom-in cursor (`data-preview-trigger="image"`). An unavailable image, an information trigger and the body of a hover popup use the default arrow. Links and action buttons inside the popup use the pointer. Adding or toggling a reaction, filtering by emoji, and choosing an emoji or stamp use the pointer across the whole control, including the artwork. The picker launcher and favorite star also use the pointer. Emoji and stamps displayed in message content or an informational preview use the default arrow. Disabled controls use the unavailable cursor. Hovering or holding a switch adds no outline. Selected states and visible keyboard focus keep their own indicators. Listbox highlights follow the pointer immediately. Tab and segmented selection indicators and switch thumbs can travel to their new positions while the destination text or track color already shows the new state. On an outlined action, `data-tone` supplies the success, warning or danger colors while keeping the shared interaction states.
 
-Reuse the loading components below. Block loading follows the event information panel: an orange spinner above muted text. Keep dimensions appropriate to the containing page, panel or dialog rather than making every loader full-screen.
+Reuse the loading components below. Block loading follows the event information panel: a spinner in the theme’s loading color above muted text. Keep dimensions appropriate to the containing page, panel or dialog rather than making every loader full-screen.
 
 Group required dependencies behind one initial panel loader; do not give each column or field its own spinner. Individual images retain their dimensions with a placeholder. Missing or failed images use an existing icon placeholder, or the shared `common.states.imageUnavailable` message ("Image unavailable") when text is necessary, without per-image retry buttons or media-specific wording.
 
@@ -348,8 +442,8 @@ Use the default interactions of native controls and shared components on new pag
 
 ## How to change and verify a color
 
-1. Find the semantic role and all consumers before changing it. For a panel adjustment, edit the panel role in the relevant Smile Patrol media block; for an action, inspect its background, foreground, hover and disabled states together.
-2. Change shared recipes only when the relationship should apply to every theme. Put Smile Patrol values and scheme differences in its theme file. Keep the two modes on the same component markup.
+1. Find the semantic role and all consumers before changing it. For a panel adjustment, edit the panel role in the active theme’s corresponding scheme; for an action, inspect its background, foreground, hover and disabled states together.
+2. Change shared recipes only when the relationship should apply to every theme. Keep each theme’s values and scheme differences in its own file. Keep the two modes on the same component markup.
 3. Verify computed colors in light and dark mode after transitions settle. Exercise default, selected, hover, keyboard focus, disabled and applicable success/error states, including compact mobile layouts. Check glyphs as well as text; a text-only audit misses icon buttons.
 4. Check for undefined roles, unused aliases and competing local classes. Use the applicable existing tests, lint and production build from [CONTRIBUTING](../CONTRIBUTING.md). Compare the rendered production CSS because bundling can affect cascade order; use `http://localhost:3000` when CDN-backed local browser data is required.
 

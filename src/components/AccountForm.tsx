@@ -102,7 +102,7 @@ export function AccountField({ label, hint, error = "", validationMessage, valid
         }}
         onChange={(event) => { setInvalid(""); onChange?.(event); }} />
       {type === "password" && <button type="button" disabled={props.disabled}
-        className="hhwx-text-link absolute inset-y-0 right-1 inline-flex w-11 items-center justify-center rounded-lg disabled:opacity-50"
+        className="hhwx-text-link absolute inset-y-0 right-1 inline-flex w-11 items-center justify-center rounded-lg text-[var(--theme-color-action-secondary-foreground)] disabled:opacity-50"
         aria-label={t(visible ? "actions.hidePassword" : "actions.showPassword")} aria-controls={props.id}
         onMouseDown={(event) => event.preventDefault()} onClick={togglePassword}>
         {visible ? <EyeOff aria-hidden="true" size={20} /> : <Eye aria-hidden="true" size={20} />}

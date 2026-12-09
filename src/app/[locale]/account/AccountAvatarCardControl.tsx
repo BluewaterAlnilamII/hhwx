@@ -129,7 +129,7 @@ export default function AccountAvatarCardControl({
         {trigger ?? <button
           type="button"
           data-testid="account-avatar-card-trigger"
-          className="hhwx-button group relative rounded-full outline-hidden transition focus-visible:ring-4 focus-visible:ring-white/40"
+          className="hhwx-button group relative rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
           title={t("chooseTitle")}
         >
           <AccountCardAvatar

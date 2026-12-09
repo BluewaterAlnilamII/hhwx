@@ -56,8 +56,29 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   const messages = await getMessages();
 
   return (
-    <html lang={locale} data-visual-theme="smile-patrol">
+    <html lang={locale} data-visual-theme="pastel-quintet">
       <body className="min-h-screen min-h-svh overflow-x-hidden text-[var(--theme-color-text-default)]">
+        <div className="pastel-canvas" aria-hidden="true">
+          {[
+            { left: "11%", top: "32%", width: 26, rotate: "13deg", white: true },
+            { left: "24%", top: "68%", width: 17, rotate: "-21deg" },
+            { left: "46%", top: "18%", width: 22, rotate: "32deg" },
+            { left: "68%", top: "78%", width: 30, rotate: "-8deg", white: true },
+            { left: "94%", top: "17%", width: 20, rotate: "-26deg" },
+            { left: "89%", top: "83%", width: 33, rotate: "9deg", white: true },
+            { left: "10%", top: "72%", width: 19, rotate: "24deg", white: true },
+            { left: "17%", top: "13%", width: 22, rotate: "-11deg" },
+            { left: "22%", top: "46%", width: 30, rotate: "36deg", white: true },
+            { left: "12%", top: "94%", width: 23, rotate: "-33deg" },
+            { left: "56%", top: "52%", width: 19, rotate: "15deg", white: true },
+            { left: "89.5%", top: "51%", width: 24, rotate: "27deg" },
+            { left: "98%", top: "40%", width: 29, rotate: "-17deg", white: true },
+            { left: "96%", top: "94%", width: 18, rotate: "8deg" },
+          ].map(({ white, ...style }) => (
+            <i key={style.left} className="pastel-small-mark" data-ink={white ? "white" : "original"} style={style} />
+          ))}
+          {["aya", "hina", "chisato", "maya", "eve"].map(member => <i key={member} data-member={member} />)}
+        </div>
         <NextIntlClientProvider messages={messages}>
           <AppChrome>{children}</AppChrome>
         </NextIntlClientProvider>

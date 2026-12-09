@@ -147,7 +147,7 @@ function SongActions({ menu, editor, onClose: requestClose, onClosed, onRemove, 
           <div><Dialog.Title><Link href={href} prefetch={false} onNavigate={onClose}>{song.title}</Link></Dialog.Title><small>{song.artist}</small></div>
         </div>
         <button className="hhwx-button" type="button" aria-pressed={favorite.selected} aria-disabled={favorite.pending} aria-busy={favorite.pending} onClick={toggleFavorite}>
-          {favorite.loading ? <LoadingSpinner className="size-[18px]" /> : <FavoriteIcon />}{favorite.label}
+          {favorite.loading ? <LoadingSpinner className="size-[18px]" /> : <FavoriteIcon className={!favorite.failed && !favorite.selected ? "hhwx-unsaved-star" : undefined} />}{favorite.label}
         </button>
         <Link href={href} prefetch={false} onNavigate={onClose}><FileMusic />{t("goToSong")}</Link>
         <button type="button" className={`hhwx-button ${styles.queueStart}`} disabled={!song.track} onClick={() => enqueue("next")}><ListPlus />{t("playNext")}</button>

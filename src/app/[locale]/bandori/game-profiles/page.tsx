@@ -27,9 +27,9 @@ export default function BandoriGameProfilesPage() {
       ) : profile?.emailVerified ? (
         <GameProfilesPanel key={userId} />
       ) : (
-        <section className="rounded-3xl border border-amber-200 bg-amber-50 p-6 shadow-xs">
-          <h2 className="text-xl font-semibold text-amber-900">{accountT("gameProfiles.verifyTitle")}</h2>
-          <p className="mt-2 text-sm leading-6 text-amber-700">
+        <section className="rounded-3xl border border-[var(--theme-color-semantic-warning-border)] bg-[var(--theme-color-semantic-warning-background)] p-6 shadow-xs">
+          <h2 className="text-xl font-semibold text-[var(--theme-color-semantic-warning-foreground)]">{accountT("gameProfiles.verifyTitle")}</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--theme-color-semantic-warning-foreground)]">
             {accountT("gameProfiles.verifyDescription")}
           </p>
           <div className="mt-5">

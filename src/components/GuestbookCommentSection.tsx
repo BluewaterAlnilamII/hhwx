@@ -126,7 +126,7 @@ export default function GuestbookCommentSection() {
                 emailVerified ? (
                 <form onSubmit={handleSubmit} className="mb-6">
                     <div className="flex gap-3">
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-1 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]">
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-1 bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-default)]">
                             {getUsernameAvatarLabel(username)}
                         </div>
                         <div className="flex-1">
@@ -141,7 +141,7 @@ export default function GuestbookCommentSection() {
                                 <button
                                     type="submit"
                                     disabled={loading || !newComment.trim()}
-                                    className="px-5 py-1.5 text-sm font-medium rounded-full hover:opacity-90 transition disabled:opacity-40 bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]"
+                                    className="px-5 py-1.5 text-sm font-medium rounded-full transition disabled:opacity-40 hhwx-action-accent"
                                 >
                                     {loading ? <LoadingSpinner className="mr-2 align-middle text-current" /> : null}
                                     {loading ? t("submitting") : t("submit")}
@@ -179,7 +179,7 @@ export default function GuestbookCommentSection() {
                         className="bg-[var(--theme-color-panel-background)] rounded-xl p-4 shadow-xs"
                     >
                         <div className="flex items-center gap-2 mb-2">
-                            <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold bg-[var(--theme-color-action-accent-background)] text-[var(--theme-color-action-accent-foreground)]">
+                            <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold bg-[var(--theme-color-control-background-muted)] text-[var(--theme-color-text-default)]">
                                 {getUsernameAvatarLabel(c.profiles?.username, "?")}
                             </div>
                             <span className="text-sm font-semibold text-[var(--theme-color-text-default)]">

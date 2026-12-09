@@ -85,7 +85,7 @@ export default function SectionSidebarShell({ children, onCloseMobileDrawer }: S
 
   return (
     <div className="relative flex flex-1">
-      <aside className="hhwx-desktop-sidebar sticky top-[var(--site-toolbar-height)] hidden h-[calc(100svh-var(--site-toolbar-height))] w-[270px] shrink-0 border-r border-[var(--theme-color-shell-sidebar-border)] bg-transparent shadow-[var(--theme-shadow-shell-sidebar)] lg:flex lg:flex-col">
+      <aside className="hhwx-desktop-sidebar sticky top-[var(--site-toolbar-height)] hidden h-[calc(100svh-var(--site-toolbar-height))] w-[var(--site-sidebar-width)] shrink-0 border-r border-transparent bg-transparent shadow-[var(--theme-shadow-shell-sidebar)] lg:flex lg:flex-col">
         {sidebarContent}
       </aside>
 

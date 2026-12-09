@@ -75,12 +75,12 @@ export default function AccountPage() {
         <AccountErrorState message={profileError} />
       ) : profile ? (
         <div className="space-y-4 sm:space-y-6">
-          <section className="rounded-2xl bg-[var(--theme-color-profile-banner-background)] p-4 text-[var(--theme-color-profile-banner-foreground)] shadow-lg sm:rounded-3xl sm:p-6">
+          <section className="hhwx-panel rounded-2xl border p-4 text-[var(--theme-color-text-default)] sm:rounded-3xl sm:p-6">
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <AccountAvatarCardControl profile={profile} onProfileChange={updateProfile} />
               <div className="min-w-0 flex-1">
                 <div className="wrap-break-word text-xl font-bold sm:text-2xl">{profile.username}</div>
-                <div className="mt-1 break-all text-sm text-[var(--theme-color-profile-banner-foreground)]/80">{profile.email || userEmail || "-"}</div>
+                <div className="mt-1 break-all text-sm text-[var(--theme-color-text-muted)]">{profile.email || userEmail || "-"}</div>
                 <Link
                   href={`/user/${profile.publicUid}`}
                   className="mt-2 inline-flex rounded-full bg-[var(--theme-color-control-background)] px-3 py-1 text-xs font-semibold text-[var(--theme-color-action-secondary-foreground)] transition hover:bg-[var(--theme-color-control-background-hover)]"

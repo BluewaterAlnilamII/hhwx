@@ -170,7 +170,7 @@ function EventProgressBar({ startDate, endDate }: { startDate: number; endDate: 
   const summaryContent = hasStarted
     ? (
         <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-          <span className="text-[var(--theme-color-progress-foreground)] tabular-nums">{progress.toFixed(1)}%</span>
+          <span className="text-[var(--theme-color-semantic-info-foreground)] tabular-nums">{progress.toFixed(1)}%</span>
           <span>{t("completed")}</span>
         </span>
       )
@@ -183,7 +183,7 @@ function EventProgressBar({ startDate, endDate }: { startDate: number; endDate: 
   return (
     <div className="event-progress border-b border-[var(--theme-color-border-subtle)] pb-4">
       <div className="mb-2 flex items-start justify-between gap-3 text-sm font-semibold">
-        <span className="shrink-0 whitespace-nowrap font-bold text-[var(--theme-color-progress-foreground)]">{t("title")}</span>
+        <span className="shrink-0 whitespace-nowrap font-bold text-[var(--theme-color-semantic-info-foreground)]">{t("title")}</span>
         <span className="min-w-0 flex flex-col items-end gap-0.5 text-right leading-tight">
           <span className="inline-flex justify-end">{summaryContent}</span>
           <span className="inline-flex justify-end">{subSummaryContent}</span>
@@ -191,7 +191,7 @@ function EventProgressBar({ startDate, endDate }: { startDate: number; endDate: 
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--theme-color-progress-track-background)]">
         <div
-          className="h-full rounded-full bg-[var(--theme-color-progress-indicator-background)] motion-safe:transition-[width] motion-safe:duration-500"
+          className="h-full rounded-full bg-[var(--theme-color-progress-fill)] motion-safe:transition-[width] motion-safe:duration-500"
           style={{ width: `${progress}%` }}
         />
       </div>
