@@ -202,8 +202,8 @@ function referenceSupport(input, ids) {
 function leaderStrength(skill) {
   const b = skill.behavior;
   return b.kind === "neutral" ? 0 : b.kind === "continued_perfect"
-    ? Math.max(b.activeScoreUpPercent, b.fallbackScoreUpPercent)
-    : b.scoreUpPercent + (skill.isRateUpWithPerfect ? 50 : 0);
+    ? b.activeScoreUpPercent
+    : b.scoreUpPercent;
 }
 function referenceRanking(input, settings) {
   const compare = (a, b) => b.target - a.target || b.average - a.average || b.power - a.power
@@ -629,10 +629,81 @@ test("power display preserves fractional scoring inputs and native display conve
   assert.equal(getBandoriTotalPowerDisplayValue([100.5, 200.5, Math.fround(300.99997)]), 602);
 });
 
-test("single WASM rejects obsolete parameter and fixed-window rules before search", () => {
+test("the minimum leader boost uses the activation rate before PERFECT stacks", () => {
+  for (const liveType of ["free", "multi"]) {
+    const s = source({ liveType, otherPlayerSkills: Array(4).fill({ skillId: 1, skillLevel: 1 }) });
+    s.profilePayload = replaceGameProfileCards(s.profilePayload, getGameProfileCards(s.profilePayload).slice(0, 5));
+    // Skill 61 on Ako #2420 starts at 100% and gains 0.5 points per PERFECT.
+    s.cardsById[1].skillId = 61;
+    s.skillsById[61] = { duration: Array(5).fill(5.5), activationEffect: { activateEffectTypes: {
+      score: { activateEffectValue: 100, activateCondition: "good" },
+      score_rate_up_with_perfect: { activateEffectValue: 0, activateCondition: "perfect" },
+    } } };
+    for (let id = 2; id <= 5; id++) s.skillsById[id].activationEffect.activateEffectTypes.score.activateEffectValue = 50;
+
+    function search(minLeaderScoreUpPercent) {
+      s.settings.constraints = { minLeaderScoreUpPercent };
+      const { input } = buildSingleSearchInput(s);
+      const { outcome, details } = run(input);
+      assert.equal(outcome.status, "exact");
+      return [outcome.best, details[0]];
+    }
+    const [atBase] = search(100);
+    assert.equal(atBase.memberInstanceIds[2], 0);
+    for (const threshold of [101, 150]) assert.equal(search(threshold)[0], null);
+
+    // A second card qualifies on its first PERFECT, leaving the stacking card in the team.
+    s.skillsById[2].activationEffect.activateEffectTypes.score = { activateEffectValue: 150, activateCondition: "perfect" };
+    const [best, detail] = search(150);
+    assert.equal(best.memberInstanceIds[2], 1);
+    assert.ok(best.memberInstanceIds.includes(0));
+    assert.equal(detail.peakMemberInstanceIds[2], 1);
+    assert.equal(search(151)[0], null);
+  }
+});
+
+test("leader qualification assumes PERFECT and life conditions but checks the five actual band members and attributes", () => {
+  const s = source();
+  s.profilePayload = replaceGameProfileCards(s.profilePayload, getGameProfileCards(s.profilePayload).slice(0, 5));
+  const effects = (scoreUpPercent, activateCondition = "good") => ({ activateEffectValue: scoreUpPercent, activateCondition });
+  function canLead(activationEffect, minimum) {
+    s.skillsById[1].activationEffect = activationEffect;
+    s.settings.constraints = { minLeaderScoreUpPercent: minimum };
+    const { outcome } = run(buildSingleSearchInput(s).input);
+    assert.equal(outcome.status, "exact");
+    return outcome.best?.memberInstanceIds[2] === 0;
+  }
+  for (const [activateEffectTypes, percent] of [
+    [{ score: effects(150, "perfect") }, 150],
+    [{ score_under_great_half: effects(150, "perfect") }, 150],
+    [{ score_only_perfect: effects(125, "perfect") }, 125],
+    [{ score_continued_note_judge: effects(135, "perfect"), score: effects(125) }, 135],
+    [{ score_over_life: effects(160), score_under_life: effects(110) }, 160],
+  ]) {
+    assert.equal(canLead({ activateEffectTypes }, percent), true);
+    assert.equal(canLead({ activateEffectTypes }, percent + 1), false);
+  }
+
+  const base = { activateEffectTypes: { score: effects(130, "perfect") }, unificationActivateEffectValue: 145 };
+  const attributeSkill = { ...base, unificationActivateConditionType: "POWERFUL" };
+  const bandSkill = { ...base, unificationActivateConditionBandId: 1 };
+  for (const [fifthAttribute, fifthBand, attributeMatch, bandMatch] of [
+    ["powerful", 1, true, true], ["powerful", 2, true, false],
+    ["cool", 1, false, true], ["cool", 2, false, false],
+  ]) {
+    s.cardsById[5].attribute = fifthAttribute;
+    s.charactersById[5].bandId = fifthBand;
+    assert.equal(canLead(attributeSkill, 145), attributeMatch);
+    assert.equal(canLead(bandSkill, 145), bandMatch);
+    assert.ok(canLead(attributeSkill, 130));
+    assert.ok(canLead(bandSkill, 130));
+  }
+});
+
+test("single WASM rejects obsolete single-song rules before search", () => {
   const input = small();
-  assert.equal(input.scoringRulesVersion, "hhwx-single-medley-foundation-v7");
-  for (const scoringRulesVersion of ["hhwx-single-medley-foundation-v1", "hhwx-single-medley-foundation-v2", "hhwx-single-medley-foundation-v3", "hhwx-single-medley-foundation-v4", "hhwx-single-medley-foundation-v5", "hhwx-single-medley-foundation-v6", "unsupported"]) {
+  assert.equal(input.scoringRulesVersion, "hhwx-single-medley-foundation-v8");
+  for (const scoringRulesVersion of ["hhwx-single-medley-foundation-v1", "hhwx-single-medley-foundation-v2", "hhwx-single-medley-foundation-v3", "hhwx-single-medley-foundation-v4", "hhwx-single-medley-foundation-v5", "hhwx-single-medley-foundation-v6", "hhwx-single-medley-foundation-v7", "unsupported"]) {
     assert.throws(() => run({ ...input, scoringRulesVersion }), /unsupported single-song input or scoring version/);
   }
 });

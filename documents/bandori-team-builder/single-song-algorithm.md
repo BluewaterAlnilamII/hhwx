@@ -10,7 +10,9 @@ The web form accepts nonnegative integers for minimum total power and minimum le
 
 The score objective is **the highest expected score over legal formations**, using the position-dependent distribution below. `eventPoint` applies the existing event formula to that expectation, including bonuses and mission support where applicable. This is not the expectation of separately settled per-order Pt. Versus/festival targets remain score-linked; placement, win/loss and Live Boost affect the displayed Pt options.
 
-A main team has five physical cards from five different characters, no excluded cards, and one owned area configuration. Minimum leader skill and team power constraints remain enforced. Leader eligibility uses the actual full-team skill context, not an unavailable conditional maximum. The own-card leader occupies card position three (index two); this does not fix the cooperative room seat.
+A main team has five physical cards from five different characters, no excluded cards, and one owned area configuration. The own-card leader occupies card position three (index two). The cooperative room seat is chosen separately.
+
+The minimum leader bonus uses the skill's score boost at activation, assuming the PERFECT and life conditions are met. A band or attribute bonus applies only if all five cards belong to the specified band or all five have the specified attribute, respectively. A skill that starts at 100% and gains 0.5 percentage points per PERFECT qualifies up to a 100% minimum. It can still contribute its stacking bonus to the score as a member of a team with an eligible leader. A skill that grants 150% on the first PERFECT qualifies at 150%.
 
 Before normalization, the Worker applies only the calculator's explicit exclusions to owned cards, ignoring saved profile exclusion flags. Temporary cards replace the corresponding owned cards and remain unexcluded. Saved profiles and their exclusion flags are unchanged; the shared source adapter honors the effective flags supplied by the Worker.
 
@@ -98,7 +100,7 @@ A check against a played result needs the region, event and formula version, the
 
 ## Scoring scope
 
-Single-song rules `hhwx-single-medley-foundation-v7` use the native operation order for the event member bonus. Version 6 introduced native Mission support rounding. Version 5 corrected continued-PERFECT skill normalization, and v4 introduced cooperative weighted formation optimization. Character parameters retain the separate medley v4 floors for potential and combined collection/training mission bonuses. Recalculate from an existing profile and its master data to regenerate older normalized inputs.
+Single-song rules `hhwx-single-medley-foundation-v8` use the activation rate for leader eligibility. Version 7 introduced the native operation order for the event member bonus. Version 6 introduced native Mission support rounding. Version 5 corrected continued-PERFECT skill normalization, and v4 introduced cooperative weighted formation optimization. Character parameters retain the separate medley v4 floors for potential and combined collection/training mission bonuses. Recalculate from an existing profile and its master data to regenerate older normalized inputs.
 
 The retired Bestdori-compatible single-song caller floored main-team power before scoring. The current single-song and medley calculators retain fractional main-team power for scoring, constraints and ranking. The displayed total and card overlays use the shared float32-then-truncate power helper. Score expectation remains unrounded internally.
 
@@ -228,7 +230,7 @@ Correctness comparisons reuse frozen input bytes and verified baseline outputs, 
 
 - [`single-source.ts`](../../src/lib/bandori/team-builder/single-source.ts) bridges UI event/settings policy to shared medley roster/chart normalization.
 - [`single.rs`](../../crates/bandori-medley-search/src/single.rs), `single_score.rs`, `single_upper.rs` and `single_event.rs` own one-team search. The common scorer remains `exact_score.rs`.
-- Normalized inputs use `hhwx-single-search-input-v1` and `hhwx-single-medley-foundation-v7`. Obsolete and unknown versions fail validation.
+- Normalized inputs use `hhwx-single-search-input-v1` and `hhwx-single-medley-foundation-v8`. Obsolete and unknown versions fail validation.
 - `runSingleSearchJson` ships through the existing `medley-wasm/pkg/` package. Regenerate after shipped Rust changes; rebuild the Worker import graph and WASM asset together.
 - Public profile/master/chart APIs and persisted card IDs are unchanged. The UI enables external skill conditions by default, including when older live preferences omit `conditionSatisfied`; an explicitly saved false remains false. The UI always sends a boolean. Low-level adapter callers that omit the field still receive the base skill effect. The old callable TypeScript search export is removed; `bandori-team-search.ts` retains display/settings types only. Historical comparisons require an explicit clean pre-retirement checkout.
 - Medley uses `hhwx-medley-bestdori-v5`; its input schema, uniform-order model, three-song search and output shape remain unchanged, while affected skill scores may change.
