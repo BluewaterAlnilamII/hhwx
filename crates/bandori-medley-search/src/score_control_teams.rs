@@ -11,7 +11,7 @@ use crate::candidate::{member_order_for_leader, resolved_skill};
 use crate::exact_score::{ExactScoreFailure, PreparedSong, exact_probability_to_f64};
 use crate::parameters::calculate_team_parameters;
 use crate::single_event::soft_cap;
-use crate::single_score::max_skill_percent;
+use crate::single_score::leader_skill_percent;
 use crate::{SearchIncompleteReasonV1, SingleEventRuleV1, SingleSearchInputV1};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -597,7 +597,7 @@ fn build_groups(input: &SingleSearchInputV1) -> Vec<Group> {
                     s.same_attribute,
                     s.same_band_and_attribute,
                 ] {
-                    if max_skill_percent(skill) >= input.min_leader_score_up_percent
+                    if leader_skill_percent(skill) >= input.min_leader_score_up_percent
                         && !skills.contains(&skill)
                     {
                         skills.push(skill);
@@ -832,7 +832,7 @@ impl<Visit: FnMut(ScoreControlTeamV1) -> bool, Stop: FnMut() -> bool> Evaluator<
             // An inconsistent normalized source must never produce an order-stable witness.
             return Err(Failure::InvalidData);
         }
-        if max_skill_percent(skill) < input.min_leader_score_up_percent {
+        if leader_skill_percent(skill) < input.min_leader_score_up_percent {
             return Ok(false);
         }
         let bonus = (ids

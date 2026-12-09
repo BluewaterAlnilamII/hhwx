@@ -10,7 +10,9 @@ English version: [single-song-algorithm.md](single-song-algorithm.md)
 
 分数目标是**合法站位中的最高期望分数**，使用下文依赖位置的顺序分布。`eventPoint` 将此期望代入既有活动公式，按活动类型计入加成与任务支援；不是逐顺序结算 Pt 后求期望。对邦／团队演出仍使用分数关联目标；名次、胜负和 Live Boost 改变展示的 Pt 选项。
 
-主队恰好五张不同角色的实体卡，不使用已排除卡，整队共用一个已拥有的道具配置。最低队长倍率和综合力约束保留；队长资格以完整队伍的实际条件判断，不使用不能触发的条件最大倍率。自身卡牌队长位于第三位，即索引二；这不限定协力房间站位。
+主队恰好五张不同角色的实体卡，不使用已排除卡，整队共用一个已拥有的道具配置。自己的队长卡位于第三位，即索引二。协力房间站位单独计算。
+
+最低队长技能倍率按发动时的得分加成筛选，PERFECT 和血量条件均按满足计算。纯乐队加成要求五张卡都属于技能指定的乐队，纯属性加成要求五张卡都是技能指定的属性。起始 100%、每次 PERFECT 再加 0.5 个百分点的卡，最高只能通过 100% 的队长门槛。队里有其他达标队长时，它仍可作为队员按实际叠加效果计分。首个 PERFECT 就加分 150% 的卡可以通过 150% 的门槛。
 
 规范化前，Worker 对持有卡仅应用计算器明确设置的排除，忽略已保存档案中的排除标记。临时卡覆盖同 ID 持有卡且不被排除。已保存档案及其排除标记不变；共享来源适配器遵守 Worker 传入的有效排除标记。
 
@@ -98,7 +100,7 @@ start[w+1] = max(triggerTime[w+1], end[w] + 0.75)
 
 ## 计分范围
 
-单曲计分规则 `hhwx-single-medley-foundation-v7` 按游戏原生的运算顺序计算活动成员加成。v6 引入了任务活动的原生支援取整。v5 修正了持续 PERFECT 技能的解析，v4 加入了协力加权站位优化。角色参数沿用组曲 v4 的规则，潜能加成与收集／培养任务合计加成分别取整。已有档案可以直接重算，旧版规范输入需要从档案及主数据重新生成。
+单曲规则 `hhwx-single-medley-foundation-v8` 按技能发动时的倍率筛选队长。v7 引入了游戏原生的活动成员加成运算顺序。v6 引入了任务活动的原生支援取整。v5 修正了持续 PERFECT 技能的解析，v4 加入了协力加权站位优化。角色参数沿用组曲 v4 的规则，潜能加成与收集／培养任务合计加成分别取整。已有档案可以直接重算，旧版规范输入需要从档案及主数据重新生成。
 
 已退役的 Bestdori 兼容单曲入口曾在计分前对主队综合力向下取整。现行单曲与组曲都保留主队综合力的小数参与计分、约束和排序。总综合力和卡片数字在显示时转为 float32 并截断。期望分在内部保留小数。
 
@@ -228,7 +230,7 @@ lake build
 
 - [`single-source.ts`](../../src/lib/bandori/team-builder/single-source.ts) 将 UI 活动／设置策略接入共享组曲卡库／谱面规范化。
 - [`single.rs`](../../crates/bandori-medley-search/src/single.rs)、`single_score.rs`、`single_upper.rs`、`single_event.rs` 负责单队搜索，共同计分仍在 `exact_score.rs`。
-- 规范化版本为 `hhwx-single-search-input-v1`、`hhwx-single-medley-foundation-v7`，旧版本及未知版本校验失败。
+- 规范化版本为 `hhwx-single-search-input-v1`、`hhwx-single-medley-foundation-v8`，旧版本及未知版本校验失败。
 - `runSingleSearchJson` 通过现有 `medley-wasm/pkg/` 交付。生产 Rust 改动后须重建，Worker 导入图与 WASM 资源共同更新。
 - 公开档案／主数据／谱面 API 及持久化卡牌 ID 不变。页面默认开启外部技能条件，旧演出偏好缺少 `conditionSatisfied` 时也按开启迁移；已明确保存的 false 仍为 false。页面始终发送布尔值；底层适配器调用方若省略该字段，仍按基础技能效果处理。旧 TypeScript 可调用搜索导出删除，`bandori-team-search.ts` 只保留展示／设置类型。历史比较必须显式指定干净的退役前检出。
 - 组曲使用 `hhwx-medley-bestdori-v5`；输入 schema、均匀顺序模型、三曲搜索和输出结构不变，受影响技能的分数可能变化。

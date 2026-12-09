@@ -4,7 +4,7 @@ use crate::exact_score::{exact_probability_to_f64, single_combo_rate};
 use crate::fast_upper::{add_up, div_up, mul_up, rounding_factor};
 use crate::single::{SingleSearchInputV1, SingleTargetV1};
 use crate::single_event::SingleEventRuleV1;
-use crate::single_score::{ORDER_WEIGHTS, SKILL_WAIT_SECONDS, max_skill_percent};
+use crate::single_score::{ORDER_WEIGHTS, SKILL_WAIT_SECONDS, leader_skill_percent};
 use crate::upper_bound::{
     UpperBoundFailure, checked_finite, continued_power_range, skill_delta, trigger_indexes,
 };
@@ -351,7 +351,7 @@ impl SingleUpperShared {
             ] {
                 let rates = skill_rates(skill)?;
                 if input.other_skills.is_some() {
-                    if max_skill_percent(skill) >= input.min_leader_score_up_percent {
+                    if leader_skill_percent(skill) >= input.min_leader_score_up_percent {
                         let positions = position_rates(rates)?;
                         let encore = if input.encore_actor == 0 {
                             rates[5]
@@ -369,7 +369,7 @@ impl SingleUpperShared {
                     }
                 } else {
                     regular = regular.max(position_rates(rates)?.into_iter().fold(0.0, f64::max));
-                    if max_skill_percent(skill) >= input.min_leader_score_up_percent {
+                    if leader_skill_percent(skill) >= input.min_leader_score_up_percent {
                         leader = leader.max(rates[5]);
                     }
                 }

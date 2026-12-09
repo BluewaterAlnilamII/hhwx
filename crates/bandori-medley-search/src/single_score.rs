@@ -65,24 +65,31 @@ pub(crate) fn orders() -> &'static Vec<([usize; 5], u16)> {
     })
 }
 
-pub(crate) fn max_skill_percent(skill: ResolvedScoreSkillV1) -> f64 {
+/// Leader eligibility uses the resolved activation rate, before PERFECT stacks.
+pub(crate) fn leader_skill_percent(skill: ResolvedScoreSkillV1) -> f64 {
     match skill.behavior {
         SkillBehaviorV1::Neutral => 0.0,
-        SkillBehaviorV1::Score { score_up_percent } => {
-            score_up_percent
-                + if skill.is_rate_up_with_perfect {
-                    50.0
-                } else {
-                    0.0
-                }
-        }
-        SkillBehaviorV1::ScoreOnPerfect { score_up_percent }
+        SkillBehaviorV1::Score { score_up_percent }
+        | SkillBehaviorV1::ScoreOnPerfect { score_up_percent }
         | SkillBehaviorV1::PerfectOnly { score_up_percent }
         | SkillBehaviorV1::GreatOrWorseHalf { score_up_percent } => score_up_percent,
         SkillBehaviorV1::ContinuedPerfect {
             active_score_up_percent,
+            ..
+        } => active_score_up_percent,
+    }
+}
+
+pub(crate) fn max_skill_percent(skill: ResolvedScoreSkillV1) -> f64 {
+    match skill.behavior {
+        SkillBehaviorV1::Score { score_up_percent } if skill.is_rate_up_with_perfect => {
+            score_up_percent + 50.0
+        }
+        SkillBehaviorV1::ContinuedPerfect {
+            active_score_up_percent,
             fallback_score_up_percent,
         } => active_score_up_percent.max(fallback_score_up_percent),
+        _ => leader_skill_percent(skill),
     }
 }
 
@@ -362,7 +369,7 @@ impl SingleWindows {
             own,
             other,
             no_floor,
-            eligible: skills.map(|s| max_skill_percent(s) >= minimum_skill),
+            eligible: skills.map(|s| leader_skill_percent(s) >= minimum_skill),
             encore_actor,
             scheduled: None,
         })
