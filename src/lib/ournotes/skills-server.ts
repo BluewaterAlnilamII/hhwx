@@ -1,12 +1,8 @@
-import { readOurNotesMasterInputs } from "./master-server";
-import { mergeOurNotesSkills, type OurNotesSkills } from "./skills-contract";
+import { createOurNotesReader } from "./master-server";
+import { parseOurNotesSkills } from "./skills-contract";
+import type { BandoriSnapshotObjectSource } from "@/lib/bandori-snapshot-api-server";
 
-let cached: { inputs: unknown[]; value: OurNotesSkills } | undefined;
-export async function readOurNotesSkills(): Promise<OurNotesSkills> {
-  const inputs = await readOurNotesMasterInputs("skills");
-  const previous = cached;
-  if (previous && inputs.every((value, index) => value === previous.inputs[index])) return previous.value;
-  const value = mergeOurNotesSkills(inputs);
-  cached = { inputs, value };
-  return value;
+const read = createOurNotesReader("skills", ["skills"], parseOurNotesSkills);
+export function readOurNotesSkills(source?: BandoriSnapshotObjectSource) {
+  return read("skills", source);
 }

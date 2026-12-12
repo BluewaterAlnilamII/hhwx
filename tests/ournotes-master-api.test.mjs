@@ -10,13 +10,11 @@ import { GET as detail } from "../src/app/api/ournotes/master/cards/[kind]/[card
 import { GET as characters } from "../src/app/api/ournotes/master/characters/route.ts";
 import { GET as bands } from "../src/app/api/ournotes/master/bands/route.ts";
 import { GET as skills } from "../src/app/api/ournotes/master/skills/route.ts";
-import { mergeOurNotesSkills, selectOurNotesSkill } from "../src/lib/ournotes/skills-contract.ts";
+import { parseOurNotesSkills, selectOurNotesSkill } from "../src/lib/ournotes/skills-contract.ts";
 import { readOurNotesSkills } from "../src/lib/ournotes/skills-server.ts";
 import { ourNotesSkillDescription } from "../src/lib/ournotes/cards/catalog.ts";
-import { mergeOurNotesCards } from "../src/lib/ournotes/cards/api-contract.ts";
-import { readOurNotesMasterInputs } from "../src/lib/ournotes/master-server.ts";
-import { mergeOurNotesCatalog } from "../src/lib/ournotes/catalogs-contract.ts";
-import { readOurNotesCardInputs, readOurNotesCards } from "../src/lib/ournotes/cards/api-server.ts";
+import { readOurNotesCatalog } from "../src/lib/ournotes/catalogs-server.ts";
+import { readOurNotesCardDataset, readOurNotesCards } from "../src/lib/ournotes/cards/api-server.ts";
 import { ourNotesRouteError } from "../src/lib/ournotes/master-api-query.ts";
 import { GET as events } from "../src/app/api/ournotes/master/events/route.ts";
 import { GET as eventDetail } from "../src/app/api/ournotes/master/events/[eventId]/route.ts";
@@ -28,61 +26,36 @@ import { readOurNotesMusicDataset } from "../src/lib/ournotes/music/api-server.t
 import { OURNOTES_MUSIC_API_POINTER_KEY, parseOurNotesMusicPointer } from "../src/lib/ournotes/music/api-contract.ts";
 import { ourNotesTimestamp } from "../src/lib/ournotes/master-contract.ts";
 
-const fixture = JSON.parse(await readFile(new URL("fixtures/ournotes-master.json", import.meta.url), "utf8"));
-const skillFixture = JSON.parse(await readFile(new URL("fixtures/ournotes-skills.json", import.meta.url), "utf8"));
+const fixture = JSON.parse(await readFile(new URL("fixtures/ournotes-master.json", import.meta.url), "utf8")).datasets;
+fixture.skills = JSON.parse(await readFile(new URL("fixtures/ournotes-skills.json", import.meta.url), "utf8")).datasets;
 const musicFixture = JSON.parse(await readFile(new URL("fixtures/ournotes-music.json", import.meta.url), "utf8"));
-const servers = ["jp", "en", "tw", "kr"];
 const locales = ["ja", "en", "zh-TW", "zh-CN", "ko"];
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const canonical = (value) => Array.isArray(value) ? `[${value.map(canonical).join(",")}]`
   : value && typeof value === "object" ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}` : JSON.stringify(value);
 const encoded = (value) => Buffer.from(canonical(value));
-const pointerKey = (server) => `ournotes/master/cards-v1/${server}/api/active.json`;
+const pointerKey = (domain) => `ournotes/master/${domain}-v1/api/active.json`;
 const request = (path) => new Request(`http://localhost/api/ournotes/master/${path}`);
 const context = (kind = "member", cardId = "1") => ({ params: Promise.resolve({ kind, cardId }) });
 
-function regions() {
-  return servers.map((server, index) => {
-    const data = structuredClone(fixture.datasets);
-    data.skills = structuredClone(skillFixture.datasets[index]);
-    if (server === "jp") data.support_cards.cards = data.support_cards.cards.filter((card) => card.id !== 70);
-    for (const card of data.member_cards.cards) {
-      for (const locale of locales) card.name[locale] = `${server}:${locale}`;
-      card.startAtRaw = card.source._startAt = `${server}:raw-time`;
-      card.privateOnly = "must-not-be-public";
-    }
-    for (const locale of locales) data.characters["1"].characterName[locale] = `${server}:${locale}`;
-    return data;
-  });
-}
+function finalData() { return structuredClone(fixture); }
 
-function storeObjects(inputs = regions(), revision = "ournotes-cards-v3") {
+function storeObjects(inputs = finalData(), revision = "ournotes-catalog-api-v1") {
   const objects = new Map();
-  inputs.forEach((input, index) => {
-    const server = servers[index];
-    const generation = hash(encoded([server, input, revision]));
-    const prefix = `ournotes/master/${server}/${generation}`;
-    const files = ["source/MasterManifest.json", ...fixture.tables.flatMap((table) => [`source/${table}.bin`, `raw/${table}.json`])]
-      .map((path) => ({ path, sha256: hash("{}"), size: 2 }));
-    const datasets = {};
-    for (const [dataset, data] of Object.entries(input)) {
-      const json = encoded(data);
+  const domains = { cards: ["memberCards", "memberCardDetails", "supportCards", "supportCardDetails"],
+    characters: ["characters"], bands: ["bands"], skills: ["skills"] };
+  for (const [domain, names] of Object.entries(domains)) {
+    const packs = {};
+    for (const name of names) {
+      const json = encoded(inputs[name]);
       const gzip = gzipSync(json, { mtime: 0 });
-      files.push({ path: `normalized/${dataset}.json`, sha256: hash(json), size: json.length },
-        { path: `normalized/${dataset}.json.gz`, sha256: hash(gzip), size: gzip.length });
-      objects.set(`${prefix}/normalized/${dataset}.json.gz`, gzip);
-      if (dataset.endsWith("_cards")) {
-        const key = `ournotes/master/cards-v1/${server}/api/packs/${dataset}/${hash(gzip)}.json.gz`;
-        objects.set(key, gzip);
-        datasets[dataset] = { key, compressedSha256: hash(gzip), compressedSize: gzip.length, semanticSha256: hash(json), jsonSize: json.length, recordCount: data.cards.length };
-      }
+      const key = `ournotes/master/${domain}-v1/api/packs/${name}/${hash(gzip)}.json.gz`;
+      objects.set(key, gzip);
+      packs[name] = { key, compressedSha256: hash(gzip), compressedSize: gzip.length,
+        semanticSha256: hash(json), jsonSize: json.length, recordCount: Object.keys(inputs[name]).length };
     }
-    const manifest = encoded({ schema: "ournotes-master-artifact-v1", revision, generation, server, selectedTables: fixture.tables, files });
-    const artifact = { key: `${prefix}/manifest.json`, sha256: hash(manifest), size: manifest.length };
-    objects.set(artifact.key, manifest);
-    objects.set(`ournotes/master/${server}/active/manifest.json`, manifest);
-    objects.set(pointerKey(server), encoded({ schema: "ournotes-cards-api-pointer-v1", server, generation: 1, updatedAt: "2026-09-27T00:00:00Z", artifactGeneration: generation, artifact, datasets }));
-  });
+    objects.set(pointerKey(domain), encoded({ schema: `ournotes-${domain}-api-pointer-v2`, generation: 1, revision, datasets: packs }));
+  }
   return objects;
 }
 
@@ -107,13 +80,13 @@ async function withObjectStore(objects, edit, run) {
   }
 }
 function editPointer(objects, edit) {
-  const pointer = JSON.parse(objects.get(pointerKey("tw")));
+  const pointer = JSON.parse(objects.get(pointerKey("cards")));
   edit(pointer);
-  objects.set(pointerKey("tw"), encoded(pointer));
+  objects.set(pointerKey("cards"), encoded(pointer));
 }
 
 test("six endpoints preserve five-slot source semantics and expose only the agreed fields", async () => {
-  await withStore(regions(), null, async () => {
+  await withStore(finalData(), null, async () => {
     const response = await list(request("cards/member"), context());
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control"), /public/);
@@ -722,46 +695,15 @@ test("Events capacity is 32 MiB compressed and 128 MiB JSON, independent of prod
   assert.throws(() => parseOurNotesEventsPointer(pointer));
 });
 
-test("member names follow text references, retaining stage names without duplicating character names", () => {
-  const inputs = regions();
-  // Reuse bounded growth/stat rows; these name references are from members 6, 31 and 56.
-  for (const input of inputs) {
-    for (const id of [6, 31, 56]) {
-      const card = structuredClone(input.member_cards.cards[0]);
-      card.id = card.source._id = id;
-      card.assetId = card.source._assetID = id;
-      card.characterIds = [6]; card.source._characterID = 6;
-      card.characters = [{ _id: 6, _nameTextID: "Character_Name_Doloris_Uika" }];
-      card.source._nameTextID = id === 56 ? "Character_Name_Doloris_Uika" : "Character_Live_Name_Doloris";
-      card.name = Object.fromEntries(locales.map((locale) => [locale, id === 56 ? "Doloris / Uika Misumi" : "Doloris"]));
-      input.member_cards.cards.push(card);
-    }
-  }
-  inputs[0].member_cards.cards = inputs[0].member_cards.cards.filter((card) => card.id !== 56);
-  inputs[2].member_cards.cards.find((card) => card.id === 6).name["zh-CN"] = "";
-  const merged = mergeOurNotesCards(inputs.map((input) => input.member_cards), "member");
-  for (const records of [merged.summaries, merged.details]) {
-    for (const id of [1, 56]) assert.equal(Object.hasOwn(records[id], "name"), false);
-    assert.deepEqual(records[6].name, ["Doloris", "Doloris", "Doloris", "", "Doloris"]);
-    assert.deepEqual(records[31].name, Array(5).fill("Doloris"));
-  }
-  // A single differing source retains the complete name even when its current text is equal.
-  inputs[1].member_cards.cards[0].source._nameTextID = "Synthetic_Card_Name_Override";
-  const regional = mergeOurNotesCards(inputs.map((input) => input.member_cards), "member");
-  assert.deepEqual(regional.summaries[1].name, ["jp:ja", "en:en", "tw:zh-TW", "tw:zh-CN", "kr:ko"]);
-  assert.deepEqual(regional.details[1].name, regional.summaries[1].name);
-});
-
-test("cn_intl follows TW existence while missing translations remain empty", () => {
-  const inputs = regions();
-  inputs[2].support_cards.cards = inputs[2].support_cards.cards.filter((card) => card.id !== 70);
-  inputs[2].member_cards.cards[0].name["zh-CN"] = "";
-  inputs[2].member_cards.cards[0].source._nameTextID = "Synthetic_Card_Name_Override";
-  const support = mergeOurNotesCards(inputs.map((input) => input.support_cards), "support");
-  assert.deepEqual(support.summaries["70"].serverExtensions, [null, {}, null, null, {}]);
-  const member = mergeOurNotesCards(inputs.map((input) => input.member_cards), "member").summaries["1"];
-  assert.equal(member.name[3], "");
-  assert.deepEqual(member.serverExtensions[3], {});
+test("member names, presence and empty translations are served directly from the final pack", async () => {
+  const inputs = finalData();
+  inputs.memberCards["6"] = { ...inputs.memberCards["1"], name: ["Doloris", "Doloris", "Doloris", "", "Doloris"] };
+  inputs.memberCards["6"].privateOnly = "secret";
+  await withStore(inputs, null, async () => {
+    const data = await readOurNotesCards("member", 3);
+    assert.deepEqual(data[6].name, ["Doloris", "Doloris", "Doloris", "", "Doloris"]);
+    assert.ok(!Object.hasOwn(data[1], "name") && !Object.hasOwn(data[6], "privateOnly"));
+  });
 });
 
 test("query and ID errors are explicit, uncached and independent of storage", async () => {
@@ -781,16 +723,16 @@ test("query and ID errors are explicit, uncached and independent of storage", as
 
 test("invalid Cards bytes, schemas, paths and pack descriptors return sanitized 503", async () => {
   const edits = [
-    (objects) => objects.delete(pointerKey("tw")),
+    (objects) => objects.delete(pointerKey("cards")),
     (objects) => editPointer(objects, (p) => { p.schema = "unknown"; }),
-    (objects) => editPointer(objects, (p) => { p.artifact.key = "ournotes/master/jp/../private"; }),
-    (objects) => editPointer(objects, (p) => { p.datasets.member_cards.recordCount += 1; }),
-    (objects) => editPointer(objects, (p) => { p.datasets.member_cards.compressedSize = 17 * 1024 * 1024; }),
-    (objects) => editPointer(objects, (p) => { p.datasets.member_cards.semanticSha256 = "0".repeat(64); }),
-    (objects) => editPointer(objects, (p) => { objects.set(p.datasets.member_cards.key, Buffer.from("damaged")); }),
+    (objects) => editPointer(objects, (p) => { p.datasets.memberCards.key = "ournotes/master/jp/../private"; }),
+    (objects) => editPointer(objects, (p) => { p.datasets.memberCards.recordCount += 1; }),
+    (objects) => editPointer(objects, (p) => { p.datasets.memberCards.compressedSize = 17 * 1024 * 1024; }),
+    (objects) => editPointer(objects, (p) => { p.datasets.memberCards.semanticSha256 = "0".repeat(64); }),
+    (objects) => editPointer(objects, (p) => { objects.set(p.datasets.memberCards.key, Buffer.from("damaged")); }),
   ];
   for (const edit of edits) {
-    await withStore(regions(), edit, async () => {
+    await withStore(finalData(), edit, async () => {
       const response = await list(request("cards/member"), context());
       assert.equal(response.status, 503);
       assert.match(response.headers.get("cache-control"), /no-store/);
@@ -799,36 +741,22 @@ test("invalid Cards bytes, schemas, paths and pack descriptors return sanitized 
   }
 });
 
-test("regional structural conflicts and broken references fail rather than silently prefer JP", async () => {
-  const conflict = regions();
-  const card = conflict[1].member_cards.cards[0];
-  card.powerMax.visual += 1; card.source._visualPowerMax += 1;
-  await withStore(conflict, null, async () => assert.equal((await list(request("cards/member"), context())).status, 503));
-  const broken = regions();
-  broken[2].member_cards.cards[0].skills._leaderSkillID = [];
-  assert.throws(() => mergeOurNotesCards(broken.map((input) => input.member_cards), "member"));
-  const duplicate = regions();
-  duplicate[0].member_cards.cards.push(duplicate[0].member_cards.cards[0]);
-  assert.throws(() => mergeOurNotesCards(duplicate.map((input) => input.member_cards), "member"));
-  for (const corrupt of [
-    (card) => { card.id += 1; },
-    (card) => { delete card.source._nameTextID; },
-    (card) => { card.characters[0]._nameTextID = ""; },
-    (card) => { card.source._leaderSkillID = 5; card.skills._leaderSkillID[0]._id = 5; },
+test("invalid public card references and malformed slots are rejected", async () => {
+  for (const mutate of [
+    (r) => { r.assetId = 0; }, (r) => { r.characterIds.push(r.characterIds[0]); },
+    (r) => { r.startAt.pop(); }, (r) => { r.serverExtensions[2] = null; },
+    (r) => { r.powerMax.technic = -1; }, (r) => { delete r.supportSkillId01; },
   ]) {
-    const invalid = regions();
-    corrupt(invalid[1].member_cards.cards[0]);
-    assert.throws(() => mergeOurNotesCards(invalid.map((input) => input.member_cards), "member"));
+    const inputs = finalData();
+    mutate(inputs.supportCards[1]);
+    await assert.rejects(readOurNotesCardDataset("supportCards", memorySource(storeObjects(inputs))));
   }
-  const catalogs = regions().map((input) => input.characters);
-  catalogs[1]["1"].bandId += 1;
-  assert.throws(() => mergeOurNotesCatalog(catalogs, "characters"));
 });
 
-test("concurrent reads reuse four sources, warm reads do no IO, and pointer changes refresh one pack", async (t) => {
+test("concurrent reads reuse a single root and summary pack, warm reads do no IO, and pointer changes refresh one pack", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
-  const input = regions();
+  const input = finalData();
   const objects = storeObjects(input);
   const calls = [];
   const source = { scope: randomUUID(), read: async (key, options) => {
@@ -840,23 +768,24 @@ test("concurrent reads reuse four sources, warm reads do no IO, and pointer chan
     return { ok: true, status: 200, headers: new Headers({ "content-length": String(body.length) }),
       arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length), json: async () => JSON.parse(body) };
   } };
-  const batches = await Promise.all(Array.from({ length: 6 }, () => readOurNotesCardInputs("member", source)));
-  assert.equal(calls.length, 8); // Four pointers and packs; cn_intl makes no request.
-  assert.ok(batches.every((batch) => batch.every((value, i) => value === batches[0][i])));
-  await readOurNotesCardInputs("member", source);
-  assert.equal(calls.length, 8);
-  input[2].member_cards.cards[0].name["zh-CN"] = "updated";
-  input[2].member_cards.cards[0].source._nameTextID = "Synthetic_Card_Name_Override";
+  const batches = await Promise.all(Array.from({ length: 6 }, () => readOurNotesCardDataset("memberCards", source)));
+  assert.equal(calls.length, 2);
+  assert.ok(batches.every((batch) => batch === batches[0]));
+  await readOurNotesCardDataset("memberCards", source);
+  assert.equal(calls.length, 2);
+  await readOurNotesCardDataset("memberCardDetails", source);
+  assert.equal(calls.length, 3);
+  input.memberCards[1].name = ["", "", "", "updated", ""];
   for (const [key, bytes] of storeObjects(input)) objects.set(key, bytes);
   now += 60_001;
-  const updated = await readOurNotesCardInputs("member", source);
-  assert.equal(calls.length, 13); // Four pointers plus the changed TW pack.
-  assert.equal(mergeOurNotesCards(updated, "member").summaries["1"].name[3], "updated");
+  const updated = await readOurNotesCardDataset("memberCards", source);
+  assert.equal(calls.length, 5);
+  assert.equal(updated[1].name[3], "updated");
 });
 
 test("every dataset has a read deadline and timed-out reads recover without poisoning the cache", async () => {
   const objects = storeObjects();
-  for (const dataset of ["member_cards", "support_cards", "characters", "bands", "skills"]) {
+  for (const dataset of Object.keys(fixture)) {
     const calls = [];
     let fail = true;
     const source = { scope: randomUUID(), read: async (key, options) => {
@@ -867,7 +796,7 @@ test("every dataset has a read deadline and timed-out reads recover without pois
       return { ok: true, status: 200, headers: new Headers(),
         arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length), json: async () => JSON.parse(body) };
     } };
-    const read = () => dataset.endsWith("_cards") ? readOurNotesCardInputs(dataset.replace("_cards", ""), source) : readOurNotesMasterInputs(dataset, source);
+    const read = () => dataset === "skills" ? readOurNotesSkills(source) : ["bands", "characters"].includes(dataset) ? readOurNotesCatalog(dataset, source) : readOurNotesCardDataset(dataset, source);
     let failure;
     await assert.rejects(read(), (error) => { failure = error; return true; });
     const response = ourNotesRouteError(failure);
@@ -875,13 +804,13 @@ test("every dataset has a read deadline and timed-out reads recover without pois
     assert.match(response.headers.get("cache-control"), /no-store/);
     assert.deepEqual(await response.json(), { success: false, error: { code: "OURNOTES_MASTER_UNAVAILABLE", message: "OurNotes master data is unavailable" } });
     const failedCalls = calls.length;
-    assert.ok(failedCalls > 4 && failedCalls <= 8);
+    assert.equal(failedCalls, 2);
     assert.ok(calls.every(({ timeoutMs }) => timeoutMs === 15_000));
     fail = false;
     const recovered = await read();
     const recoveredCalls = calls.length;
-    assert.equal(recoveredCalls - failedCalls, failedCalls - 4);
-    assert.equal(recovered.length, 4);
+    assert.equal(recoveredCalls - failedCalls, 1);
+    assert.deepEqual(recovered, fixture[dataset]);
     await read();
     assert.equal(calls.length, recoveredCalls);
   }
@@ -911,7 +840,7 @@ function memorySource(objects, calls = []) {
 }
 
 test("master catalogs and Cards snapshots have independent discovery and failures", async () => {
-  await withStore(regions(), (objects) => {
+  await withStore(finalData(), (objects) => {
     for (const key of objects.keys()) if (key.includes("/cards-v1/")) objects.delete(key);
   }, async () => {
     assert.equal((await characters(request("characters"))).status, 200);
@@ -919,7 +848,7 @@ test("master catalogs and Cards snapshots have independent discovery and failure
     assert.equal((await skills(request("skills"))).status, 200);
     assert.equal((await list(request("cards/member"), context())).status, 503);
   });
-  await withStore(regions(), (objects) => {
+  await withStore(finalData(), (objects) => {
     for (const key of objects.keys()) if (!key.includes("/cards-v1/")) objects.delete(key);
   }, async () => {
     assert.equal((await list(request("cards/member"), context())).status, 200);
@@ -928,18 +857,13 @@ test("master catalogs and Cards snapshots have independent discovery and failure
   });
 });
 
-test("skills preserve fixed grade arrays and merge localized templates with parameter remapping", async () => {
-  const inputs = regions();
-  for (const [index, input] of inputs.entries()) {
-    const row = input.skills.live["1"];
-    row.privateOnly = "must-not-be-public";
-    const parameters = [["10", "11", "12", "13", "14"], ["25", "26", "27", "28", "29"]];
-    row.descriptionParameters = index === 1 ? parameters.toReversed() : parameters;
-    for (const locale of locales) {
-      row.skillName[locale] = `${servers[index]}:${locale}`;
-      row.description[locale] = `${servers[index]}:${locale}:{${index === 1 || (index === 2 && locale === "zh-CN") ? 1 : 0}}%`;
-    }
-  }
+test("skills preserve fixed grade arrays and remapped localized templates", async () => {
+  const inputs = finalData();
+  const row = inputs.skills.live[1];
+  row.privateOnly = "must-not-be-public";
+  row.descriptionParameters = [["10", "11", "12", "13", "14"], ["25", "26", "27", "28", "29"]];
+  row.skillName = ["jp:ja", "en:en", "tw:zh-TW", "tw:zh-CN", "kr:ko"];
+  row.description = row.skillName.map((s, i) => `${s}:{${i === 3 ? 1 : 0}}%`);
   await withStore(inputs, null, async () => {
     const response = await skills(request("skills"));
     assert.equal(response.status, 200);
@@ -973,11 +897,9 @@ test("skills preserve fixed grade arrays and merge localized templates with para
     assert.equal(JSON.stringify(data).includes("must-not-be-public"), false);
     assert.strictEqual(await readOurNotesSkills(), await readOurNotesSkills());
   });
-  delete inputs[0].skills.live["1"];
-  // Keep this family nonempty while testing a source-specific missing ID.
-  inputs[0].skills.live["2"] = structuredClone(inputs[1].skills.live["1"]);
-  inputs[2].skills.live["1"].description["zh-CN"] = "";
-  const merged = mergeOurNotesSkills(inputs.map((input) => input.skills));
+  row.skillName[0] = "";
+  row.description[3] = "";
+  const merged = parseOurNotesSkills(inputs.skills, 5);
   assert.equal(merged.live["1"].skillName[0], "");
   assert.equal(merged.live["1"].description[3], "");
   for (const query of ["server=0", "locale=ja", "level=5", "unknown=1"])
@@ -985,7 +907,7 @@ test("skills preserve fixed grade arrays and merge localized templates with para
 });
 
 test("skills keep raw effects separate from native display values and conditional wording", () => {
-  const data = mergeOurNotesSkills(skillFixture.datasets);
+  const data = parseOurNotesSkills(fixture.skills, 5);
   const render = (skill, level, slot) => skill.description[slot].replace(/\{(\d+)\}/gu, (_, index) => skill.descriptionParameters[Number(index)][level - 1]);
   const support = data.support["1"];
   assert.deepEqual(support.effects[0].effectValue, [250, 500, 750, 1000, 1500]);
@@ -1009,7 +931,7 @@ test("skills keep raw effects separate from native display values and conditiona
 });
 
 test("skills preserve an absent effect grade as null through the API and description renderer", async () => {
-  const inputs = regions();
+  const inputs = finalData();
   // Source gekisou/22: grades 1–4 still exist; grade 5's second effect was removed.
   const missing = Object.fromEntries([1, 2, 3, 4, 5].map((level) => [String(level), level === 5 ? null : {
     skillEffectType: 3004, effectValue: 2000, activationTimeSecond: level + 2,
@@ -1021,11 +943,12 @@ test("skills preserve an absent effect grade as null through the API and descrip
       conditionTargets: [{ skillTargetType: 5, gekisouMissionType: 2 }],
     }]],
   }]));
-  for (const input of inputs) {
-    const skill = input.skills.gekisou["22"] ??= structuredClone(inputs[0].skills.gekisou["22"]);
+  {
+    const skill = inputs.skills.gekisou["22"];
+    delete skill.serverExtensions;
     skill.effects[1] = structuredClone(missing);
     // The existing display contract keeps the source line and a literal missing value.
-    skill.description.ja = "軽減{0}%";
+    skill.description = ["軽減{0}%", "", "", "", ""];
     skill.descriptionParameters = [["20", "20", "20", "20", "null"]];
   }
   await withStore(inputs, null, async () => {
@@ -1034,7 +957,7 @@ test("skills preserve an absent effect grade as null through the API and descrip
     const { data } = await response.json();
     const skill = data.gekisou["22"];
     assert.deepEqual(skill.effects[1], missing);
-    assert.deepEqual(skill.effects[0], mergeOurNotesSkills(skillFixture.datasets).gekisou["22"].effects[0]);
+    assert.deepEqual(skill.effects[0], parseOurNotesSkills(fixture.skills, 5).gekisou["22"].effects[0]);
     assert.equal(ourNotesSkillDescription(skill, 0, 4), "軽減20%");
     assert.equal(ourNotesSkillDescription(skill, 0, 5), "軽減null%");
   });
@@ -1046,20 +969,21 @@ test("skills preserve an absent effect grade as null through the API and descrip
     (effect) => { effect["1"].skillConditions = { 1: [], 2: [], 3: [], 4: [], 5: [] }; },
     (effect) => { for (const level of Object.keys(effect)) effect[level] = null; },
   ]) {
-    const invalid = structuredClone(inputs.map((input) => input.skills));
-    for (const data of invalid) mutate(data.gekisou["22"].effects[1]);
-    assert.throws(() => mergeOurNotesSkills(invalid));
+    const invalid = structuredClone(inputs.skills);
+    mutate(invalid.gekisou["22"].effects[1]);
+    assert.throws(() => parseOurNotesSkills(invalid, 5));
   }
 });
 
 test("effectless skills keep names and descriptions without inventing effect slots", async () => {
-  const inputs = regions();
-  for (const input of inputs) {
-    const skill = input.skills.gekisou["22"] ??= structuredClone(inputs[0].skills.gekisou["22"]);
+  const inputs = finalData();
+  {
+    const skill = inputs.skills.gekisou["22"];
+    delete skill.serverExtensions;
     skill.effects = [];
-    for (const locale of locales) {
-      skill.skillName[locale] = `${locale}:name`;
-      skill.description[locale] = `${locale}:nullnull\nGain null\nLife reduction null%`;
+    for (const [index, locale] of locales.entries()) {
+      skill.skillName[index] = `${locale}:name`;
+      skill.description[index] = `${locale}:nullnull\nGain null\nLife reduction null%`;
     }
     skill.descriptionParameters = [];
   }
@@ -1074,31 +998,32 @@ test("effectless skills keep names and descriptions without inventing effect slo
     }
   });
   for (const mutate of [
-    (skill) => { skill.description.ja = "{0}"; },
-    (skill) => { skill.description.ja = "{effects[0].value}"; },
-    (skill) => { skill.description.ja = "<color=#fff>null</color>"; },
+    (skill) => { skill.description[0] = "{0}"; },
+    (skill) => { skill.description[0] = "{effects[0].value}"; },
+    (skill) => { skill.description[0] = "<color=#fff>null</color>"; },
   ]) {
-    const invalid = structuredClone(inputs.map((input) => input.skills));
-    for (const data of invalid) mutate(data.gekisou["22"]);
-    assert.throws(() => mergeOurNotesSkills(invalid));
+    const invalid = structuredClone(inputs.skills);
+    mutate(invalid.gekisou["22"]);
+    assert.throws(() => parseOurNotesSkills(invalid, 5));
   }
 });
 
 test("regional skill differences preserve base compatibility, exact effect replacements and absence", async () => {
-  const inputs = regions();
-  inputs[1].skills.live["1"].skillIconId += 1;
-  inputs[1].skills.live["1"].effects[0].effectValue[0] = 1234;
-  inputs[2].skills.live["1"].effects[0].effectValue[0] = 5678;
+  const inputs = finalData();
+  const base = inputs.skills.live["1"];
+  const en = structuredClone(base.effects), tw = structuredClone(base.effects);
+  en[0].effectValue[0] = 1234;
+  tw[0].effectValue[0] = 5678;
+  base.serverExtensions = [{}, { skillIconId: base.skillIconId + 1, effects: en }, { effects: tw }, { effects: tw }, {}];
   const missing = Object.fromEntries([1, 2, 3, 4, 5].map((level) => [String(level), level === 5 ? null : {
     skillEffectType: 3004, effectValue: 2000, activationTimeSecond: level + 2,
     effectExecuteLimitCount: 0, effectLimitCount: 0, maxEffectValue: 0,
     effectExecuteLimitResetConditions: [], skillTargets: [], skillConditions: [],
     skillCumulativeCondition: null, skillReleaseConditions: [], skillTriggerType: 1, skillTriggerConditions: [],
   }]));
-  for (const input of inputs.slice(1)) {
-    input.skills.gekisou["22"] ??= structuredClone(inputs[0].skills.gekisou["22"]);
-    input.skills.gekisou["22"].effects[1] = structuredClone(missing);
-  }
+  const effects = structuredClone(inputs.skills.gekisou["22"].effects);
+  effects[1] = missing;
+  inputs.skills.gekisou["22"].serverExtensions = [{}, ...Array(4).fill({ effects })];
   await withStore(inputs, null, async () => {
     const response = await skills(request("skills"));
     assert.equal(response.status, 200);
@@ -1113,11 +1038,10 @@ test("regional skill differences preserve base compatibility, exact effect repla
     assert.equal(Object.hasOwn(selectOurNotesSkill(live, 1), "serverExtensions"), false);
     assert.equal(Object.hasOwn(data.support["1"], "serverExtensions"), false);
     assert.deepEqual(selectOurNotesSkill(data.gekisou["22"], 1).effects[1], missing);
-    assert.deepEqual(selectOurNotesSkill(data.gekisou["22"], 0).effects[1], mergeOurNotesSkills(skillFixture.datasets).gekisou["22"].effects[1]);
+    assert.deepEqual(selectOurNotesSkill(data.gekisou["22"], 0).effects[1], parseOurNotesSkills(fixture.skills, 5).gekisou["22"].effects[1]);
   });
-  inputs[0].skills.support["999"] = structuredClone(inputs[0].skills.support["1"]);
-  delete inputs[0].skills.support["1"];
-  const data = mergeOurNotesSkills(inputs.map((input) => input.skills));
+  inputs.skills.support["1"].serverExtensions = [null, {}, {}, {}, {}];
+  const data = parseOurNotesSkills(inputs.skills, 5);
   assert.equal(data.support["1"].serverExtensions[0], null);
   assert.equal(selectOurNotesSkill(data.support["1"], 0), undefined);
   assert.equal(ourNotesSkillDescription(data.support["1"], 0), "");
@@ -1126,9 +1050,9 @@ test("regional skill differences preserve base compatibility, exact effect repla
 
 test("invalid skills fail only the skills read and never expose partial templates", async () => {
   for (const mutate of [
-    (s) => { s.live["1"].description.en = "{effects[0].value}"; },
-    (s) => { s.live["1"].description.en = "<color=#fff>10</color>"; },
-    (s) => { s.live["1"].description.en = "{999}"; },
+    (s) => { s.live["1"].description[1] = "{effects[0].value}"; },
+    (s) => { s.live["1"].description[1] = "<color=#fff>10</color>"; },
+    (s) => { s.live["1"].description[1] = "{999}"; },
     (s) => { s.live["1"].descriptionParameters[0].pop(); },
     (s) => { s.live["1"].skillIconId = -1; },
     (s) => { s.live["1"].effects[0].effectValue.pop(); },
@@ -1139,7 +1063,7 @@ test("invalid skills fail only the skills read and never expose partial template
     (s) => { delete s.live["1"].skillCategories; },
     (s) => { s.support["0"] = s.support["1"]; },
   ]) {
-    const inputs = regions(); mutate(inputs[1].skills);
+    const inputs = finalData(); mutate(inputs.skills);
     await withStore(inputs, null, async () => {
       const response = await skills(request("skills"));
       assert.equal(response.status, 503);
@@ -1150,8 +1074,8 @@ test("invalid skills fail only the skills read and never expose partial template
       assert.equal((await list(request("cards/member"), context())).status, 200);
     });
   }
-  await withStore(regions(), (objects) => {
-    for (const key of objects.keys()) if (key.endsWith("/skills.json.gz")) objects.delete(key);
+  await withStore(finalData(), (objects) => {
+    for (const key of objects.keys()) if (key.includes("/packs/skills/")) objects.delete(key);
   }, async () => {
     assert.equal((await skills(request("skills"))).status, 503);
     assert.equal((await bands(request("bands"))).status, 200);
@@ -1160,66 +1084,37 @@ test("invalid skills fail only the skills read and never expose partial template
 
 test("a skills update fetches only the changed skills content and reuses other modules", async (t) => {
   let now = Date.now(); t.mock.method(Date, "now", () => now);
-  const inputs = regions(), objects = storeObjects(inputs), calls = [];
+  const inputs = finalData(), objects = storeObjects(inputs), calls = [];
   const source = memorySource(objects, calls);
-  const beforeSkills = await readOurNotesMasterInputs("skills", source);
-  const beforeCharacters = await readOurNotesMasterInputs("characters", source);
-  assert.ok(calls.every((key) => key.endsWith("/active/manifest.json") || /\/(skills|characters)\.json\.gz$/.test(key)));
-  for (const [key, body] of storeObjects(inputs, "new-skill-recipe")) objects.set(key, body);
+  const beforeSkills = await readOurNotesSkills(source);
+  const beforeCharacters = await readOurNotesCatalog("characters", source);
+  assert.equal(calls.length, 4);
+  for (const [key, body] of storeObjects(inputs, "new-recipe")) objects.set(key, body);
   now += 60_001;
-  const start = calls.length;
-  assert.ok((await readOurNotesMasterInputs("skills", source)).every((value, i) => value === beforeSkills[i]));
-  assert.equal(calls.length - start, 4);
-  inputs[2].skills.live["1"].description["zh-CN"] = "changed";
-  for (const [key, body] of storeObjects(inputs, "new-skill-recipe")) objects.set(key, body);
+  assert.strictEqual(await readOurNotesSkills(source), beforeSkills);
+  assert.strictEqual(await readOurNotesCatalog("characters", source), beforeCharacters);
+  assert.equal(calls.length, 6);
+  inputs.skills.live[1].skillName[1] = "changed";
+  for (const [key, body] of storeObjects(inputs)) objects.set(key, body);
   now += 60_001;
-  const updatedAt = calls.length;
-  const afterSkills = await readOurNotesMasterInputs("skills", source);
-  assert.notStrictEqual(afterSkills[2], beforeSkills[2]);
-  assert.equal(calls.length - updatedAt, 5);
-  assert.ok((await readOurNotesMasterInputs("characters", source)).every((value, i) => value === beforeCharacters[i]));
-  assert.equal(calls.length - updatedAt, 5);
+  assert.equal((await readOurNotesSkills(source)).live[1].skillName[1], "changed");
+  assert.strictEqual(await readOurNotesCatalog("characters", source), beforeCharacters);
+  assert.equal(calls.length, 9);
 });
 
-test("unrelated datasets and producer revisions preserve readers and content caches", async (t) => {
-  let now = Date.now(); t.mock.method(Date, "now", () => now);
-  const inputs = regions(), objects = storeObjects(inputs), calls = [];
-  const source = memorySource(objects, calls);
-  const before = await readOurNotesMasterInputs("characters", source);
-  const oldCards = await readOurNotesCardInputs("member", source);
-  for (const [key, body] of storeObjects(inputs, "new-producer-recipe")) objects.set(key, body);
-  for (const server of servers) {
-    const key = `ournotes/master/${server}/active/manifest.json`;
-    const manifest = JSON.parse(objects.get(key));
-    manifest.selectedTables.push("MasterFutureModule");
-    manifest.files.push({ path: "normalized/future_module.json", sha256: hash("{}"), size: 2 });
-    objects.set(key, encoded(manifest));
-  }
-  now += 60_001;
-  const start = calls.length;
-  const after = await readOurNotesMasterInputs("characters", source);
-  const cards = await readOurNotesCardInputs("member", source);
-  assert.ok(after.every((value, i) => value === before[i]));
-  assert.ok(cards.every((value, i) => value === oldCards[i]));
-  assert.equal(calls.length - start, 8); // Only the four master roots and four Cards roots.
-  await assert.rejects(readOurNotesMasterInputs("unpublished_module", source));
-  assert.ok((await readOurNotesMasterInputs("characters", source)).every((value, i) => value === before[i]));
-});
-
-test("generic master retains schema, source, path, dependency and byte validation", async () => {
+test("final catalogs validate their own schema, paths, counts and exact byte hashes", async () => {
   for (const mutate of [
     (m) => { m.schema = "unknown"; },
-    (m) => { m.server = "jp"; },
     (m) => { m.generation = "../escape"; },
-    (m) => { m.files.push(m.files[0]); },
-    (m) => { m.files[0].path = "raw/../private"; },
-    (m) => { m.files = m.files.filter((f) => f.path !== "normalized/characters.json.gz"); },
-    (m) => { m.files.find((f) => f.path === "normalized/characters.json").sha256 = "0".repeat(64); },
-    (m) => { m.files.find((f) => f.path === "normalized/characters.json.gz").size += 1; },
-    (m) => { m.files.find((f) => f.path === "normalized/characters.json").size = 17 * 1024 * 1024; },
+    (m) => { m.datasets.characters.key = "raw/../private"; },
+    (m) => { delete m.datasets.characters; },
+    (m) => { m.datasets.characters.semanticSha256 = "0".repeat(64); },
+    (m) => { m.datasets.characters.compressedSize += 1; },
+    (m) => { m.datasets.characters.recordCount += 1; },
+    (m) => { m.datasets.characters.jsonSize = 17 * 1024 * 1024; },
   ]) {
-    await withStore(regions(), (objects) => {
-      const key = "ournotes/master/tw/active/manifest.json";
+    await withStore(finalData(), (objects) => {
+      const key = pointerKey("characters");
       const manifest = JSON.parse(objects.get(key)); mutate(manifest); objects.set(key, encoded(manifest));
     }, async () => {
       assert.equal((await characters(request("characters"))).status, 503);
@@ -1239,7 +1134,7 @@ function musicViews(edit = () => {}) {
   summary.serverExtensions = row.serverExtensions.map((extension) => extension === null ? null : Object.fromEntries(Object.entries(extension).filter(([key]) => summaryFields.includes(key))));
   return { music: { [row.id]: summary }, musicDetails: { [row.id]: row } };
 }
-function musicObjects(views = musicViews(), catalogs = regions()) {
+function musicObjects(views = musicViews(), catalogs = finalData()) {
   const objects = storeObjects(catalogs), datasets = {};
   for (const [name, data] of Object.entries(views)) {
     // Python's 20.0 and JS's 20 have the same value but different bytes.
@@ -1596,9 +1491,9 @@ test("Music and Events timestamps use JST milliseconds with validated formats an
 
 test("Music fills band names per language and regional IDs without changing cached music records", async (t) => {
   let now = Date.now(); t.mock.method(Date, "now", () => now);
-  const catalogs = regions();
-  catalogs[2].bands["1"].bandName["zh-TW"] = "TW MyGO";
-  catalogs[2].bands["2"].bandName["zh-CN"] = "";
+  const catalogs = finalData();
+  catalogs.bands["1"].bandName[2] = "TW MyGO";
+  catalogs.bands["2"].bandName[3] = "";
   const views = musicViews((row) => {
     row.texts.bandNameTextID = ["Song-specific", "", "", "", ""];
     row.available[4] = false; row.serverExtensions[4] = null;
@@ -1618,7 +1513,7 @@ test("Music fills band names per language and regional IDs without changing cach
       assert.equal(data.startAt, server === 1 || server === 2 ? null : "1767193200000");
     }
     assert.deepEqual(before["100001"].bandName, ["Song-specific", "", "", "", ""]);
-    catalogs[2].bands["1"].bandName["zh-TW"] = "Updated TW MyGO";
+    catalogs.bands["1"].bandName[2] = "Updated TW MyGO";
     for (const [key, body] of musicObjects(views, catalogs)) {
       const path = join(root, key); await mkdir(dirname(path), { recursive: true }); await writeFile(path, body);
     }
@@ -1635,7 +1530,7 @@ test("Music fills band names per language and regional IDs without changing cach
     assert.deepEqual((await (await music(request("music"))).json()).data["100001"].bandName, Array(5).fill(""));
   });
   await withObjectStore(musicObjects(), (objects) => {
-    for (const key of objects.keys()) if (key.endsWith("/normalized/bands.json.gz")) objects.delete(key);
+    objects.delete(pointerKey("bands"));
   }, async () => {
     assert.equal((await music(request("music"))).status, 503);
     assert.equal((await musicDetail(request("music/100001"), musicContext())).status, 503);

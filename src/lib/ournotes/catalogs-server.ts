@@ -1,13 +1,12 @@
-import { readOurNotesMasterInputs } from "./master-server";
-import { mergeOurNotesCatalog, type OurNotesCatalogName } from "./catalogs-contract";
+import { createOurNotesReader } from "./master-server";
+import { parseOurNotesCatalog, type OurNotesCatalogName } from "./catalogs-contract";
+import type { BandoriSnapshotObjectSource } from "@/lib/bandori-snapshot-api-server";
 
-type CatalogCache = { inputs: unknown[]; value: ReturnType<typeof mergeOurNotesCatalog> };
-const catalogs: Partial<Record<OurNotesCatalogName, CatalogCache>> = {};
-export async function readOurNotesCatalog(dataset: OurNotesCatalogName) {
-  const inputs = await readOurNotesMasterInputs(dataset);
-  const cached = catalogs[dataset];
-  if (cached && inputs.every((value, index) => value === cached.inputs[index])) return cached.value;
-  const value = mergeOurNotesCatalog(inputs, dataset);
-  catalogs[dataset] = { inputs, value };
-  return value;
+const readers = {
+  bands: createOurNotesReader("bands", ["bands"], parseOurNotesCatalog),
+  characters: createOurNotesReader("characters", ["characters"], parseOurNotesCatalog),
+};
+
+export function readOurNotesCatalog(dataset: OurNotesCatalogName, source?: BandoriSnapshotObjectSource) {
+  return dataset === "bands" ? readers.bands(dataset, source) : readers.characters(dataset, source);
 }

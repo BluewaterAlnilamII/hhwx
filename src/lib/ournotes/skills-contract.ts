@@ -1,8 +1,6 @@
 import {
-  OURNOTES_LOCALES, OURNOTES_MAX_RECORDS, OURNOTES_SLOT_SOURCES,
-  ourNotesId, ourNotesInteger, ourNotesLocales, ourNotesRecord, ourNotesString,
-  ourNotesText, requireOurNotes, type OurNotesLocaleMap, type OurNotesText,
-  type OurNotesServer,
+  OURNOTES_MAX_RECORDS, ourNotesInteger, ourNotesMap, ourNotesRecord, ourNotesString,
+  ourNotesText, requireOurNotes, type OurNotesText, type OurNotesServer,
 } from "./master-contract";
 
 export const OURNOTES_SKILL_KINDS = ["leader", "live", "gekisou", "support", "gekisouSupport"] as const;
@@ -84,13 +82,6 @@ export type OurNotesSkill = SkillFields & {
   serverExtensions?: [Partial<SkillFields> | null, Partial<SkillFields> | null, Partial<SkillFields> | null, Partial<SkillFields> | null, Partial<SkillFields> | null];
 };
 export type OurNotesSkills = Record<OurNotesSkillKind, Record<string, OurNotesSkill>>;
-type LocalSkill = {
-  fields: SkillFields;
-  skillName: OurNotesLocaleMap;
-  description: OurNotesLocaleMap;
-  descriptionParameters: string[][];
-};
-
 export function selectOurNotesSkill(skill: OurNotesSkill | undefined, server: OurNotesServer): OurNotesSkill | undefined {
   if (!skill?.serverExtensions) return skill;
   const { serverExtensions, ...base } = skill;
@@ -194,71 +185,55 @@ function displayString(value: unknown): string {
   requireOurNotes(!/[{}<>]/u.test(text));
   return text;
 }
-function parseSkill(value: unknown, kind: OurNotesSkillKind): LocalSkill {
+function parseSkillFields(row: Record<string, unknown>, kind: OurNotesSkillKind): SkillFields {
+  return {
+    skillIconId: ourNotesInteger(row.skillIconId),
+    ...(kind === "live" || kind === "gekisou" ? { skillCategories: categoryList(row.skillCategories) } : {}),
+    ...(kind !== "leader" ? { displaySkillCategories: categoryList(row.displaySkillCategories) } : {}),
+    ...(kind === "gekisou" || kind === "gekisouSupport" ? { gekisouMissionType: ourNotesInteger(row.gekisouMissionType) } : {}),
+    ...(kind === "gekisouSupport" ? { gekisouSupportSkillExecTiming: ourNotesInteger(row.gekisouSupportSkillExecTiming) } : {}),
+    effects: list(row.effects).map((value) => effectEntry(value, kind)),
+  };
+}
+
+function parseSkill(value: unknown, kind: OurNotesSkillKind): OurNotesSkill {
   const row = ourNotesRecord(value);
   const descriptionParameters = list(row.descriptionParameters).map((value) => {
     const values = list(value);
     requireOurNotes(values.length === 5);
     return values.map(displayString);
   });
-  const description = ourNotesLocales(row.description);
-  for (const text of Object.values(description)) {
+  const description = ourNotesText(row.description);
+  for (const text of description) {
     const literal = text.replace(/\{(\d+)\}/gu, (_, index: string) => {
       requireOurNotes(Number.isSafeInteger(Number(index)) && Number(index) < descriptionParameters.length);
       return "";
     });
     requireOurNotes(!/[{}<>]/u.test(literal));
   }
-  const effects = list(row.effects).map((value) => effectEntry(value, kind));
-  return {
-    fields: {
-      skillIconId: ourNotesInteger(row.skillIconId),
-      ...(kind === "live" || kind === "gekisou" ? { skillCategories: categoryList(row.skillCategories) } : {}),
-      ...(kind !== "leader" ? { displaySkillCategories: categoryList(row.displaySkillCategories) } : {}),
-      ...(kind === "gekisou" || kind === "gekisouSupport" ? { gekisouMissionType: ourNotesInteger(row.gekisouMissionType) } : {}),
-      ...(kind === "gekisouSupport" ? { gekisouSupportSkillExecTiming: ourNotesInteger(row.gekisouSupportSkillExecTiming) } : {}),
-      effects,
-    },
-    skillName: ourNotesLocales(row.skillName), description, descriptionParameters,
-  };
+  const fields = parseSkillFields(row, kind);
+  const { effects, ...headers } = fields;
+  const skill: OurNotesSkill = { skillName: ourNotesText(row.skillName), description, descriptionParameters, effects, ...headers };
+  if (row.serverExtensions !== undefined) {
+    const slots = list(row.serverExtensions);
+    requireOurNotes(slots.length === 5 && slots.some((v) => v !== null) && JSON.stringify(slots[2]) === JSON.stringify(slots[3]));
+    skill.serverExtensions = slots.map((slot) => {
+      if (slot === null) return null;
+      const changes = ourNotesRecord(slot);
+      const keys = Object.keys(changes);
+      if (!keys.length) return {};
+      requireOurNotes(keys.every((key) => Object.hasOwn(fields, key)));
+      const parsed = parseSkillFields({ ...fields, ...changes }, kind);
+      return Object.fromEntries(keys.map((key) => [key, parsed[key as keyof SkillFields]]));
+    }) as OurNotesSkill["serverExtensions"];
+  }
+  return skill;
 }
 
-export function mergeOurNotesSkills(inputs: unknown[]): OurNotesSkills {
-  requireOurNotes(inputs.length === 4);
-  const roots = inputs.map(ourNotesRecord);
-  return Object.fromEntries(OURNOTES_SKILL_KINDS.map((kind) => {
-    const sources = roots.map((root) => {
-      const entries = Object.entries(ourNotesRecord(root[kind]));
-      requireOurNotes(entries.length > 0 && entries.length <= OURNOTES_MAX_RECORDS);
-      return Object.fromEntries(entries.map(([id, row]) => {
-        requireOurNotes(ourNotesId(id));
-        return [id, parseSkill(row, kind)];
-      }));
-    });
-    const records: Record<string, OurNotesSkill> = {};
-    for (const id of new Set(sources.flatMap((source) => Object.keys(source)))) {
-      const rows = sources.map((source) => source[id]);
-      const { fields } = rows.find(Boolean)!;
-      const extensions = OURNOTES_SLOT_SOURCES.map((source) => {
-        const row = rows[source];
-        return row ? Object.fromEntries(Object.entries(row.fields).filter(([key, value]) =>
-          JSON.stringify(value) !== JSON.stringify(fields[key as keyof SkillFields]))) : null;
-      }) as NonNullable<OurNotesSkill["serverExtensions"]>;
-      const descriptionParameters: string[][] = [];
-      const description = OURNOTES_LOCALES.map((locale, slot) => {
-        const row = rows[OURNOTES_SLOT_SOURCES[slot]];
-        return (row?.description[locale] ?? "").replace(/\{(\d+)\}/gu, (_, index: string) => {
-          const values = row!.descriptionParameters[Number(index)];
-          let outputIndex = descriptionParameters.findIndex((parameter) => parameter.every((value, i) => value === values[i]));
-          if (outputIndex === -1) outputIndex = descriptionParameters.push(values) - 1;
-          return `{${outputIndex}}`;
-        });
-      }) as OurNotesText;
-      const { effects, ...headers } = fields;
-      records[id] = { skillName: ourNotesText(rows.map((row) => row?.skillName)), description, descriptionParameters, effects, ...headers,
-        ...(extensions.some((extension) => extension === null || Object.keys(extension).length > 0) ? { serverExtensions: extensions } : {}),
-      };
-    }
-    return [kind, records];
-  })) as OurNotesSkills;
+export function parseOurNotesSkills(value: unknown, count: number): OurNotesSkills {
+  const row = ourNotesRecord(value);
+  requireOurNotes(count === OURNOTES_SKILL_KINDS.length && Object.keys(row).length === count);
+  return Object.fromEntries(OURNOTES_SKILL_KINDS.map((kind) => [
+    kind, ourNotesMap(row[kind], (v) => parseSkill(v, kind)),
+  ])) as OurNotesSkills;
 }
