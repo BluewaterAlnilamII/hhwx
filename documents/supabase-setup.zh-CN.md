@@ -55,7 +55,7 @@ English version: [supabase-setup.md](supabase-setup.md)
 
 ## 个人资料卡面类型
 
-启用 OurNotes 头像写入前先应用[卡面类型迁移](../supabase/migrations/20261212104807_ournotes_profile_card_variants.sql)。数据库沿用 `profiles.avatar_card_train_type`，头像接口与聊天沿用 `avatarCardTrainType`，评论头像、主页头像和封面沿用 `trainType`。Bandori 保留 `normal` 和 `after_training`，新增的 `ournotes_member` 与 `ournotes_support` 分别使用成员和留影卡牌编号，卡牌服务器须为空。正常记录无需转换。迁移前检查历史 Bandori 冲突编号 10001–10010 是否缺少服务器，新约束会拒绝此类记录。
+启用 OurNotes 头像写入前先应用[卡面类型迁移](../supabase/migrations/20261212134014_ournotes_profile_card_variants.sql)。数据库沿用 `profiles.avatar_card_train_type`，头像接口与聊天沿用 `avatarCardTrainType`，评论头像、主页头像和封面沿用 `trainType`。Bandori 保留 `normal` 和 `after_training`，新增的 `ournotes_member` 与 `ournotes_support` 分别使用成员和留影卡牌编号，卡牌服务器须为空。正常记录无需转换。迁移前检查历史 Bandori 冲突编号 10001–10010 是否缺少服务器，新约束会拒绝此类记录。
 
 先发布含方图的卡图索引，再迁移数据库、同步更新读写端。旧客户端可能将 OurNotes 编号当成 Bandori 卡牌，请刷新已打开的页面。发生首次写入后，回退版本也需保留新类型读取能力。服务端写入时核对卡表和签名读取的资源索引，不增加客户端授权。
 
