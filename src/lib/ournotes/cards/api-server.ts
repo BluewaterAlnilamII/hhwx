@@ -1,74 +1,35 @@
-import {
-  createBandoriSnapshotPointerCache, createBandoriSnapshotVerifiedGzipJsonCache,
-  type BandoriSnapshotObjectSource,
-} from "@/lib/bandori-snapshot-api-server";
-import { getOurNotesSource } from "../master-server";
-import { OURNOTES_SOURCE_SERVERS, OURNOTES_MAX_JSON_BYTES, OurNotesDataError, ourNotesRecord, requireOurNotes } from "../master-contract";
-import { ourNotesPointerKey, parseOurNotesPointer, type OurNotesPackDescriptor } from "./api-contract";
+import { createOurNotesReader } from "../master-server";
 import type { OurNotesServer } from "../master-contract";
-import { mergeOurNotesCards, type OurNotesCardKind, type OurNotesCardSummary } from "./api-contract";
+import { CARD_DATASETS, parseCardMap, type OurNotesCardKind, type OurNotesCardSummary, type OurNotesCardDetail } from "./api-contract";
 
-type Cards = ReturnType<typeof mergeOurNotesCards>;
-type Cache = { inputs: unknown[]; cards: Cards; selected: Map<OurNotesServer, Cards> };
-const cache: Partial<Record<OurNotesCardKind, Cache>> = {};
+export const readOurNotesCardDataset = createOurNotesReader("cards", CARD_DATASETS, parseCardMap);
 
-function select<T extends OurNotesCardSummary>(records: Record<string, T>, server: OurNotesServer): Record<string, T> {
-  const result: Record<string, T> = {};
+function select<T extends OurNotesCardSummary>(card: T, server: OurNotesServer): T | null {
+  if (card.serverExtensions![server] === null) return null;
+  const copy = { ...card };
+  delete copy.serverExtensions;
+  return copy;
+}
+
+const views = new WeakMap<object, Map<OurNotesServer, Record<string, OurNotesCardSummary>>>();
+export async function readOurNotesCards(kind: OurNotesCardKind, server?: OurNotesServer) {
+  const records = await readOurNotesCardDataset(`${kind}Cards`);
+  if (server === undefined) return records;
+  const slot = server === 3 ? 2 : server;
+  const cache = views.get(records) ?? new Map<OurNotesServer, Record<string, OurNotesCardSummary>>();
+  const hit = cache.get(slot);
+  if (hit) return hit;
+  const result: Record<string, OurNotesCardSummary> = {};
   for (const [id, card] of Object.entries(records)) {
-    if (card.serverExtensions![server] === null) continue;
-    const copy = { ...card };
-    delete copy.serverExtensions;
-    result[id] = copy;
+    const selected = select(card, server);
+    if (selected) result[id] = selected;
   }
+  cache.set(slot, result);
+  views.set(records, cache);
   return result;
 }
-async function readCards(kind: OurNotesCardKind, server?: OurNotesServer): Promise<Cards> {
-  const inputs = await readOurNotesCardInputs(kind);
-  let entry = cache[kind];
-  if (!entry || !inputs.every((value, index) => value === entry!.inputs[index])) {
-    entry = { inputs, cards: mergeOurNotesCards(inputs, kind), selected: new Map() };
-    cache[kind] = entry;
-  }
-  if (server === undefined) return entry.cards;
-  // TW and cn_intl share selection; localized values remain five-slot arrays.
-  const sourceServer = server === 3 ? 2 : server;
-  let selected = entry.selected.get(sourceServer);
-  if (!selected) {
-    selected = { summaries: select(entry.cards.summaries, sourceServer), details: select(entry.cards.details, sourceServer) };
-    entry.selected.set(sourceServer, selected);
-  }
-  return selected;
-}
-export async function readOurNotesCards(kind: OurNotesCardKind, server?: OurNotesServer) {
-  return (await readCards(kind, server)).summaries;
-}
 export async function readOurNotesCard(kind: OurNotesCardKind, id: string, server?: OurNotesServer) {
-  const records = (await readCards(kind, server)).details;
-  return Object.hasOwn(records, id) ? records[id] : null;
-}
-
-const pointers = OURNOTES_SOURCE_SERVERS.map((server) => createBandoriSnapshotPointerCache({
-  pointerKey: ourNotesPointerKey(server), pointerTtlMs: 60_000,
-  pointerReadLabel: "OurNotes Cards pointer", parse: (raw) => parseOurNotesPointer(raw, server),
-}));
-const readPack = createBandoriSnapshotVerifiedGzipJsonCache<unknown, OurNotesPackDescriptor>({
-  maxEntries: 16, maxCacheBytes: 64 * 1024 * 1024,
-  maxCompressedBytes: OURNOTES_MAX_JSON_BYTES, maxDecompressedBytes: OURNOTES_MAX_JSON_BYTES,
-  datasetLabel: "OurNotes Cards pack",
-  parse: (raw, descriptor, kind) => {
-    const row = ourNotesRecord(raw);
-    requireOurNotes(row.schema === "ournotes-card-projection-v2" && row.kind === kind
-      && Array.isArray(row.cards) && row.cards.length === descriptor.recordCount);
-    return raw;
-  },
-});
-export async function readOurNotesCardInputs(kind: OurNotesCardKind, source?: BandoriSnapshotObjectSource): Promise<unknown[]> {
-  try {
-    const store = source ?? getOurNotesSource();
-    const current = await Promise.all(pointers.map((read) => read(store)));
-    return await Promise.all(current.map((pointer) => readPack(store, kind, pointer.datasets[`${kind}_cards`], { timeoutMs: 15_000 })));
-  } catch (error) {
-    if (error instanceof OurNotesDataError) throw error;
-    throw new OurNotesDataError("OurNotes Cards source is unavailable");
-  }
+  const records = await readOurNotesCardDataset(`${kind}CardDetails`) as Record<string, OurNotesCardDetail>;
+  if (!Object.hasOwn(records, id)) return null;
+  return server === undefined ? records[id] : select(records[id], server);
 }

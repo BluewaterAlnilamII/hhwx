@@ -286,11 +286,11 @@ Leader 效果不输出 timing/release 字段；其余类别提供 `activationTim
 
 条件组保留原外层 OR、内层 AND 顺序与 `isPositive`。`conditionValues: [[10,20,30,40,60]]` 的外层仍是原条件值位置，内层才是等级轴。原条件结构或顺序跨等级变化时，`skillConditions` 或 `skillReleaseConditions` 使用 `"1"` 至 `"5"` 的完整条件组 map，内部保留该级的原始数值。GekisouSupport/67、72 的 `skillConditions` 需要这种形式；JP 1.0.4 新增的 gekisou/22 则是 `skillReleaseConditions` 在 1–4 级为空、5 级具有类型 7013 的释放条件。其他字段没有覆盖 map。目标保留实际使用的筛选，省略 `judgement=-1` 等无关默认值；不添加未使用的角色、标签或激奏分类筛选。
 
-实际存在的同 ID 来源间，只比较共享图标、分类、时机字段与投影后的 effects；名称、模板、显示参数允许不同。允许某服缺少某 ID。不比较原始行、关联 ID、版本、hash，也不额外比较第二份等级集合。已校验输入身份不变时，复用既有合并缓存。
+后端按技能类别和 ID 合并。首个存在的来源提供图标、分类、时机和效果的基础值，区域差异写入对应的 `serverExtensions`，该服缺少该 ID 时为 `null`。名称、模板按五槽组合，参数按模板首次引用顺序去重并重新编号。Web 只校验最终内容和处理筛选。
 
 整个技能没有效果记录时输出 `effects: []`，仍保留名称并处理权威说明，不根据说明猜测或补造效果槽。2026-10-10 来源中的 gekisou/23、24 使用此形式；缺失引用及依赖它的表达式沿用替代文本，连续表达式可得到 `nullnull`，不猜选条件分支。上游补回记录后自然恢复正常效果。原本没有说明的预留头继续保留五个空说明槽和 `descriptionParameters: []`；未引用技能及原 None 效果也保留。已支持说明路径的空引用或越界沿用客户端指定的替代文本，未指定则保留字面文本 `null`。GekisouSupport 67（4–5 级）、72（2–5 级）保留这些结果，不修改条件。未知语法、未登记的实际目标筛选或已有记录的必要关联引用断开仍使构建失败。该目录描述游戏配置，不承诺完整模拟客户端，也不增加详情、等级或属性端点。
 
-效果/模板格式始于 `ournotes-skills-v2`，当前包含 Events 的构建配方为 `ournotes-events-v1`，历史产物集合仍可验证。Skills 读取器不能读取旧逐等级正文产物。缺项兼容更新先部署同时接受完整和缺项效果的 Web，再部署后端；旧输入 bytes 不变，不改现有配方身份或覆盖旧产物。回滚须匹配读者与私有格式，旧 Web 不能读取按等级带 null 的效果。本地验证不代表生产已部署。
+技能模板和效果来自后端规范化投影。缺项等级保留 `null`。部署或回滚时须让读取器与私有包格式匹配。
 
 既有 `cardType` 整数对应以下官方名称，与 Skills 独立：
 
@@ -537,12 +537,12 @@ Web 计算将系数与 Music、已解析区域的 Skills 组合使用。一种�
 
 按 `.env.example` 配置仅服务端使用的私有 R2 只读凭据：`OURNOTES_R2_ENDPOINT`、`OURNOTES_PRIVATE_R2_BUCKET`、`OURNOTES_R2_ACCESS_KEY_ID`、`OURNOTES_R2_SECRET_ACCESS_KEY`。不回退 Bandori 凭据或公开 CDN。`OURNOTES_MASTER_LOCAL_STORE_ROOT` 仅用于开发/测试，生产拒绝启用。
 
-Cards 固定各服 `ournotes/master/cards-v1/{server}/api/active.json`，直接验证自己的不可变 pack：schema、压缩 hash/size、semantic hash、解压限制和数量。角色/乐队/技能通过 `ournotes/master/{server}/active/manifest.json` 定位自己的 normalized 文件，分别验证压缩与解压后的字节 hash/size。两类 reader 均不限制 producer 配方修订或完整原始表/文件集合。共用层负责存储和有界内容缓存，Cards、catalogs、Skills 各自负责验证、合并和响应缓存；相同已验证数据内容可跨归档 generation 复用。Web 不下载原始 `MasterText`。
+Cards、Characters、Bands、Skills 由后端各自生成一份跨服快照。Web 签名读取 `ournotes/master/{domain}-v1/api/active.json`，其中 domain 为 `cards`、`characters`、`bands` 或 `skills`，schema 为 `ournotes-{domain}-api-pointer-v2`。同根下的 `packs/{dataset}/{compressedSha256}.json.gz` 按需加载。Cards 的 `memberCards`、`memberCardDetails`、`supportCards`、`supportCardDetails` 共用一次切换，列表不读详情。其余三份目录的数据集与领域同名。
 
-启用此 reader 前须先初始化通用 master 入口。既有 URL、字段及五槽语义保持不变；新增独立数据集无需修改既有 reader，实际依赖缺失或未知数据 schema 仍失败。Skills 读取失败不使 Cards、Characters、Bands 读取失败。
+读取器核对路径、压缩和解压后的字节数及 SHA-256、顶层记录数和字段结构。技能包顶层为五个类别。缓存按存储来源和包身份隔离。Web 不读取分服归档或原始表。某个领域缺失或损坏时，依赖它的请求返回 503，独立领域仍可用。Music 的乐队名仍依赖 Bands。
 
 运行 `npm run test:ournotes-master` 检查小型本地 fixture、路由合同、损坏失败、五槽筛选与缓存复用。公共读取工具改动还需相关 Bandori 回归及 typecheck、lint、build。Fixture 仅保留带版本/hash 来源的选定元数据，不含完整 master 表或凭据。
 
-Skills 首次启用前须先完成四服产物及签名回读；已有读者的缺项兼容更新则先升级 Web，再更新后端，并核验四服技能合并与实际 API。本数据集不要求更新既有 assets 消费者或媒体。主数据就绪独立于图片任务；离线检查不能替代生产验收。
+先发布并验收后端四个根和七个包，再切换 Web。原 URL、参数、字段及五槽语义保持不变。图片任务独立，无需重建媒体。回退 Web 前核对其所需的分服入口和数据时效。
 
 Events 先确认后端最终根及两包，再启用 Web。现有测试命令覆盖最终字段、五槽历史筛选、错误 no-store、损坏拒绝、消费端容量和内容缓存刷新。仅修改 Events HTTP 投影时，用 `node --import tsx --test --test-name-pattern '^Events ' tests/ournotes-master-api.test.mjs` 选取相关用例，运行 typecheck 和改动模块的 lint，再将 dev 两路及服筛选与已发布包对照；该范围不要求完整 build 或无关测试组。部署后将两个 HTTP 路由及全部服筛选与准确已发布包对照，并验证边缘查询缓存。本轮不重跑后端历史／CAS／回滚／GC 测试，也不重建 master 或媒体输入。
