@@ -100,7 +100,7 @@ function SongInformation() {
 
       <BandoriSongFilterControls
         filter={filter}
-        resultCountLabel={!musicMaster.loaded ? commonT(musicMaster.error ? "states.loadFailed" : "states.loading") : t("page.resultCount", { count: filteredSongs.length })}
+        resultCountLabel={!musicMaster.loaded ? commonT(musicMaster.error ? "states.loadFailed" : "states.loading") : commonT("filterResultCount.songs", { count: filteredSongs.length })}
         onFilterChange={updateFilter}
         onClearFilter={clearFilter}
       />

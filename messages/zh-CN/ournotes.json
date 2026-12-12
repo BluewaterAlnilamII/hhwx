@@ -46,7 +46,6 @@
       "viewImage": "查看大图"
     },
     "searchPlaceholder": "搜索卡牌名称或其他条件",
-    "resultCount": "{count, plural, other {# 张卡牌}}",
     "searchHelp": {
       "label": "搜索规则",
       "title": "条件规则示例：",
@@ -102,7 +101,6 @@
   "songs": {
     "page": {
       "title": "OurNotes 歌曲图鉴",
-      "resultCount": "{count} 首歌曲",
       "showMore": "再显示 {count} 首"
     },
     "filters": {
@@ -240,7 +238,6 @@
       "downtime": "演出间隔",
       "seconds": "秒",
       "loading": "正在读取歌曲 Meta",
-      "resultCount": "{count} 张谱面",
       "empty": "没有符合当前条件的谱面",
       "unsupported": "当前技能组合暂无可用的 Meta 数据",
       "tableLabel": "歌曲 Meta 排名",

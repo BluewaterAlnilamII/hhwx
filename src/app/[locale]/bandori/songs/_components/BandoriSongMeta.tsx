@@ -74,7 +74,7 @@ export default function BandoriSongMeta() {
     {!ready && !failed ? <LoadingIndicator label={t("loading")} className="hhwx-panel min-h-64 border" /> : null}
     {ready ? <>
       <div>
-        <BandoriSongFilterControls filter={parseBandoriSongsPageFilter(new URLSearchParams(query))} resultCountLabel={t("resultCount", { count: rows.length })}
+        <BandoriSongFilterControls filter={parseBandoriSongsPageFilter(new URLSearchParams(query))} resultCountLabel={commonT("filterResultCount.charts", { count: rows.length })}
           showSort={false} onFilterChange={(patch) => navigate(updateBandoriSongsQuery(window.location.search, patch))}
           onClearFilter={() => navigate(updateBandoriSongsQuery(window.location.search, parseBandoriSongsPageFilter(new URLSearchParams())))} />
         <section aria-label={t("parameters")} className="hhwx-panel border border-t-0 p-3 sm:p-4">

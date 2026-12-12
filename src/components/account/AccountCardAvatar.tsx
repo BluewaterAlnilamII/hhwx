@@ -6,7 +6,9 @@ import { useTranslations } from "next-intl";
 import LoadingImage from "@/components/LoadingImage";
 import { useBandoriCardsMaster } from "@/hooks/useBandoriCardsMaster";
 import { useBandoriCardsAssetIndex } from "@/hooks/useBandoriPublicAssetIndex";
-import { type AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
+import { useOurNotesMaster, useOurNotesCardsAssetIndex } from "@/hooks/useOurNotesMaster";
+import { ourNotesImageUrl } from "@/lib/ournotes/cards/assets";
+import { ourNotesKind, isOurNotesVariant, type AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
 import { type BandoriServer } from "@/lib/bandori-server";
 import { pickGameProfileCardName } from "@/lib/bandori/cards/game-profile-card";
 import { cn } from "@/lib/utils";
@@ -47,11 +49,17 @@ export default function AccountCardAvatar({
   const t = useTranslations("bandori.cards.common");
   const commonT = useTranslations("common");
   const preferredServer = useBandoriPreferredServer();
+  const kind = ourNotesKind(trainType);
+  const loadOurNotes = !!kind && !!cardId && !pending;
+  const ourNotes = useOurNotesMaster(`cards/${kind ?? "member"}`, loadOurNotes);
+  const index = useOurNotesCardsAssetIndex(loadOurNotes);
+  const card = cardId ? ourNotes.data?.[cardId] : null;
+  const square = kind && card ? ourNotesImageUrl(index.value, kind, card.assetId, "square") : null;
   // Start both resources together, only when an actual card avatar needs them.
-  useBandoriCardsAssetIndex(Boolean(!pending && cardId));
+  useBandoriCardsAssetIndex(Boolean(!kind && !pending && cardId));
   const { data: cards, loading } = useBandoriCardsMaster(
     entityServer ?? undefined,
-    Boolean(!pending && cardId && !resourceSetName),
+    Boolean(!kind && !pending && cardId && !resourceSetName),
   );
   const cardMetadata = cardId ? cards?.[String(cardId)] : null;
   const resolvedResourceSetName = resourceSetName ?? cardMetadata?.resourceSetName;
@@ -70,7 +78,11 @@ export default function AccountCardAvatar({
         className,
       )}
     >
-      {pending ? (
+      {isOurNotesVariant(trainType) ? (
+        square || pending || ourNotes.loading || index.loading
+          ? <LoadingImage src={square} alt={username ?? ""} loadingLabel={t("imageLoading")} className="size-full object-cover" />
+          : fallback
+      ) : pending ? (
         <LoadingImage src={null} alt="" loadingLabel={t("imageLoading")} />
       ) : cardId && (resolvedResourceSetName || loading) ? (
         <BandoriCardArtImage

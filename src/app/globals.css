@@ -778,6 +778,86 @@
   }
 }
 
+/* Avatar and cover pickers keep their game tabs and selection outside the scroll area. */
+.hhwx-picker-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding: .75rem;
+}
+.hhwx-picker-switch { grid-column: 1 / -1; margin: 0 .125rem .25rem; }
+.hhwx-picker-actions { grid-column: 1 / -1; justify-self: end; }
+.hhwx-picker-confirm { display: contents; }
+.hhwx-picker-scroll input[type="search"]:not(:focus) { text-overflow: ellipsis; }
+.hhwx-picker-grid .hhwx-card-grid-row { justify-content: space-evenly; }
+
+@media (min-width: 48rem), (min-width: 30rem) and (max-height: 30rem) {
+  .hhwx-profile-card-picker .hhwx-section-tabs {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(20rem, 36%);
+    height: 65px;
+    padding-inline: .25rem;
+    background: transparent;
+  }
+}
+
+@media (min-width: 48rem), (min-width: 40rem) and (max-height: 30rem) {
+  .hhwx-picker-footer {
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+    column-gap: clamp(.75rem, 4vw - 1.5rem, 1.5rem);
+    padding-inline: 1.25rem;
+  }
+  .hhwx-picker-switch { grid-area: 1 / 2; width: 10.25rem; margin: 0; }
+  .hhwx-picker-switch:lang(en) { width: 15rem; }
+  .hhwx-picker-confirm {
+    display: flex;
+    grid-area: 1 / 3;
+    justify-content: flex-end;
+    align-items: center;
+    gap: inherit;
+  }
+  .hhwx-picker-actions { grid-area: 1 / 3; }
+}
+
+/* Short landscape screens need room for a full row of cards below the filters. */
+@media (max-height: 30rem) and (min-width: 30rem) {
+  .hhwx-profile-card-picker {
+    max-height: calc(100dvh - 1.5rem);
+    width: calc(100% - 1.5rem);
+  }
+  .hhwx-profile-card-picker .hhwx-card-picker-header { padding: .375rem .75rem; }
+  .hhwx-profile-card-picker .hhwx-section-tabs { height: 53px; }
+  .hhwx-picker-scroll { padding: .375rem .75rem; }
+  .hhwx-picker-scroll .hhwx-panel { padding: .5rem .625rem; }
+  .hhwx-picker-scroll .hhwx-catalog-search-toolbar { flex-direction: row; align-items: center; }
+  .hhwx-picker-scroll .hhwx-catalog-search-toolbar > div > * { padding-inline: .5rem; }
+  .hhwx-picker-footer { padding: .5rem .75rem; }
+  .hhwx-picker-footer button { padding-inline: .5rem; }
+  @media (min-width: 40rem) {
+    .hhwx-picker-switch:lang(en) { width: 13rem; }
+  }
+  @media (width < 40rem) {
+    .hhwx-profile-card-picker .hhwx-section-tabs {
+      left: auto;
+      right: 4rem;
+      transform: none;
+      width: 42%;
+    }
+    .hhwx-picker-footer { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .hhwx-picker-switch { margin-bottom: 0; }
+    .hhwx-picker-actions { grid-area: 2 / 3; }
+    .hhwx-picker-scroll .hhwx-catalog-search-toolbar > div > * { padding-inline: .25rem; }
+  }
+  @media (width < 34rem) {
+    .hhwx-picker-scroll .hhwx-filter-search-icon { display: none; }
+    .hhwx-picker-scroll input[type="search"] { padding-inline: .5rem; }
+  }
+}
+
 @media (prefers-color-scheme: light) {
   .hhwx-catalog-statistics > div {
     background-color: var(--theme-color-panel-background);

@@ -10,6 +10,16 @@ const message = (n, content = "文字消息") => ({ id: uuid(n + 10), clientRequ
   createdAt: new Date(messageBase + n).toISOString().replace("Z", "000Z"),
   author: { userId, username: "tester", publicUid: 1, avatarCardId: 1, avatarCardServer: null, avatarCardTrainType: "normal" } });
 const created = (m) => ({ type: "message.created", message: m });
+test("chat accepts OurNotes avatars without a Bandori server", () => {
+  for (const variant of ["ournotes_member", "ournotes_support"]) {
+    const entry = message(1);
+    entry.author.avatarCardTrainType = variant;
+    assert.ok(parseChatEvent(created(entry)));
+    entry.author.avatarCardServer = 1;
+    assert.equal(parseChatEvent(created(entry)), null);
+  }
+});
+
 const deleted = (m) => ({ type: "message.deleted", messageId: m.id, deletedAt: new Date().toISOString() });
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };

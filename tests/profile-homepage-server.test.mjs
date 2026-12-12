@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as domain from "../src/lib/profile-homepage.ts";
 import * as region from "../src/lib/bandori-server.ts";
 import * as avatar from "../src/lib/account-avatar-card.ts";
+import * as avatarDefaults from "../src/lib/account-avatar-defaults.ts";
 import * as degree from "../src/lib/account-display-degree.ts";
 import * as tables from "../src/lib/supabase-table-names.ts";
 import { ApiRouteError } from "../src/lib/api-contracts.ts";
@@ -15,7 +16,7 @@ function load(path, dependencies) {
   const {outputText} = ts.transpileModule(readFileSync(new URL(path,import.meta.url),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
   const exports={};runInNewContext(outputText,{exports,Buffer,TextDecoder,require:id=>{assert.ok(Object.hasOwn(dependencies,id),id);return dependencies[id];}});return exports;
 }
-function service({extraBindings=[],preferences={},profileName=" Game name ",namesError=false,bindingsError=false}={}) {
+function service({extraBindings=[],preferences={},profileName=" Game name ",namesError=false,bindingsError=false,hasArt=false}={}) {
   const calls=[];
   const rows={
     [tables.PROFILES_TABLE]:{id:"owner",public_uid:42,username:"Profile",created_at:null,avatar_card_id:1,preferences},
@@ -23,6 +24,11 @@ function service({extraBindings=[],preferences={},profileName=" Game name ",name
     [tables.USER_GAME_PROFILES_TABLE]:[{source_game_uid:"10001",profile_name:profileName}],
   };
   const api=load("../src/lib/profile-homepage-server.ts",{
+    "@/lib/account-avatar-defaults":avatarDefaults,
+    "@/lib/ournotes/cards/profile-server":{async hasOurNotesProfileArt(kind,id,role){
+      calls.push({kind,id,role});
+      return hasArt;
+    }},
     "@/lib/bandori-server":region,"server-only":{},"@/lib/api-contracts":{ApiRouteError},"@/lib/profile-homepage":domain,"@/lib/account-avatar-card":avatar,"@/lib/account-display-degree":degree,"@/lib/supabase-table-names":tables,
     "@/lib/bandori/cards/api-server":{readBandoriCardApiDetail:async id=>id==="1"?{resourceSetName:"card1"}:null},
     "@/lib/bandori/cards/regional-extensions":{isKnownBandoriCardEntityCollision:id=>id===5000,materializeBandoriCardForServer:c=>c},
@@ -102,6 +108,21 @@ test("cover validates catalog identity and training before persistence",async()=
   await api.updateProfileHomepage("owner",{cover});
   assert.equal(calls.at(-1).args.p_patch.cover.entityServer,null);assert.equal(calls.at(-1).args.p_patch.cover.trainType,"normal");
   await assert.rejects(api.updateProfileHomepage("owner",{cover:{...cover,cardId:999999}}),{status:400});
+});
+test("OurNotes covers require full art from the selected catalog before persistence",async()=>{
+  for (const kind of ["member","support"]) {
+    const cover={cardId:10001,entityServer:null,trainType:`ournotes_${kind}`,x:25,y:70};
+    const {api,calls}=service({hasArt:true});
+    await api.updateProfileHomepage("owner",{cover});
+    assert.deepEqual(calls[0],{kind,id:10001,role:"full"});
+    assert.equal(calls[1].name,"update_profile_homepage");
+    assert.deepEqual(calls[1].args.p_patch.cover,cover);
+
+    const missing=service();
+    await assert.rejects(missing.api.updateProfileHomepage("owner",{cover}),{status:400,code:"INVALID_HOMEPAGE"});
+    await assert.rejects(missing.api.updateProfileHomepage("owner",{cover:{...cover,entityServer:3}}),{status:400});
+    assert.deepEqual(missing.calls,[{kind,id:10001,role:"full"}]);
+  }
 });
 test("write route requires verified identity and passes only that owner to persistence",async()=>{
   let verified=false, called=0;

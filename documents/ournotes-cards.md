@@ -45,6 +45,16 @@ Skill category labels follow the international client MasterText entries `leader
 
 Apply the resolved card region's optional Skills `serverExtensions` before consuming structural effects; an overridden `effects` array replaces the whole base array, including null level entries. Do not substitute JP effects for an international card's skills. Descriptions and parameter substitution continue to use the selected region's text and the remapped parameters defined by the [Skills API](ournotes-master-api.md#skills); the regional extension does not add card filters or change saved preferences.
 
+## Account avatar and cover picker
+
+The account picker switches between Bandori and OurNotes. Advanced filters open by default at the desktop toolbar breakpoint (64rem and wider) and start collapsed on narrower screens. Each game uses its catalog's result count label. The profile library and team builder remain Bandori-only.
+
+When a category first opens, the content area shows only a loading indicator. The fixed footer reserves space for Member and Snapshot during loading. The buttons appear once cards, characters, bands, skills and the artwork index are ready. If loading fails, the visitor can retry or switch categories. Both games share a picker grid that starts with 60 cards. While results remain, visitors can show up to 60 more or show all. The count badge shows the full filtered total. Reopening the picker on the same page restores the last game and category. The avatar and cover pickers separately retain search, filters, filter visibility, expanded batches and reading position per category, plus the Bandori browsing mode. When the current Bandori selection has both art variants, reopening the picker restores that selection’s variant in both the toggle and the grid. Cancel discards unconfirmed card selections. See [picker browsing state](./bandori-card-search.md).
+
+Changing games or categories preserves the current selection. The selection area in the footer shows two lines of text and a details link. The first line shows the catalog title. The second line shows the character name and card ID. For Snapshots, the catalog’s `name` field supplies the character or band name in that same position. The footer does not expand the `characterIds` list. The Bandori toggle in the footer indicates the training state. The selection text omits it.
+
+The picker resolves card IDs through the matching master list and looks up artwork by asset ID. It displays only official `square` sprites, with a 160-unit frame and a 148-unit image. The Member frame uses 90° and Snapshot uses 200°. Account avatars show the unframed square inside a circle. Cover candidates must also have `full` artwork. Visitors see the cover and adjust its position on the homepage after confirming the selection. Missing square artwork is never inferred from the rectangular thumbnail.
+
 ## Artwork provenance
 
 Detail pages show the full artwork without the thumbnail frame, shadow or attribute overlay, preserving the image aspect ratio. Catalog thumbnails retain those decorations. Both modes share the image loading/error handling and the existing full-image viewer.

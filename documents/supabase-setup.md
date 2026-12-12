@@ -40,6 +40,12 @@ The regional binding migration gives outstanding challenges, bindings and old ho
 
 Apply [the profile sync optimization migration](../supabase/migrations/20261127075659_optimize_player_profile_sync.sql) before deploying the Web build that calls `merge_game_uid_binding_titles`. Older Web builds can still use their existing title RPCs. The public player table skips a row update when the merged observation matches the stored record.
 
+## Profile card variants
+
+Apply [the variant migration](../supabase/migrations/20261212104807_ournotes_profile_card_variants.sql) before enabling OurNotes avatar writes. The existing `profiles.avatar_card_train_type` field, avatar API and chat fields (`avatarCardTrainType`), comment avatars and homepage covers (`trainType`) retain Bandori's `normal` and `after_training` values. The additional `ournotes_member` and `ournotes_support` values identify separate OurNotes card ID spaces and require a null card server. No existing rows need conversion. Check for ambiguous legacy Bandori IDs 10001–10010 with a missing server before migration. The constraint rejects them.
+
+Publish the card index with square images first. Update readers and writers together after migration. Older clients may interpret OurNotes IDs as Bandori cards, so refresh open sessions and retain compatible readers after the first write. The server checks the card master and signed object index on writes. No new client grants are required.
+
 ## Local profile development
 
 The 2026-11-17 profile environment uses the separate local project `hhwx-profile-dev` in `temp/profile-dev/supabase`. Its config, migrations and email templates are copies of the repository sources. The older `hhwx` volume was retained: its schema and recorded migrations disagree, so it was not reset or repaired. The new database replayed all 47 repository migrations through `20261116105541_profile_homepage.sql`.

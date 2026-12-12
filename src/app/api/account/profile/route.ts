@@ -1,10 +1,11 @@
+import { hasOurNotesProfileArt } from "@/lib/ournotes/cards/profile-server";
 import { ApiRouteError } from "@/lib/api-contracts";
 import {
   normalizeAccountAvatarCardServer,
   resolveStoredAccountAvatarCardIdentity,
 } from "@/lib/account-avatar-card";
 import { jsonRouteError, jsonSuccess } from "@/lib/api-response";
-import { requireAuthenticatedUser, requireVerifiedAccount } from "@/lib/auth-server";
+import { type AuthenticatedRequestUser, requireAuthenticatedUser, requireVerifiedAccount } from "@/lib/auth-server";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { PROFILES_TABLE, USER_ROLES_TABLE } from "@/lib/supabase-table-names";
 import { readBandoriCardApiDetail } from "@/lib/bandori/cards/api-server";
@@ -17,6 +18,8 @@ import { type BandoriServer } from "@/lib/bandori-server";
 import {
   DEFAULT_ACCOUNT_AVATAR_CARD_ID,
   DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
+  isOurNotesVariant,
+  ourNotesKind,
   type AccountAvatarCardTrainType,
 } from "@/lib/account-avatar-defaults";
 import { normalizeStoredDisplayDegree } from "@/lib/account-display-degree";
@@ -75,6 +78,7 @@ function normalizeStoredAvatarTrainType(
   value: AvatarCardTrainType | null | undefined,
   cardId: number,
 ): AvatarCardTrainType {
+  if (isOurNotesVariant(value)) return value;
   if (cardId === DEFAULT_ACCOUNT_AVATAR_CARD_ID) {
     return DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE;
   }
@@ -119,7 +123,7 @@ function normalizeRequestedAvatarTrainType(value: unknown, cardId: number): Avat
     return cardId === DEFAULT_ACCOUNT_AVATAR_CARD_ID ? DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE : "after_training";
   }
 
-  if (value === "normal" || value === "after_training") {
+  if (value === "normal" || value === "after_training" || isOurNotesVariant(value)) {
     return value;
   }
 
@@ -150,15 +154,27 @@ function resolveAvatarTrainTypeForCard(
   return card.hasTrainedArt ? requestedTrainType : DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE;
 }
 
-async function ensureProfileRow(userId: string, preferredUsername: string | null): Promise<ProfileRow> {
-  const serviceClient = createServerSupabaseClient();
-  const { data, error } = await serviceClient
-    .from(PROFILES_TABLE)
-    .select(PROFILE_SELECT)
-    .eq("id", userId)
-    .maybeSingle();
+type AvatarUpdate = {
+  avatar_card_id: number;
+  avatar_card_server: BandoriServer | null;
+  avatar_card_train_type: AvatarCardTrainType;
+};
+
+async function resolveProfileRow(
+  client: ReturnType<typeof createServerSupabaseClient>,
+  user: AuthenticatedRequestUser,
+  avatar?: AvatarUpdate,
+): Promise<ProfileRow> {
+  const query = () => {
+    const profiles = client.from(PROFILES_TABLE);
+    return avatar
+      ? profiles.update(avatar).eq("id", user.id).select(PROFILE_SELECT)
+      : profiles.select(PROFILE_SELECT).eq("id", user.id);
+  };
+  const { data, error } = await query().maybeSingle();
 
   if (error) {
+    if (avatar) throw new ApiRouteError(500, "ACCOUNT_PROFILE_UPDATE_FAILED", "更新头像失败", error.message);
     throw new ApiRouteError(500, "PROFILE_READ_FAILED", "读取账号资料失败", error.message);
   }
 
@@ -166,37 +182,38 @@ async function ensureProfileRow(userId: string, preferredUsername: string | null
     return data;
   }
 
-  const fallbackUsername = buildFallbackUsername(preferredUsername, userId);
-  const { data: created, error: createError } = await serviceClient
+  const { data: created, error: createError } = await client
     .from(PROFILES_TABLE)
     .upsert({
-      id: userId,
-      username: fallbackUsername,
-      avatar_card_id: DEFAULT_ACCOUNT_AVATAR_CARD_ID,
-      avatar_card_server: null,
-      avatar_card_train_type: DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
+      id: user.id,
+      username: buildFallbackUsername(user.metadataUsername, user.id),
+      ...avatar,
     }, {
       onConflict: "id",
+      ignoreDuplicates: true,
     })
     .select(PROFILE_SELECT)
-    .single();
+    .maybeSingle();
 
   if (createError) {
     throw new ApiRouteError(500, "PROFILE_CREATE_FAILED", "创建账号资料失败", createError.message);
   }
 
-  return created;
+  if (created) return created;
+
+  // Another request created the row. Preserve its username and apply only the requested change.
+  const result = await query().single();
+  if (result.error) {
+    throw new ApiRouteError(500, "PROFILE_CREATE_FAILED", "创建账号资料失败", result.error.message);
+  }
+  return result.data;
 }
 
-async function readAccountProfile(
-  userId: string,
-  email: string | null,
-  metadataUsername: string | null,
-  emailVerified: boolean,
-) {
+async function resolveAccountProfile(user: AuthenticatedRequestUser, avatar?: AvatarUpdate) {
+  const { id: userId, email, emailVerified } = user;
   const serviceClient = createServerSupabaseClient();
   const [profile, rolesResult] = await Promise.all([
-    ensureProfileRow(userId, metadataUsername),
+    resolveProfileRow(serviceClient, user, avatar),
     serviceClient
       .from(USER_ROLES_TABLE)
       .select("role")
@@ -211,6 +228,7 @@ async function readAccountProfile(
   const avatarIdentity = resolveStoredAccountAvatarCardIdentity(
     storedAvatarCardId,
     profile.avatar_card_server,
+    profile.avatar_card_train_type,
   );
   const avatarCardId = avatarIdentity.cardId;
   const avatarCardServer = avatarIdentity.entityServer;
@@ -241,12 +259,7 @@ async function readAccountProfile(
 export async function GET(request: Request) {
   try {
     const user = await requireAuthenticatedUser(request);
-    return jsonSuccess(await readAccountProfile(
-      user.id,
-      user.email,
-      user.metadataUsername,
-      user.emailVerified,
-    ));
+    return jsonSuccess(await resolveAccountProfile(user));
   } catch (error) {
     console.error("Account profile GET API 错误:", error);
     return jsonRouteError(error, {
@@ -283,12 +296,7 @@ export async function PUT(request: Request) {
       throw new ApiRouteError(500, "ACCOUNT_PROFILE_UPDATE_FAILED", "更新账号资料失败", error.message);
     }
 
-    return jsonSuccess(await readAccountProfile(
-      user.id,
-      user.email,
-      username,
-      user.emailVerified,
-    ));
+    return jsonSuccess(await resolveAccountProfile({ ...user, metadataUsername: username }));
   } catch (error) {
     console.error("Account profile PUT API 错误:", error);
     return jsonRouteError(error, {
@@ -314,36 +322,27 @@ export async function PATCH(request: Request) {
       throw new ApiRouteError(400, "INVALID_JSON", "请求体不是有效的 JSON");
     }
 
-    const avatarCardId = normalizeAvatarCardId(body.avatarCardId);
-    const avatarCardServer = normalizeRequestedAvatarCardServer(
-      body.avatarCardServer,
-      avatarCardId,
-    );
-    const requestedAvatarCardTrainType = normalizeRequestedAvatarTrainType(body.avatarCardTrainType, avatarCardId);
-    const avatarCard = await readAvatarCard(avatarCardId, avatarCardServer);
-    const avatarCardTrainType = resolveAvatarTrainTypeForCard(requestedAvatarCardTrainType, avatarCard);
-    await ensureProfileRow(user.id, user.metadataUsername);
-
-    const serviceClient = createServerSupabaseClient();
-    const { error } = await serviceClient
-      .from(PROFILES_TABLE)
-      .update({
-        avatar_card_id: avatarCardId,
-        avatar_card_server: avatarCardServer,
-        avatar_card_train_type: avatarCardTrainType,
-      })
-      .eq("id", user.id);
-
-    if (error) {
-      throw new ApiRouteError(500, "ACCOUNT_PROFILE_UPDATE_FAILED", "更新头像失败", error.message);
+    if (!body || typeof body !== "object" || (isOurNotesVariant(body.avatarCardTrainType)
+      && (!Number.isSafeInteger(body.avatarCardId) || (body.avatarCardId as number) <= 0 || (body.avatarCardId as number) > 2147483647))) {
+      throw new ApiRouteError(400, "INVALID_AVATAR_CARD_ID", "Invalid card ID");
     }
-
-    return jsonSuccess(await readAccountProfile(
-      user.id,
-      user.email,
-      user.metadataUsername,
-      user.emailVerified,
-    ));
+    const avatarCardId = normalizeAvatarCardId(body.avatarCardId);
+    const requested = normalizeRequestedAvatarTrainType(body.avatarCardTrainType, avatarCardId);
+    const kind = ourNotesKind(requested);
+    const avatarCardServer = kind ? null : normalizeRequestedAvatarCardServer(body.avatarCardServer, avatarCardId);
+    let avatarCardTrainType = requested;
+    if (kind) {
+      if (body.avatarCardServer != null || !await hasOurNotesProfileArt(kind, avatarCardId, "square")) {
+        throw new ApiRouteError(400, "AVATAR_CARD_NOT_FOUND", "Card is unavailable");
+      }
+    } else {
+      avatarCardTrainType = resolveAvatarTrainTypeForCard(requested, await readAvatarCard(avatarCardId, avatarCardServer));
+    }
+    return jsonSuccess(await resolveAccountProfile(user, {
+      avatar_card_id: avatarCardId,
+      avatar_card_server: avatarCardServer,
+      avatar_card_train_type: avatarCardTrainType,
+    }));
   } catch (error) {
     console.error("Account profile PATCH API error:", error);
     return jsonRouteError(error, {

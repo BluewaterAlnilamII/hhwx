@@ -1,4 +1,5 @@
 "use client";
+import { isOurNotesVariant } from "@/lib/account-avatar-defaults";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Languages, Menu, X } from "lucide-react";
@@ -225,7 +226,7 @@ export default function Toolbar({ showDebugButton = true, isSidebarOpen = false,
     const showPlayerMenu = openToolbarMenu === "player";
     const { data: cardMetadata } = useBandoriCardsMaster(
         avatarCardServer ?? undefined,
-        Boolean(userId && avatarCardId),
+        Boolean(userId && avatarCardId && !isOurNotesVariant(toolbarProfile?.avatarCardTrainType)),
     );
     const selectedCardMetadata = avatarCardId
         ? cardMetadata?.[String(avatarCardId)]

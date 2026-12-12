@@ -103,7 +103,7 @@ export default function OurNotesSongMeta() {
     {!ready && !failed ? <LoadingIndicator label={t("loading")} className="hhwx-panel min-h-64 border" /> : null}
     {ready && bands.data ? <>
       <div>
-        <OurNotesSongFilterControls filter={parseOurNotesSongFilter(query, options)} resultCountLabel={t("resultCount", { count: rows.length })}
+        <OurNotesSongFilterControls filter={parseOurNotesSongFilter(query, options)} resultCountLabel={commonT("filterResultCount.charts", { count: rows.length })}
           bands={bands.data} server={server} showSort={false} onFilterChange={(patch) => navigate(updateOurNotesSongsQuery(window.location.search, patch, options))}
           onClearFilter={() => navigate(updateOurNotesSongsQuery(window.location.search, parseOurNotesSongFilter("", options), options))} />
         <section aria-label={t("parameters")} className="hhwx-panel border border-t-0 p-3 sm:p-4">

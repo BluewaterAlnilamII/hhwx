@@ -104,7 +104,7 @@ export function ChatMessageRow({ message, online = null, quickReactions, own, me
   const showParticipants = (key: string) => { setMenuOpen(false); setParticipants({ emojiKey: key, load: loadParticipants, reactions: message.reactions }); };
   const source = message.image ? imageSource ?? chatImageUrl(message.image) : undefined;
   const author = message.author;
-  const avatar = resolveStoredAccountAvatarCardIdentity(author.avatarCardId, author.avatarCardServer);
+  const avatar = resolveStoredAccountAvatarCardIdentity(author.avatarCardId, author.avatarCardServer, author.avatarCardTrainType);
   const mute = async (minutes: number | null) => {
     setMuteFailed(false);
     if (await onMute(message.author.userId, minutes)) setMenuOpen(false);

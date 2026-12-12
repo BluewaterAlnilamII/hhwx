@@ -125,6 +125,7 @@ export default function TeamBuilderSongPicker({
   children: ReactNode;
 }) {
   const songsT = useTranslations("bandori.songs");
+  const commonT = useTranslations("common");
   const labelsT = useTranslations("bandori.teamBuilder.labels");
   const preferencesT = useTranslations("bandori.teamBuilder.preferences");
   const searchLabel = labelsT("songSearch");
@@ -164,7 +165,7 @@ export default function TeamBuilderSongPicker({
   const open = expanded ?? twoColumns;
 
   return <div ref={layoutRef} className="team-builder-song-layout">
-    <BandoriSongFilterControls filter={filter} resultCountLabel={songsT("page.resultCount", { count: options.length })}
+    <BandoriSongFilterControls filter={filter} resultCountLabel={commonT("filterResultCount.songs", { count: options.length })}
       onFilterChange={onFilterChange} onClearFilter={onClearFilter} renderLayout={(renderSearch, fields) => {
         const toggle = <FilterToggle compact expanded={open} label={preferencesT(open ? "closeFilters" : "openFilters")}
           className="team-builder-song-toggle whitespace-normal leading-4" onToggle={() => onExpandedChange(!open)} />;

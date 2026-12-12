@@ -1,4 +1,4 @@
-import type { AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
+import { isOurNotesVariant, type AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
 import type { BandoriServer } from "@/lib/bandori-server";
 import { isChatImage, type ChatImage } from "./chat-image-contract";
 
@@ -92,7 +92,7 @@ export function isChatMentionUser(value: unknown): value is ChatMentionUser {
     && Number.isSafeInteger(a.publicUid) && a.publicUid > 0
     && Number.isInteger(a.avatarCardId) && a.avatarCardId > 0
     && (a.avatarCardServer === null || [0, 1, 2, 3].includes(a.avatarCardServer))
-    && (a.avatarCardTrainType === "normal" || a.avatarCardTrainType === "after_training");
+    && (isOurNotesVariant(a.avatarCardTrainType) ? a.avatarCardServer === null : a.avatarCardTrainType === "normal" || a.avatarCardTrainType === "after_training");
 }
 
 export function isChatReply(value: unknown): value is ChatReply {

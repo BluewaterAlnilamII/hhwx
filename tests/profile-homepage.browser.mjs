@@ -624,13 +624,70 @@ try {
     await page.getByRole("dialog").getByRole("button",{name:/1000001234/}).waitFor();await page.setViewportSize({width:390,height:900});await shot("title-picker-mobile");await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});await page.setViewportSize({width:1440,height:1000});
     await page.getByRole("button",{name:"选择头像",exact:true}).click();await page.getByRole("dialog").waitFor();await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});
   });
+  async function checkPickerLayout(dialog, label) {
+    const button = dialog.getByRole("button",{name:label,exact:true});
+    await button.waitFor();
+    assert.equal(await dialog.getByRole("button",{name:"使用默认头像"}).count(),0);
+    const before = await button.boundingBox();
+    const panel = dialog.locator('[role="tabpanel"]:visible');
+    const list = await panel.evaluate(el=>el.getBoundingClientRect().toJSON());
+    assert.ok(before.y >= list.bottom, "switch stays below the scrollable list");
+    const details = dialog.getByRole("link",{name:"卡牌详情",exact:true});
+    assert.ok((await details.boundingBox()).height >= 40, "card details has a full-height hit area");
+    if (page.viewportSize().width < 1024) {
+      const form = await panel.getByRole("search").boundingBox();
+      const items = [panel.locator(".hhwx-filter-count:visible"),panel.getByRole("button",{name:"清空",exact:true}),panel.getByRole("button",{name:/^(展开|收起)筛选$/})];
+      const boxes = await Promise.all(items.map(item=>item.boundingBox()));
+      const gap = page.viewportSize().width < 640 ? 6 : 8;
+      assert.ok(Math.abs(form.x-boxes[0].x)<1 && Math.abs(form.x+form.width-boxes[2].x-boxes[2].width)<1,"picker actions span the search row");
+      for (const [i,box] of boxes.entries()) {
+        assert.equal(box.y,boxes[0].y);
+        assert.equal(box.height,form.height);
+        if(i) assert.ok(Math.abs(box.x-boxes[i-1].x-boxes[i-1].width-gap)<1);
+      }
+    }
+    const scroll = panel.locator(".overflow-y-auto:visible").first();
+    const body = await scroll.count() ? scroll : panel;
+    const initial = await body.evaluate(el=>{const top=el.scrollTop;el.scrollTop+=240;return top;});
+    assert.ok(await body.evaluate(el=>el.scrollTop)>initial);
+    assert.deepEqual(await button.boundingBox(),before);
+    await body.evaluate((el,top)=>el.scrollTop=top,initial);
+    const viewport = page.viewportSize();
+    if (viewport.width === 320) {
+      for (const [width,height,columns] of [[320,568,4],[375,812,5],[568,320,7],[667,375,6]]) {
+        await page.setViewportSize({width,height});
+        await page.waitForFunction(minColumns=>{
+          const panel = document.querySelector('[role="dialog"] [role="tabpanel"]:not([hidden])');
+          const bounds = panel.getBoundingClientRect();
+          const cards = [...panel.querySelectorAll("button[data-card-id]")].map(el=>el.getBoundingClientRect()).filter(r=>r.width);
+          const first = cards[0];
+          if (!first || first.top < bounds.top || first.bottom > bounds.bottom) return false;
+          const row = cards.filter(r=>r.top === first.top);
+          return row.length >= minColumns && first.width >= 56 && row.at(-1).right <= bounds.right;
+        },columns,{timeout:5000});
+        assert.ok((await button.boundingBox()).y >= (await panel.evaluate(el=>el.getBoundingClientRect().bottom)));
+      }
+      await page.setViewportSize(viewport);
+    }
+  }
   await check("avatar and cover share dialog geometry, scrolling and action styles",async()=>{
     const measure=async()=>{
-      const dialog=page.getByRole("dialog");await dialog.locator("[data-card-id]").first().waitFor({timeout:60000});
-      await dialog.locator("[data-card-id]").first().click();
+      const dialog=page.getByRole("dialog",{name:/^选择(头像)?卡面$/});await dialog.locator("button[data-card-id]").first().waitFor({timeout:60000});
+      const desktop = page.viewportSize().width >= 1024;
+      const toggle = dialog.getByRole("button",{name:/^(展开|收起)筛选$/});
+      assert.equal(await toggle.getAttribute("aria-expanded"),String(desktop));
+      await dialog.getByText(/^\d+ 张$/).waitFor();
+      await toggle.click();
+      assert.equal(await toggle.getAttribute("aria-expanded"),String(!desktop));
+      await toggle.click();
+      await dialog.locator("button[data-card-id]").first().click();
+      if (page.viewportSize().width >= 1024) await dialog.getByRole("button",{name:"显示全部",exact:true}).click();
+      await page.mouse.move(0,0);
       await page.waitForTimeout(180);
+      await checkPickerLayout(dialog,"特训前");
       return dialog.evaluate(el=>{
-        const [header,body,footer]=el.children;
+        const [header,,footer]=el.children;
+        const body = el.querySelector('[role="tabpanel"]:not([hidden])');
         const box=el.getBoundingClientRect(), button=footer.querySelector(".hhwx-action-accent"), buttonStyle=getComputedStyle(button);
         const beforeHeader=header.getBoundingClientRect().y,beforeFooter=footer.getBoundingClientRect().y;
         body.scrollTop=body.scrollHeight;
@@ -644,6 +701,7 @@ try {
     };
     for(const width of [1440,390,320]) {
       await page.setViewportSize({width,height:900});
+      await go();
       await page.getByRole("button",{name:"选择头像",exact:true}).click();const a=await measure();await shot(`avatar-picker-${width}`);
       await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});
       await page.getByRole("button",{name:"选择头像",exact:true}).and(page.locator(":focus")).waitFor({timeout:3000});
@@ -656,10 +714,47 @@ try {
       }
       const dialog=page.getByRole("dialog");
       await dialog.getByRole("searchbox").fill("2254");await dialog.getByRole("searchbox").press("Enter");await dialog.locator('[data-card-id="2254"]').waitFor();await dialog.locator('[data-card-id="2254"]').click();
+      const info = dialog.locator(':scope > :last-child [aria-live="polite"]');
+      const [title, character] = (await dialog.locator('[data-card-id="2254"]').getAttribute("aria-label")).split(" / ");
+      const cardTitle = info.getByText(title,{exact:true});
+      await cardTitle.waitFor();
+      await info.getByText(character,{exact:true}).waitFor();
+      assert.ok((await cardTitle.boundingBox()).y < (await info.getByText(character,{exact:true}).boundingBox()).y);
+      await info.getByText("#2254",{exact:true}).waitFor();
+      const thumb = dialog.locator('[data-card-id="2254"] img[src*="/thumb/"]').first();
+      const versions = [];
+      for (const art of ["特训前","特训后"]) {
+        const button = dialog.getByRole("button",{name:art,exact:true});
+        await button.click();
+        assert.equal(await button.getAttribute("aria-pressed"),"true");
+        assert.equal(await info.textContent(),title + character + "#2254");
+        versions.push(await thumb.getAttribute("src"));
+      }
+      assert.notEqual(versions[0],versions[1]);
+      assert.doesNotMatch(await info.textContent(),/Bandori|OurNotes/);
+      assert.equal(await info.locator("img").count(),0);
+      await dialog.getByRole("button",{name:"特训前",exact:true}).click();
+      await dialog.getByRole("button",{name:"取消",exact:true}).click();
+      await dialog.waitFor({state:"detached"});
+      const coverImage = page.getByAltText("展示卡面",{exact:true});
+      const originalSrc = await coverImage.getAttribute("src");
+      await chooseCoverOption("选择卡面");
+      await thumb.waitFor();
+      assert.equal(await dialog.getByRole("searchbox").inputValue(),"2254");
+      assert.equal(await dialog.getByRole("button",{name:"特训后",exact:true}).getAttribute("aria-pressed"),"true");
+      assert.equal(await thumb.getAttribute("src"),versions[1],"cancel restores the saved version in the grid");
       const before=structuredClone(preferences.cover);
       await dialog.getByRole("button",{name:"使用卡面",exact:true}).click();await dialog.waitFor({state:"detached"});
-      const area=page.getByRole("group",{name:"调整位置",exact:true});await area.waitFor();await area.press("Escape");
+      const area=page.getByRole("group",{name:"调整位置",exact:true});await area.waitFor();
+      assert.equal(await coverImage.getAttribute("src"),originalSrc,"the full image matches the restored selection");
+      await area.press("Escape");
       assert.deepEqual(preferences.cover,before,"choosing a cover does not persist until position is saved");
+      await chooseCoverOption("选择卡面");
+      await dialog.locator('[data-card-id="2254"]').waitFor();
+      assert.equal(await dialog.getByRole("searchbox").inputValue(),"2254");
+      assert.equal(await dialog.getByRole("button",{name:"特训后",exact:true}).getAttribute("aria-pressed"),"true");
+      await dialog.getByRole("button",{name:"取消",exact:true}).click();
+      await dialog.waitFor({state:"detached"});
     }
     await page.setViewportSize({width:390,height:900});
     await page.getByRole("button",{name:"选择头像",exact:true}).click();const dialog=page.getByRole("dialog");
@@ -672,6 +767,90 @@ try {
     if(out) await page.screenshot({path:`${out}/avatar-error-mobile.png`,fullPage:true});
     failAvatar=false;await dialog.getByRole("button",{name:"保存头像",exact:true}).click();await dialog.waitFor({state:"detached"});assert.equal(avatar.avatarCardId,2254);
     await page.setViewportSize({width:1440,height:1000});
+  });
+  await check("OurNotes keeps the selected title, pages by 60 and opens full artwork only for cover positioning", async () => {
+    const dialog = page.getByRole("dialog",{name:/^选择(头像)?卡面$/});
+    const tab = name => dialog.getByRole("tab",{name,exact:true});
+    const kind = name => dialog.getByRole("button",{name,exact:true});
+    const first = dialog.locator("button[data-card-id]:visible").first();
+    const info = dialog.locator(':scope > :last-child [aria-live="polite"]');
+    async function selectFirst(category) {
+      const id = await first.getAttribute("data-card-id");
+      const [name, title] = (await first.getAttribute("aria-label")).split(" / ");
+      await first.locator(`img[src*="/${category}/"][src*="/square/"]`).first().waitFor();
+      await first.click();
+      await info.getByText(title,{exact:true}).waitFor();
+      if (name) assert.ok((await info.getByText(title,{exact:true}).boundingBox()).y < (await info.getByText(name,{exact:true}).boundingBox()).y);
+      await info.getByText("#"+id,{exact:true}).waitFor();
+      assert.equal(await info.locator("img").count(),0);
+      assert.doesNotMatch(await info.textContent(),/Bandori|OurNotes/);
+      return id;
+    }
+    async function expandBatch(all) {
+      const count = parseInt(await dialog.getByText(/^\d+ 张$/).filter({visible:true}).textContent(),10);
+      assert.ok(count > 60);
+      const more = kind(`显示更多 ${Math.min(60,count-60)} 张`);
+      await more.waitFor();
+      await (all ? kind("显示全部") : more).click();
+      await kind("显示全部").waitFor({state:"detached"});
+    }
+    const before = avatarWrites.length;
+    await page.getByRole("button",{name:"选择头像",exact:true}).click();
+    await tab("OurNotes").click();
+    await first.waitFor({timeout:60000});
+    assert.equal(await kind("收起筛选").getAttribute("aria-expanded"),"true");
+    await dialog.getByText(/^\d+ 张$/).filter({visible:true}).waitFor();
+    await checkPickerLayout(dialog,"留影");
+    const member = await selectFirst("member");
+    const memberInfo = await info.textContent();
+    await expandBatch(false);
+    await kind("留影").press("Space");
+    await first.waitFor();
+    assert.ok(await kind("留影").evaluate(button=>document.activeElement===button),"keyboard focus follows the selected category");
+    assert.equal(await info.textContent(),memberInfo);
+    await selectFirst("support");
+    const supportInfo = await info.textContent();
+    await expandBatch(true);
+    await kind("清空").click();
+    assert.equal(await kind("显示全部").count(),0,"Clearing unchanged filters preserves the expanded results");
+    assert.equal(await info.textContent(),supportInfo);
+    await tab("Bandori").click();
+    assert.equal(await info.textContent(),supportInfo);
+    await tab("OurNotes").click();
+    assert.equal(await kind("留影").getAttribute("aria-pressed"),"true");
+    await kind("成员").click();
+    assert.equal(await kind("显示全部").count(),0);
+    await dialog.locator(`button[data-card-id="${member}"]:visible`).waitFor();
+    await kind("取消").click();
+    await dialog.waitFor({state:"detached"});
+    assert.equal(avatarWrites.length,before);
+    await page.getByRole("button",{name:"选择头像",exact:true}).click();
+    await first.waitFor();
+    assert.equal(await tab("OurNotes").getAttribute("aria-selected"),"true");
+    assert.equal(await kind("成员").getAttribute("aria-pressed"),"true");
+    assert.equal(await kind("显示全部").count(),0);
+    await info.getByText("#"+avatar.avatarCardId,{exact:true}).waitFor();
+    await kind("留影").click();
+    await first.waitFor();
+    assert.equal(await kind("显示全部").count(),0);
+    await kind("收起筛选").click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"选择头像",exact:true}).click();
+    await kind("展开筛选").waitFor();
+    assert.equal(await kind("留影").getAttribute("aria-pressed"),"true");
+    await kind("取消").click();
+    await dialog.waitFor({state:"detached"});
+    assert.equal(avatarWrites.length,before);
+    await chooseCoverOption("选择卡面");
+    assert.equal(await tab("Bandori").getAttribute("aria-selected"),"true");
+    await tab("OurNotes").click();
+    await selectFirst("member");
+    await kind("使用卡面").click();
+    const area = page.getByRole("group",{name:"调整位置",exact:true});
+    await area.waitFor();
+    await page.locator('img[alt="展示卡面"][src*="/member/"][src*="/full/"]').waitFor();
+    await area.press("Escape");
   });
   await check("details and compact mobile composition",async()=>{
     await page.getByRole("tab",{name:"资料",exact:true}).click();await page.getByRole("heading",{name:/1000001234/}).waitFor();await shot("details-desktop");

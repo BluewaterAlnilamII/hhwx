@@ -47,11 +47,16 @@
     "invalidResponse": "Account profile response is invalid",
     "httpSaveFailed": "Save failed (HTTP {status})"
   },
+  "cardPicker": {
+    "game": "Choose game",
+    "show": "Show filters",
+    "hide": "Hide filters",
+    "unavailable": "No square card images available"
+  },
   "avatar": {
     "chooseTitle": "Choose avatar",
     "dialogTitle": "Choose avatar card",
     "close": "Close",
-    "useDefault": "Use default avatar",
     "cancel": "Cancel",
     "save": "Save avatar",
     "notSignedIn": "Please log in first",

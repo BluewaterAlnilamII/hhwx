@@ -1,3 +1,4 @@
+import { isOurNotesVariant, type AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
 import type { AccountDisplayDegreeBinding, AccountDisplayDegreeSelection } from "@/lib/account-display-degree";
 import { getAccountDisplayDegreeVariants } from "@/lib/account-display-degree";
 import type { BandoriDegreeCatalogItem } from "@/lib/bandori-degree-assets";
@@ -5,7 +6,7 @@ import { isBandoriServer, type BandoriServer } from "@/lib/bandori-server";
 import { isValidPlayerUid } from "@/lib/bandori/player-profile";
 import { eastAsianWidth } from "get-east-asian-width";
 
-export type ProfileCard = { cardId: number; entityServer: BandoriServer | null; trainType: "normal" | "after_training" };
+export type ProfileCard = { cardId: number; entityServer: BandoriServer | null; trainType: AccountAvatarCardTrainType };
 export type ProfileCover = ProfileCard & { x: number; y: number };
 export const PROFILE_MODULES = ["cards", "events", "songs"] as const;
 export const PROFILE_SIGNATURE_MAX_WIDTH = 80;
@@ -73,7 +74,7 @@ export function parseHomepagePatch(value: unknown): Partial<ProfileHomepagePrefe
       if (!record(cover) || Object.keys(cover).sort().join() !== "cardId,entityServer,trainType,x,y"
         || !Number.isSafeInteger(cover.cardId) || (cover.cardId as number) <= 0 || (cover.cardId as number) > 2147483647
         || (cover.entityServer !== null && !isBandoriServer(cover.entityServer))
-        || (cover.trainType !== "normal" && cover.trainType !== "after_training")
+        || (isOurNotesVariant(cover.trainType) ? cover.entityServer !== null : cover.trainType !== "normal" && cover.trainType !== "after_training")
         || [cover.x, cover.y].some(n => typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 100)) return null;
       patch.cover = cover as ProfileCover;
     }

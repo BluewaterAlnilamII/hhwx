@@ -772,7 +772,8 @@ test("profile cards and team builder use one shared collection implementation", 
   assert.match(page, /DynamicGameProfileCardEditorDialog/u);
   assert.doesNotMatch(page, /import GameProfileCardEditorDialog from/u);
   assert.match(page, /mutedCardIds=\{draftCardIdSet\}/u);
-  assert.match(accountAvatar, /useBandoriCardsAssetIndex\(Boolean\(!pending && cardId\)\)/u);
+  assert.match(accountAvatar, /useBandoriCardsAssetIndex\(Boolean\(!kind && !pending && cardId\)\)/u);
+  assert.match(accountAvatar, /useBandoriCardsMaster\(\s*entityServer \?\? undefined,\s*Boolean\(!kind && !pending && cardId && !resourceSetName\)/u);
   assert.doesNotMatch(page, /useBandoriCardsAssetIndex/u);
   assert.match(pickerDialog, /mutedCardIds=\{mutedCardIds\}/u);
   assert.match(picker, /isMuted=\{mutedCardIds\?\.has\(card\.cardId\) \?\? false\}/u);

@@ -1,4 +1,6 @@
 import "server-only";
+import { isOurNotesVariant, ourNotesKind } from "@/lib/account-avatar-defaults";
+import { hasOurNotesProfileArt } from "@/lib/ournotes/cards/profile-server";
 import { ApiRouteError } from "@/lib/api-contracts";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { PROFILES_TABLE, USER_GAME_BINDINGS_TABLE, USER_GAME_PROFILES_TABLE } from "@/lib/supabase-table-names";
@@ -51,11 +53,11 @@ export async function readProfileHomepage(publicUid: number, viewerId: string | 
       preferences.accounts.push({ server: account.server, gameUid: account.gameUid, ...DEFAULT_BINDING_VISIBILITY });
     }
   }
-  const identity = resolveStoredAccountAvatarCardIdentity(profile.avatar_card_id ?? 1, profile.avatar_card_server);
+  const identity = resolveStoredAccountAvatarCardIdentity(profile.avatar_card_id ?? 1, profile.avatar_card_server, profile.avatar_card_train_type);
   return {
     publicUid: profile.public_uid, username: profile.username, createdAt: profile.created_at,
     avatar: { cardId: identity.cardId, entityServer: identity.entityServer,
-      trainType: profile.avatar_card_train_type === "after_training" ? "after_training" : "normal" },
+      trainType: isOurNotesVariant(profile.avatar_card_train_type) ? profile.avatar_card_train_type : profile.avatar_card_train_type === "after_training" ? "after_training" : "normal" },
     displayDegree: normalizeStoredDisplayDegree(profile.display_degree_server, profile.display_degree_id, profile.display_degree_effect_id),
     signature: preferences.signature, cover: preferences.cover, isOwner,
     bindings: projectProfileBindings(accounts, preferences, isOwner), preferences: isOwner ? preferences : null,
@@ -74,7 +76,12 @@ export async function updateProfileHomepage(userId: string, value: unknown): Pro
       throw new ApiRouteError(409, "PROFILE_BINDINGS_CHANGED", "Bound accounts changed");
     }
   }
-  if (patch.cover) {
+  const kind = ourNotesKind(patch.cover?.trainType);
+  if (patch.cover && kind) {
+    if (!await hasOurNotesProfileArt(kind, patch.cover.cardId, "full")) {
+      throw new ApiRouteError(400, "INVALID_HOMEPAGE", "Card is unavailable");
+    }
+  } else if (patch.cover) {
     const { cardId } = patch.cover;
     const entityServer = normalizeAccountAvatarCardServer(cardId, patch.cover.entityServer);
     if (isKnownBandoriCardEntityCollision(cardId) && entityServer === null) {

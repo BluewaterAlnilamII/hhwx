@@ -276,7 +276,7 @@ export function ChatComposer({ draft, draftMentions, directory = null, onlineUse
           <div ref={mentionPanel} data-chat-popover data-chat-mention-picker id="chat-mention-options" role="listbox" aria-label={t("mentionUsers")}
             className="hhwx-floating-surface absolute bottom-[calc(100%+0.5rem)] left-0 z-20 max-h-[min(21rem,50dvh)] w-64 max-w-[calc(100vw-5rem)] overflow-y-auto overscroll-contain rounded-lg border border-[var(--theme-color-border-subtle)] p-1.5 shadow-lg">
             {mentionUsers.map((user, index) => {
-              const avatar = resolveStoredAccountAvatarCardIdentity(user.avatarCardId, user.avatarCardServer);
+              const avatar = resolveStoredAccountAvatarCardIdentity(user.avatarCardId, user.avatarCardServer, user.avatarCardTrainType);
               return <div key={user.userId} id={`chat-mention-${user.userId}`} role="option" aria-selected={mentionIndex === index}
                 onPointerDown={event => event.preventDefault()} onClick={() => selectMention(user)}
                 onPointerMove={() => setSelectedMention(user.userId)}

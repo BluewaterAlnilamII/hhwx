@@ -21,6 +21,7 @@ import AccountShell, {
 import { getAccessToken, useLocalizedAccountProfile } from "@/app/[locale]/account/useAccountProfile";
 import { FilterToggle } from "@/components/FilterControls";
 import BandoriCardFilterControls from "@/components/bandori/BandoriCardFilterControls";
+import { useCardPickerBrowse } from "@/hooks/useCardPickerBrowse";
 import { type BandoriCardPickerDialogProps } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
 import BandoriCardTile from "@/components/bandori/BandoriCardTile";
 import { type GameProfileCardEditorDialogProps } from "@/components/bandori/GameProfileCardEditorDialog";
@@ -242,6 +243,7 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
   const [saveNotice, setSaveNotice] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const visitScope = userId ? `${userId}:${profileId}` : undefined;
+  const cardPickerBrowse = useCardPickerBrowse(visitScope ?? "");
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useHistoryEntryState("profileCardsFilterOpen", visitScope, false);
   const cardPickerScrollRef = useRef<HTMLDivElement | null>(null);
   const profileLoadGenerationRef = useRef(0);
@@ -742,6 +744,7 @@ export default function GameProfileCardsPage({ params }: { params: Promise<{ pro
 
           {isCardPickerOpen ? (
             <DynamicBandoriCardPickerDialog
+              browse={cardPickerBrowse}
               isOpen={isCardPickerOpen}
               title={t("picker.title")}
               closeLabel={t("picker.close")}

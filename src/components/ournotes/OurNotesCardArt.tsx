@@ -21,15 +21,15 @@ function slicedSprite(name: string, size: number, borders: [number, number, numb
   )));
 }
 
-export default function OurNotesCardArt({ kind, card, src, alt, className = "", eager = false, framed = true }: {
-  kind: OurNotesCardKind; card: OurNotesCardSummary; src: string | null; alt: string; className?: string; eager?: boolean; framed?: boolean;
+export default function OurNotesCardArt({ kind, card, src, alt, className = "", eager = false, framed = true, square = false }: {
+  kind: OurNotesCardKind; card: OurNotesCardSummary; src: string | null; alt: string; className?: string; eager?: boolean; framed?: boolean; square?: boolean;
 }) {
   const t = useTranslations("ournotes.cards");
   const id = useId().replace(/:/gu, "");
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [width, height] = kind === "member" ? [224, 294] : [326, 184];
+  const [width, height] = square ? [160, 160] : kind === "member" ? [224, 294] : [326, 184];
   const attribute = ourNotesAttributeIcon(card.cardType);
-  const colors = framed ? ourNotesFrameColors(kind, card.rarity) : [];
+  const colors = framed ? ourNotesFrameColors(kind, card.rarity, square) : [];
   return (
     <div className={`relative shrink-0 ${className}`} style={{ aspectRatio: framed ? `${width}/${height}` : kind === "member" ? "3/4" : "16/9" }}>
       {framed ? <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${width} ${height}`}>
@@ -46,8 +46,12 @@ export default function OurNotesCardArt({ kind, card, src, alt, className = "", 
             {slicedSprite("FrameSquare_6px", 18, [9, 9, 9, 9], width, height)}
           </mask>
         </defs>
-        {slicedSprite("FrameMemberThumShadow_9slice", 96, [46, 35, 46, 58], width, height)}
-        {slicedSprite("FormationSupportCardOutline", 26, [13, 13, 13, 13], width, height)}
+        <g transform={square ? "translate(-18 -8.2)" : undefined}>
+          {slicedSprite("FrameMemberThumShadow_9slice", 96, [46, 35, 46, 58], square ? 196 : width, square ? 196.2 : height)}
+        </g>
+        <g transform={square ? "translate(-2 -2)" : undefined}>
+          {slicedSprite("FormationSupportCardOutline", 26, [13, 13, 13, 13], square ? 164 : width, square ? 164 : height)}
+        </g>
         <g mask={`url(#${id}-shape)`}>
           {colors.map(({ points, gradients }, face) => (
             <g key={face} clipPath={points ? `url(#${id}-face-${face})` : undefined} style={{ isolation: "isolate" }}>
@@ -62,7 +66,9 @@ export default function OurNotesCardArt({ kind, card, src, alt, className = "", 
           : <span role="img" aria-label={t("states.imageUnavailable")} className="flex h-full w-full items-center justify-center text-[var(--theme-color-text-muted)]"><ImageOff className="h-5 w-5" aria-hidden="true" /></span>}
       </div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {framed && attribute ? <img src={attribute} alt="" aria-hidden="true" className="pointer-events-none absolute" style={{ width: `${5000 / width}%`, left: `${-900 / width}%`, top: `${-700 / height}%` }} /> : null}
+      {framed && attribute ? <img src={attribute} alt="" aria-hidden="true" className="pointer-events-none absolute" style={square
+        ? kind === "member" ? { width: "25%", left: "-6.25%", top: "-5%" } : { width: "19.125%", left: "-3.625%", top: "-3.625%" }
+        : { width: `${5000 / width}%`, left: `${-900 / width}%`, top: `${-700 / height}%` }} /> : null}
     </div>
   );
 }

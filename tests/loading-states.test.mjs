@@ -16,7 +16,9 @@ const avatarModule = require("../src/components/account/AccountCardAvatar.tsx");
 const loadingModule = require("../src/components/LoadingIndicator.tsx");
 const imageModule = require("../src/components/LoadingImage.tsx");
 const { Top10PlayerList } = require("../src/app/[locale]/bandori/events/_tracker/Top10PlayerList.tsx");
+const { useCardPickerBrowse } = require("../src/hooks/useCardPickerBrowse.ts");
 const pickerModule = require("../src/components/bandori/card-picker/BandoriCardPicker.tsx");
+const ourPickerModule = require("../src/components/account/OurNotesCardPicker.tsx");
 const { BandoriFullCardArt } = require("../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriFullCardArt.tsx");
 const relatedMediaModule = require("../src/app/[locale]/bandori/cards/[cardId]/_components/BandoriCardRelatedMedia.tsx");
 const eventInfoModule = require("../src/app/[locale]/bandori/events/_info/EventInfoPanel.tsx");
@@ -32,7 +34,7 @@ const BandoriEventSwitcher = switcherModule.default.default ?? switcherModule.de
 const { EventSwitcherBanner } = switcherModule;
 const commentsModule = await import("../src/app/[locale]/bandori/events/EventComments.tsx");
 const EventComments = commentsModule.default.default ?? commentsModule.default;
-const messages = Object.fromEntries(["account", "bandori", "common", "comments", "navigation"].map((namespace) => (
+const messages = Object.fromEntries(["account", "bandori", "common", "comments", "navigation", "ournotes"].map((namespace) => (
   [namespace, require(`../messages/en/${namespace}.json`)]
 )));
 const { AppRouterContext } = require("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -263,12 +265,24 @@ test("event comments wait for their target instead of rendering a false zero cou
 });
 
 test("card pickers wait for all metadata and the asset index before showing filters or empty results", () => {
+  function Picker({ component, ...props }) {
+    return createElement(component, { ...props, browse: useCardPickerBrowse("test") });
+  }
   for (const props of [{}, { cardMetadata: {} }, { cardMetadata: {}, characters: {}, skills: {} }]) {
-    const html = renderLocalized(BandoriCardPicker, { value: null, onValueChange() {}, ...props });
+    const html = renderLocalized(Picker, { component: BandoriCardPicker, value: null, onValueChange() {}, ...props });
     assert.match(html, /role="status"/u);
     assert.match(html, /aria-busy="true"/u);
     assert.ok(html.includes(messages.bandori.cardPicker.states.loadingCards));
     assert.ok(!html.includes(messages.bandori.cardPicker.states.empty));
     assert.doesNotMatch(html, /<input|aria-pressed|data-card-id/u);
+  }
+  for (const kind of ["member", "support"]) {
+    const html = renderLocalized(Picker, { component: ourPickerModule.default ?? ourPickerModule,
+      kind, cover: false, value: null, onSelect() {}, switcher: createElement("button", null, "Member"),
+    });
+    assert.equal(html.match(/role="status"/gu)?.length, 1);
+    assert.ok(html.includes(messages.ournotes.cards.states.loading));
+    assert.ok(!html.includes(messages.ournotes.cards.states.empty));
+    assert.doesNotMatch(html, /<button|<input|data-card-id/u);
   }
 });

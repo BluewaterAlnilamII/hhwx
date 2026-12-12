@@ -319,7 +319,7 @@ export default function TeamBuilderCardPreferencesPanel({
             filter={effectiveExcludedCardFilter}
             resultCountLabel={
               isProfileCardEntryCollectionReady
-                ? t("count", { count: filteredProfileCardEntries.length })
+                ? common("filterResultCount.cards", { count: filteredProfileCardEntries.length })
                 : isProfileCardEntryCollectionRefreshing
                   ? t("countUpdating", { count: filteredProfileCardEntries.length })
                   : t("preparing")
