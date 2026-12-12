@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { CatalogSearchToolbar, FilterRow, SelectionButton, ServerFilterRow, ToggleAllButton } from "@/components/FilterControls";
+import { type CardPickerFilters, CatalogSearchToolbar, FilterRow, SelectionButton, ServerFilterRow, ToggleAllButton } from "@/components/FilterControls";
 import SearchHelp from "@/components/SearchHelp";
 import { OURNOTES_SLOTS, type OurNotesServer } from "@/lib/ournotes/master-contract";
 import { pickOurNotesRegionalText } from "@/lib/ournotes/server";
@@ -11,11 +11,13 @@ import { ourNotesAttributeIcon, ourNotesBandIcon, ourNotesCharacterIcon } from "
 import { OURNOTES_SERVERS, OURNOTES_ATTRIBUTES, OURNOTES_SORTS, OURNOTES_RARITY_NAMES,
   type OurNotesCardFilter, type OurNotesFilterOptions, type OurNotesBands, type OurNotesCharacters } from "@/lib/ournotes/cards/catalog";
 
-export default function OurNotesCardFilterControls({ filter, options, bands, characters, server, count, onChange, onClear }: {
+export default function OurNotesCardFilterControls({ picker, filter, options, bands, characters, server, count, onChange, onClear }: {
+  picker?: CardPickerFilters;
   filter: OurNotesCardFilter; options: OurNotesFilterOptions; bands: OurNotesBands; characters: OurNotesCharacters;
   server: OurNotesServer; count: number; onChange: (patch: Partial<OurNotesCardFilter>) => void; onClear: () => void;
 }) {
   const t = useTranslations("ournotes.cards");
+  const commonT = useTranslations("common");
   const icon = (src: string | null, className = "size-pill-icon") => src
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={src} alt="" className={`${className} object-contain`} loading="lazy" /> : null;
@@ -33,9 +35,10 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
     </FilterRow>;
   }
   return <div className="hhwx-panel border p-3 sm:p-4">
-    <CatalogSearchToolbar query={filter.query} placeholder={t("searchPlaceholder")} searchLabel={t("actions.search")} clearLabel={t("actions.clear")}
-      resultCountLabel={t("resultCount", { count })} help={<SearchHelp kind="ournotesCards" />} onQueryChange={(query) => onChange({ query })} onClear={onClear} />
-    <div className="mt-3 space-y-3 sm:mt-4">
+    <CatalogSearchToolbar searchDraft={picker?.search} trailingAction={picker?.toggle}
+      query={filter.query} placeholder={t("searchPlaceholder")} searchLabel={t("actions.search")} clearLabel={t("actions.clear")}
+      resultCountLabel={commonT("filterResultCount.cards", { count })} help={<SearchHelp kind="ournotesCards" />} onQueryChange={(query) => onChange({ query })} onClear={onClear} />
+    {(!picker || picker.expanded) && <div className="mt-3 space-y-3 sm:mt-4">
       <ServerFilterRow label={serverLabel} servers={OURNOTES_SERVERS} selected={filter.servers}
         getCode={(id) => OURNOTES_SLOTS[id]} getLabel={(id) => t(`servers.${OURNOTES_SLOTS[id]}`)}
         onChange={(servers) => onChange({ servers })} allLabel={t("actions.all")}
@@ -52,6 +55,6 @@ export default function OurNotesCardFilterControls({ filter, options, bands, cha
           {filter.direction === "desc" ? <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" /> : <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />}{t(`sort.${filter.direction}`)}
         </button>
       </FilterRow>
-    </div>
+    </div>}
   </div>;
 }

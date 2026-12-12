@@ -5,7 +5,7 @@ export const OURNOTES_CARDS_INDEX_URL = OURNOTES_CDN + "ournotes/cards/index.jso
 export type OurNotesImageAsset = { key: string; sha256: string; size: number; width: number; height: number };
 export type OurNotesCardsAssetIndex = {
   schema: "ournotes-card-assets-index-v1";
-  resources: Record<OurNotesCardKind, Record<string, Partial<Record<"full" | "thumbnail", OurNotesImageAsset>>>>;
+  resources: Record<OurNotesCardKind, Record<string, Partial<Record<"full" | "thumbnail" | "square", OurNotesImageAsset>>>>;
 };
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid OurNotes image index");
@@ -22,11 +22,12 @@ export function parseOurNotesCardsAssetIndex(value: unknown): OurNotesCardsAsset
     for (const [id, item] of entries) {
       if (!/^[1-9]\d*$/u.test(id) || !Number.isSafeInteger(Number(id))) throw new Error("Invalid OurNotes asset ID");
       const images = record(item);
-      const parsed: Partial<Record<"full" | "thumbnail", OurNotesImageAsset>> = {};
-      for (const variant of ["full", "thumbnail"] as const) {
+      const parsed: Partial<Record<"full" | "thumbnail" | "square", OurNotesImageAsset>> = {};
+      for (const variant of ["full", "thumbnail", "square"] as const) {
         if (images[variant] === undefined) continue;
         const image = record(images[variant]);
         if (typeof image.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(image.sha256)
+          || (variant === "square" && image.width !== image.height)
           || image.key !== "ournotes/cards/" + kind + "/" + id + "/" + variant + "/" + image.sha256 + ".png"
           || ![image.width, image.height, image.size].every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) throw new Error("Invalid OurNotes image descriptor");
         parsed[variant] = image as OurNotesImageAsset;
@@ -36,7 +37,7 @@ export function parseOurNotesCardsAssetIndex(value: unknown): OurNotesCardsAsset
   }
   return result;
 }
-export function ourNotesImageUrl(index: OurNotesCardsAssetIndex | null, kind: OurNotesCardKind, assetId: number, variant: "full" | "thumbnail"): string | null {
+export function ourNotesImageUrl(index: OurNotesCardsAssetIndex | null, kind: OurNotesCardKind, assetId: number, variant: "full" | "thumbnail" | "square"): string | null {
   const image = index?.resources[kind][assetId]?.[variant];
   return image ? OURNOTES_CDN + image.key : null;
 }

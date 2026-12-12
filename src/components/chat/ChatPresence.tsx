@@ -41,7 +41,7 @@ export function ChatPresence({ users, failed, onRefresh }: { users: ChatMentionU
         </div>
         {users ? <ul className="min-h-0 overflow-y-auto overscroll-contain">
           {users.map(user => {
-            const avatar = resolveStoredAccountAvatarCardIdentity(user.avatarCardId, user.avatarCardServer);
+            const avatar = resolveStoredAccountAvatarCardIdentity(user.avatarCardId, user.avatarCardServer, user.avatarCardTrainType);
             return <li key={user.userId} className="flex min-h-12 items-center gap-3 px-1 py-2">
               <PublicProfileLink publicUid={user.publicUid} avatarLabel={user.username}><AccountCardAvatar username={user.username} cardId={avatar.cardId} entityServer={avatar.entityServer} trainType={user.avatarCardTrainType} size="toolbar" /><ChatPresenceIndicator online /></PublicProfileLink>
               <PublicProfileLink publicUid={user.publicUid} className="min-w-0 truncate text-sm font-semibold">{user.username}</PublicProfileLink>

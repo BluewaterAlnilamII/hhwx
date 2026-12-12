@@ -7,7 +7,10 @@ import AccountCardAvatar from "@/components/account/AccountCardAvatar";
 import AccountAvatarCardControl from "@/app/[locale]/account/AccountAvatarCardControl";
 import AccountDisplayDegreeControl from "@/components/account/AccountDisplayDegreeControl";
 import BandoriDegreeView from "@/components/bandori/BandoriDegreeView";
-import { BandoriCardPickerDialogContent } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
+import ProfileCardPicker from "./ProfileCardPicker";
+import { useOurNotesMaster, useOurNotesCardsAssetIndex } from "@/hooks/useOurNotesMaster";
+import { ourNotesImageUrl } from "@/lib/ournotes/cards/assets";
+import { ourNotesKind, isOurNotesVariant } from "@/lib/account-avatar-defaults";
 import BandoriServerIcon from "@/components/bandori/BandoriServerIcon";
 import { CommentPublicUid } from "@/components/comments/CommentPublicUid";
 import LoadingImage from "@/components/LoadingImage";
@@ -22,7 +25,7 @@ import type { AccountAvatarFields, AccountDegreeFields, AccountProfile } from "@
 import { fitProfileSignature, type ProfileCover, type ProfileHomepage, type ProfileHomepagePreferences } from "@/lib/profile-homepage";
 import styles from "./PublicProfile.module.css";
 
-const DEFAULT_COVER: ProfileCover = { cardId: 2087, entityServer: null, trainType: "after_training", x: 50, y: 33.111000870726784 };
+const DEFAULT_COVER = { cardId: 2087, entityServer: null, trainType: "after_training", x: 50, y: 33.111000870726784 } satisfies ProfileCover;
 
 function dismissCoverMenuOnScroll(summary: HTMLElement | null) {
   const details = summary?.closest("details");
@@ -116,8 +119,14 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
   const selected = draft ?? profile.cover ?? DEFAULT_COVER;
   const { data: cards, canonicalData, loading: cardsLoading } = useBandoriCardsMaster(selected.entityServer ?? undefined);
   const { value: assets, loading: assetsLoading } = useBandoriCardsAssetIndex();
-  const selectedSrc = buildBandoriPublicAssetUrl(lookupBandoriCardImage(assets, cards?.[String(selected.cardId)]?.resourceSetName, selected.trainType, "full"));
-  const useFallback = !draft && (!selectedSrc || failedImages.includes(selectedSrc));
+  const kind = ourNotesKind(selected.trainType);
+  const ourCards = useOurNotesMaster(`cards/${kind ?? "member"}`, !!kind);
+  const ourAssets = useOurNotesCardsAssetIndex(!!kind);
+  const card = ourCards.data?.[selected.cardId];
+  const selectedSrc = isOurNotesVariant(selected.trainType)
+    ? kind && card ? ourNotesImageUrl(ourAssets.value, kind, card.assetId, "full") : null
+    : buildBandoriPublicAssetUrl(lookupBandoriCardImage(assets, cards?.[String(selected.cardId)]?.resourceSetName, selected.trainType, "full"));
+  const useFallback = !draft && !ourCards.loading && !ourAssets.loading && (!selectedSrc || failedImages.includes(selectedSrc));
   const cover = useFallback ? DEFAULT_COVER : selected;
   const source = useFallback
     ? buildBandoriPublicAssetUrl(lookupBandoriCardImage(assets, canonicalData?.[String(DEFAULT_COVER.cardId)]?.resourceSetName, DEFAULT_COVER.trainType, "full"))
@@ -130,7 +139,7 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
   const finishCover = () => { setDraft(null); requestAnimationFrame(() => menuRef.current?.querySelector("summary")?.focus({ preventScroll: true })); };
   return <header className={styles.header} data-editing={Boolean(draft)}>
     <div className={styles.backdrop} ref={imageRef}>
-      {(src || cardsLoading || assetsLoading) && <LoadingImage src={src} loading="eager" draggable={false} alt={t("cover")} loadingLabel={commonT("states.loading")} onError={() => { if (src) setFailedImages(previous => [...previous, src]); }} style={{ objectPosition: `${cover.x}% ${cover.y}%` }} />}
+      {(src || cardsLoading || assetsLoading || ourCards.loading || ourAssets.loading) && <LoadingImage src={src} loading="eager" draggable={false} alt={t("cover")} loadingLabel={commonT("states.loading")} onError={() => { if (src) setFailedImages(previous => [...previous, src]); }} style={{ objectPosition: `${cover.x}% ${cover.y}%` }} />}
       {draft && src && <Crosshair size={24} className={styles.reticle} aria-hidden="true" />}
     </div>
     <div className={styles.coverWindow} ref={coverRef} tabIndex={draft ? 0 : undefined} role={draft ? "group" : undefined} aria-label={draft ? t("adjustCover") : undefined}
@@ -177,10 +186,10 @@ export default function ProfileHeader({ profile, ownProfile, degree, saving, onS
     </div>
     <ProfileInfo profile={profile} mobile />
     <Dialog.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-      <BandoriCardPickerDialogContent title={t("chooseCover")} closeLabel={t("close")} value={pickerValue}
+      <ProfileCardPicker key={profile.publicUid} cover title={t("chooseCover")} closeLabel={t("close")} value={pickerValue}
         onValueChange={value => setPickerValue(value ? { ...value, x: 50, y: 50 } : null)}
         onCloseAutoFocus={e => { e.preventDefault(); if (draft) focusCover(); else menuRef.current?.querySelector("summary")?.focus(); }}
-        footer={<div className="flex flex-wrap justify-end gap-2">
+        footer={<div className="flex flex-wrap justify-end gap-2 max-md:w-full">
           <Dialog.Close asChild><button type="button" className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">{t("cancel")}</button></Dialog.Close>
           <button type="button" disabled={!pickerValue} className="hhwx-action-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold" onClick={() => { setDraft(pickerValue); setPickerOpen(false); focusCover(); }}><Check className="h-4 w-4" aria-hidden="true" />{t("useCover")}</button>
         </div>} />

@@ -6,23 +6,19 @@ import { useTranslations } from "next-intl";
 import { Image as ImageIcon, Save } from "lucide-react";
 import { LoadingSpinner } from "@/components/LoadingIndicator";
 import AccountCardAvatar from "@/components/account/AccountCardAvatar";
-import { BandoriCardPickerDialogContent } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
+import ProfileCardPicker from "@/components/account/ProfileCardPicker";
 import ActionFeedback from "@/components/ActionFeedback";
-import { type BandoriCardPickerValue } from "@/components/bandori/card-picker/types";
-import { useBandoriCardsMaster } from "@/hooks/useBandoriCardsMaster";
-import { useBandoriCardsAssetIndex } from "@/hooks/useBandoriPublicAssetIndex";
+import type { ProfileCard } from "@/lib/profile-homepage";
 import { parseApiSuccessData } from "@/lib/api-contracts";
-import { pickGameProfileCardName } from "@/lib/bandori/cards/game-profile-card";
 import { getLocalizedApiErrorMessage } from "@/lib/localized-api-errors";
 import {
   DEFAULT_ACCOUNT_AVATAR_CARD_ID,
   DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
 } from "@/lib/account-avatar-defaults";
-import { useBandoriPreferredServer } from "@/store/useBandoriPreferencesStore";
 import type { AccountAvatarFields, AccountProfile } from "@/lib/account-profile-store";
 import { getSafeSession } from "@/lib/supabase";
 
-function profileToPickerValue(profile: AccountProfile): BandoriCardPickerValue | null {
+function profileToPickerValue(profile: AccountProfile): ProfileCard | null {
   return {
     cardId: profile.avatarCardId,
     entityServer: profile.avatarCardServer,
@@ -43,17 +39,8 @@ export default function AccountAvatarCardControl({
 }) {
   const t = useTranslations("account.avatar");
   const errorT = useTranslations("errors");
-  const preferredServer = useBandoriPreferredServer();
-  useBandoriCardsAssetIndex();
-  const { data: cardMetadata } = useBandoriCardsMaster(profile.avatarCardServer ?? undefined);
-  const selectedCardMetadata = cardMetadata?.[String(profile.avatarCardId)];
-  const selectedCardDisplayName = pickGameProfileCardName(
-    profile.avatarCardId,
-    selectedCardMetadata ?? undefined,
-    preferredServer,
-  );
   const [open, setOpen] = useState(false);
-  const [draftValue, setDraftValue] = useState<BandoriCardPickerValue | null>(() => profileToPickerValue(profile));
+  const [draftValue, setDraftValue] = useState<ProfileCard | null>(() => profileToPickerValue(profile));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const dialogSession = useRef(0);
@@ -137,8 +124,6 @@ export default function AccountAvatarCardControl({
             cardId={profile.avatarCardId}
             entityServer={profile.avatarCardServer}
             trainType={profile.avatarCardTrainType}
-            resourceSetName={selectedCardMetadata?.resourceSetName}
-            displayName={selectedCardDisplayName}
             size={size}
           />
           <span className="absolute -bottom-1 -right-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--theme-color-border-subtle)] bg-[var(--theme-color-control-background)] text-[var(--theme-color-action-secondary-foreground)] shadow-xs transition group-hover:scale-105">
@@ -147,20 +132,9 @@ export default function AccountAvatarCardControl({
         </button>}
       </Dialog.Trigger>
 
-      <BandoriCardPickerDialogContent testId="account-avatar-card-dialog" title={t("dialogTitle")} closeLabel={t("close")}
+      <ProfileCardPicker key={profile.userId} testId="account-avatar-card-dialog" title={t("dialogTitle")} closeLabel={t("close")}
         value={draftValue} onValueChange={setDraftValue}
-        footer={<div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setDraftValue({
-              cardId: DEFAULT_ACCOUNT_AVATAR_CARD_ID,
-              entityServer: null,
-              trainType: DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
-            })}
-            className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold"
-          >
-            {t("useDefault")}
-          </button>
+        footer={<div className="flex flex-wrap justify-end gap-2 max-md:w-full">
           <Dialog.Close asChild>
             <button type="button" className="hhwx-button hhwx-control inline-flex h-10 items-center rounded-xl border px-4 text-sm font-semibold">
               {t("cancel")}

@@ -47,11 +47,16 @@
     "invalidResponse": "账号资料返回格式无效",
     "httpSaveFailed": "保存失败（HTTP {status}）"
   },
+  "cardPicker": {
+    "game": "选择游戏",
+    "show": "展开筛选",
+    "hide": "收起筛选",
+    "unavailable": "暂无可用的方形卡图"
+  },
   "avatar": {
     "chooseTitle": "选择头像",
     "dialogTitle": "选择头像卡面",
     "close": "关闭",
-    "useDefault": "使用默认头像",
     "cancel": "取消",
     "save": "保存头像",
     "notSignedIn": "请先登录",

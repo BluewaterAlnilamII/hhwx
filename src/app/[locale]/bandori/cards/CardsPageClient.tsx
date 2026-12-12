@@ -188,7 +188,7 @@ export default function CardsPageClient() {
 
       <BandoriCardFilterControls
         filter={filter}
-        resultCountLabel={!hasCatalog ? commonT(error ? "states.loadFailed" : "states.loading") : t("page.resultCount", { count: filteredCards.length })}
+        resultCountLabel={!hasCatalog ? commonT(error ? "states.loadFailed" : "states.loading") : commonT("filterResultCount.cards", { count: filteredCards.length })}
         bandOptions={filterOptions.bandOptions}
         characterOptions={filterOptions.characterOptions}
         availableBandIds={filterOptions.bandIds}

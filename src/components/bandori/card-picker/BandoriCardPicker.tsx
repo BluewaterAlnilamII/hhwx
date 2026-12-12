@@ -1,11 +1,12 @@
 "use client";
 import RetryButton from "@/components/RetryButton";
 
-import { useDeferredValue, useMemo, useState, type RefObject } from "react";
-import { RotateCcw } from "lucide-react";
+import { useDeferredValue, useMemo, useState, type ReactNode, type RefObject } from "react";
+import type { CardPickerBrowse } from "@/hooks/useCardPickerBrowse";
+import { useCardPickerFilters } from "@/components/FilterControls";
 import LoadingIndicator from "@/components/LoadingIndicator";
+import LoadingError from "@/components/LoadingError";
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
 import BandoriCardFilterControls from "@/components/bandori/BandoriCardFilterControls";
 import { useBandoriCharactersMaster } from "@/hooks/useBandoriCharactersMaster";
 import {
@@ -23,7 +24,6 @@ import {
 } from "@/lib/bandori-skill-label";
 import {
   pickAvailableBandoriServer,
-  getBandoriServerCode,
   type BandoriServerLanguageTag,
 } from "@/lib/bandori-server";
 import {
@@ -35,7 +35,7 @@ import {
   reconcileBandoriCardFilterSelection,
 } from "@/lib/bandori/cards/filter";
 import { cn } from "@/lib/utils";
-import VirtualizedBandoriCardGrid, { BandoriCardGridActions } from "@/components/bandori/VirtualizedBandoriCardGrid";
+import { CardPickerGrid } from "@/components/bandori/VirtualizedBandoriCardGrid";
 import {
   buildBandoriCardCatalog,
   filterBandoriCardCatalog,
@@ -52,8 +52,6 @@ import type {
 
 const ATTRIBUTE_VALUES: BandoriCardAttribute[] = [...BANDORI_CARD_ATTRIBUTES];
 const RARITY_OPTIONS = [...BANDORI_CARD_RARITIES];
-const INITIAL_VISIBLE_COUNT = 60;
-const PAGE_SIZE = 60;
 
 const DEFAULT_FILTER: BandoriCardPickerFilter = {
   query: "",
@@ -81,39 +79,8 @@ function buildDefaultFilter(
   };
 }
 
-function ArtToggle({
-  trainType,
-  normalLabel,
-  afterTrainingLabel,
-  onChange,
-}: {
-  trainType: BandoriCardArtVariant;
-  normalLabel: string;
-  afterTrainingLabel: string;
-  onChange: (nextTrainType: BandoriCardArtVariant) => void;
-}) {
-  return (
-    <div className="hhwx-card-art-toggle inline-flex">
-      <button
-        type="button"
-        aria-pressed={trainType === "normal"}
-        onClick={() => onChange("normal")}
-        className="hhwx-button inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
-      >
-        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-        {normalLabel}
-      </button>
-      <button
-        type="button"
-        aria-pressed={trainType === "after_training"}
-        onClick={() => onChange("after_training")}
-        className="hhwx-button inline-flex h-9 items-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[color:var(--theme-color-focus-ring)]"
-      >
-        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-        {afterTrainingLabel}
-      </button>
-    </div>
-  );
+function findSelectedCard(catalog: BandoriCardCatalogEntry[], selection: BandoriCardPickerValue) {
+  return catalog.find(card => card.cardId === selection.cardId && card.entityServer === selection.entityServer);
 }
 
 function CardGridItem({
@@ -150,12 +117,13 @@ function CardGridItem({
 }
 
 export type BandoriCardPickerProps = {
+  browse: CardPickerBrowse;
   value: BandoriCardPickerValue | null;
   onValueChange: (value: BandoriCardPickerValue | null) => void;
   server?: BandoriCardServer;
   missingCardFallback?: BandoriCardsMissingCardFallback;
   className?: string;
-  showArtToggle?: boolean;
+  renderArtToggle?: (value: BandoriCardArtVariant, onChange: (art: BandoriCardArtVariant) => void) => ReactNode;
   scrollElementRef?: RefObject<HTMLElement | null>;
   cardMetadata?: BandoriCardsMasterMap;
   canonicalCardMetadata?: BandoriCardsMasterMap;
@@ -165,12 +133,13 @@ export type BandoriCardPickerProps = {
 };
 
 export default function BandoriCardPicker({
+  browse,
   value,
   onValueChange,
   server,
   missingCardFallback = "none",
   className,
-  showArtToggle = true,
+  renderArtToggle,
   scrollElementRef,
   cardMetadata: providedCardMetadata,
   canonicalCardMetadata: providedCanonicalCardMetadata,
@@ -181,7 +150,8 @@ export default function BandoriCardPicker({
   const t = useTranslations("bandori.cardPicker");
   const filterT = useTranslations("bandori.cardFilters");
   const termsT = useTranslations("bandori.terms");
-  const cardsT = useTranslations("bandori.cards.common");
+  const controls = useCardPickerFilters(browse, !!renderArtToggle);
+  const { expanded } = controls;
   const commonT = useTranslations("common");
   const preferredServer = useBandoriPreferredServer();
   const sortValues = useMemo(
@@ -211,14 +181,8 @@ export default function BandoriCardPicker({
   const skillsMaster = useBandoriSkillsMaster(skills === undefined);
   const characterMetadata = characters ?? charactersMaster.data;
   const skillMetadata = skills ?? skillsMaster.data;
-  const [storedFilterState, setStoredFilterState] = useState<{
-    filter: BandoriCardPickerFilter;
-    availableBandIds: number[];
-    availableCharacterIds: number[];
-    availableServers: BandoriCardServer[];
-  } | null>(null);
-  const [previewTrainType, setPreviewTrainType] = useState<BandoriCardArtVariant>(() => value?.trainType ?? "after_training");
-  const [visibleState, setVisibleState] = useState({ key: "", count: INITIAL_VISIBLE_COUNT });
+  const storedFilterState = browse.view.bandori;
+  const [openingSelection, setOpeningSelection] = useState(value);
   const hasCatalog = cardMetadata !== null
     && characterMetadata !== null
     && skillMetadata !== null
@@ -314,61 +278,38 @@ export default function BandoriCardPicker({
     [catalog, deferredFilter],
   );
 
-  const filterKey = useMemo(
-    () => JSON.stringify({
-      query: deferredQuery,
-      types: effectiveFilter.types,
-      servers: effectiveFilter.servers,
-      bandIds: effectiveFilter.bandIds,
-      attributes: effectiveFilter.attributes,
-      rarities: effectiveFilter.rarities,
-      characterIds: effectiveFilter.characterIds,
-      sortBy: effectiveFilter.sortBy,
-      sortDirection: effectiveFilter.sortDirection,
-    }),
-    [deferredQuery, effectiveFilter.types, effectiveFilter.attributes, effectiveFilter.bandIds, effectiveFilter.characterIds, effectiveFilter.rarities, effectiveFilter.servers, effectiveFilter.sortBy, effectiveFilter.sortDirection],
-  );
-
-  const selectedCard = useMemo(
-    () => catalog.find((card) => (
-      card.cardId === value?.cardId
-      && card.entityServer === (value?.entityServer ?? null)
-    )) ?? null,
-    [catalog, value?.cardId, value?.entityServer],
-  );
-  const selectedCardServer = selectedCard?.entityServer
-    ?? pickAvailableBandoriServer(selectedCard?.availableServers ?? [], server ?? preferredServer)
-    ?? server
-    ?? preferredServer;
+  // A saved version takes priority until the visitor explicitly changes the switch.
+  const previewTrainType = useMemo(() => {
+    const remembered = browse.view.art;
+    if (!openingSelection) return remembered ?? "after_training";
+    if (!remembered || remembered === openingSelection.trainType) return openingSelection.trainType;
+    const card = findSelectedCard(catalog, openingSelection);
+    return card?.availableArtVariants.length === 2 ? openingSelection.trainType : remembered;
+  }, [browse.view.art, catalog, openingSelection]);
   const virtualGridLayoutKey = useMemo(
     () => [
-      showArtToggle ? "art-toggle" : "no-art-toggle",
+      expanded ? "expanded" : "collapsed",
       value?.cardId ?? "no-card",
       value?.entityServer ?? "no-entity-server",
       value?.trainType ?? "no-train-type",
     ].join(":"),
-    [showArtToggle, value?.cardId, value?.entityServer, value?.trainType],
+    [expanded, value?.cardId, value?.entityServer, value?.trainType],
   );
 
-  const visibleCount = visibleState.key === filterKey ? visibleState.count : INITIAL_VISIBLE_COUNT;
-  const visibleCardCount = Math.min(visibleCount, filteredCards.length);
-  const hiddenCardCount = Math.max(0, filteredCards.length - visibleCardCount);
-
   const updateFilter = (patch: Partial<BandoriCardPickerFilter>) => {
-    setStoredFilterState({
-      filter: { ...effectiveFilter, ...patch },
-      availableBandIds: bandIds,
-      availableCharacterIds: characterIds,
-      availableServers,
+    browse.update({
+      bandori: { filter: { ...effectiveFilter, ...patch }, availableBandIds: bandIds, availableCharacterIds: characterIds, availableServers },
     });
   };
 
   const handlePreviewTrainTypeChange = (nextTrainType: BandoriCardArtVariant) => {
-    setPreviewTrainType(nextTrainType);
+    setOpeningSelection(null);
+    browse.update({ art: nextTrainType });
     if (!value) {
       return;
     }
 
+    const selectedCard = findSelectedCard(catalog, value);
     const nextValueTrainType = selectedCard
       ? resolveBandoriCardCatalogTrainType(selectedCard, nextTrainType)
       : nextTrainType;
@@ -383,32 +324,31 @@ export default function BandoriCardPicker({
     });
   };
 
-  const errorPanel = error ? (
-    <div role="alert" className="hhwx-catalog-error rounded-2xl border p-5 text-sm font-bold">
-      {commonT(hasCatalog ? "states.refreshFailed" : "states.loadFailed")}{" "}
-      <RetryButton onClick={() => {
-        if (cardsMaster.error) cardsMaster.refresh();
-        if (charactersMaster.error) charactersMaster.refresh();
-        if (skillsMaster.error) skillsMaster.refresh();
-        if (cardsAssetIndex.error) cardsAssetIndex.refresh();
-      }} />
-    </div>
-  ) : null;
-
+  const retry = () => {
+    if (cardsMaster.error) cardsMaster.refresh();
+    if (charactersMaster.error) charactersMaster.refresh();
+    if (skillsMaster.error) skillsMaster.refresh();
+    if (cardsAssetIndex.error) cardsAssetIndex.refresh();
+  };
   if (!hasCatalog) {
     return (
       <div className={className}>
-        {errorPanel ?? <LoadingIndicator label={t("states.loadingCards")} className="hhwx-panel min-h-64 border" />}
+        {error ? <LoadingError onRetry={retry} className="hhwx-panel min-h-64 border" />
+          : <LoadingIndicator label={t("states.loadingCards")} className="hhwx-panel min-h-64 border" />}
       </div>
     );
   }
 
   return (
     <div className={cn("space-y-4", className)}>
-      {errorPanel}
+      {error && <div role="alert" className="hhwx-catalog-error rounded-2xl border p-5 text-sm font-bold">
+        {commonT("states.refreshFailed")}{" "}<RetryButton onClick={retry} />
+      </div>}
+      {renderArtToggle?.(previewTrainType, handlePreviewTrainTypeChange)}
       <BandoriCardFilterControls
+        picker={controls}
         filter={effectiveFilter}
-        resultCountLabel={t("resultCount", { count: filteredCards.length })}
+        resultCountLabel={commonT("filterResultCount.cards", { count: filteredCards.length })}
         bandOptions={bandOptions}
         characterOptions={characterOptions}
         availableBandIds={bandIds}
@@ -416,86 +356,51 @@ export default function BandoriCardPicker({
         availableServers={availableServers}
         sortOptions={sortOptions}
         onFilterChange={updateFilter}
-        onClearFilter={() => setStoredFilterState(null)}
+        onClearFilter={() => browse.update({ bandori: undefined })}
       />
 
-      {value && showArtToggle ? (
-        <div className="sticky -top-3 z-80 -mx-3 bg-[var(--theme-color-panel-background)] px-3 pb-2 pt-3 backdrop-blur-sm sm:-top-5 sm:-mx-5 sm:px-5 sm:pt-5">
-          <div className="hhwx-panel flex flex-wrap items-center justify-between gap-3 border p-3">
-            <div className="min-w-0 text-sm text-[var(--theme-color-text-muted)]">
-            {t("currentSelection")}
-            <span className="font-semibold text-[var(--theme-color-text-default)]">
-              {selectedCard
-                ? `${selectedCard.displayName} / #${selectedCard.cardId}`
-                : t("cardFallback", { cardId: value.cardId })}
-            </span>
-            {selectedCard ? (
-              <Link
-                href={`/bandori/cards/${selectedCard.cardId}?server=${getBandoriServerCode(selectedCardServer)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hhwx-text-link ml-2 inline-block text-xs font-semibold underline"
-              >
-                {cardsT("cardDetails")}
-              </Link>
-            ) : null}
-          </div>
-            <ArtToggle
-              trainType={previewTrainType}
-              normalLabel={t("art.normal")}
-              afterTrainingLabel={t("art.afterTraining")}
-              onChange={handlePreviewTrainTypeChange}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      <div className="hhwx-panel border p-3">
+      <div className={cn("hhwx-panel border p-3", renderArtToggle && "hhwx-picker-grid max-sm:px-2.5")}>
         {filteredCards.length > 0 ? (
-          <>
-            <VirtualizedBandoriCardGrid
-              items={filteredCards}
-              visibleLimit={visibleCount}
-              scrollElementRef={scrollElementRef}
-              layoutKey={virtualGridLayoutKey}
-              getKey={(card) => card.cardRef}
-              renderItem={(card) => {
-                const isSelected = value?.cardId === card.cardId
-                  && (value.entityServer ?? null) === card.entityServer;
-                const activeTrainType = resolveBandoriCardCatalogTrainType(card, previewTrainType);
-                const skillEffect = resolveBandoriSkillLabel(
-                  card.skillId
-                    ? skillMetadata?.[String(card.skillId)] ?? undefined
-                    : undefined,
-                  5,
-                  5,
-                  preferredServer,
-                  server,
-                  termsT("unknownSkill"),
-                );
-                const detailServer = card.entityServer
-                  ?? pickAvailableBandoriServer(card.availableServers, server ?? preferredServer)
-                  ?? server
-                  ?? preferredServer;
-                return (
-                  <CardGridItem
-                    key={card.cardRef}
-                    card={card}
-                    isSelected={isSelected}
-                    isMuted={mutedCardIds?.has(card.cardId) ?? false}
-                    activeTrainType={activeTrainType}
-                    skillEffectLabel={skillEffect.label}
-                    skillEffectLanguageTag={skillEffect.languageTag}
-                    detailServer={detailServer}
-                    onSelect={() => handleCardSelect(card)}
-                  />
-                );
-              }}
-            />
-            <BandoriCardGridActions className="mt-4" remainingCount={hiddenCardCount} batchSize={PAGE_SIZE}
-              onShowMore={() => setVisibleState({ key: filterKey, count: Math.min(visibleCount + PAGE_SIZE, filteredCards.length) })}
-              onShowAll={() => setVisibleState({ key: filterKey, count: filteredCards.length })} />
-          </>
+          <CardPickerGrid
+            items={filteredCards}
+            browse={browse}
+            filterKey={JSON.stringify(effectiveFilter)}
+            scrollElementRef={scrollElementRef}
+            layoutKey={virtualGridLayoutKey}
+            getKey={(card) => card.cardRef}
+            renderItem={(card) => {
+              const isSelected = value?.cardId === card.cardId
+                && (value.entityServer ?? null) === card.entityServer;
+              const activeTrainType = resolveBandoriCardCatalogTrainType(card, previewTrainType);
+              const skillEffect = resolveBandoriSkillLabel(
+                card.skillId
+                  ? skillMetadata?.[String(card.skillId)] ?? undefined
+                  : undefined,
+                5,
+                5,
+                preferredServer,
+                server,
+                termsT("unknownSkill"),
+              );
+              const detailServer = card.entityServer
+                ?? pickAvailableBandoriServer(card.availableServers, server ?? preferredServer)
+                ?? server
+                ?? preferredServer;
+              return (
+                <CardGridItem
+                  key={card.cardRef}
+                  card={card}
+                  isSelected={isSelected}
+                  isMuted={mutedCardIds?.has(card.cardId) ?? false}
+                  activeTrainType={activeTrainType}
+                  skillEffectLabel={skillEffect.label}
+                  skillEffectLanguageTag={skillEffect.languageTag}
+                  detailServer={detailServer}
+                  onSelect={() => handleCardSelect(card)}
+                />
+              );
+            }}
+          />
         ) : (
           <div className="flex min-h-56 items-center justify-center text-sm font-semibold text-[var(--theme-color-text-muted)]">
             {t("states.empty")}

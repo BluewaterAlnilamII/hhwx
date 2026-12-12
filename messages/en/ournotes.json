@@ -46,7 +46,6 @@
       "viewImage": "View full image"
     },
     "searchPlaceholder": "Search card names or other filters",
-    "resultCount": "{count, plural, one {# card} other {# cards}}",
     "searchHelp": {
       "label": "Search rules",
       "title": "Filter examples:",
@@ -102,7 +101,6 @@
   "songs": {
     "page": {
       "title": "OurNotes Song Catalog",
-      "resultCount": "{count} songs",
       "showMore": "Show {count} more"
     },
     "filters": {
@@ -240,7 +238,6 @@
       "downtime": "Live interval",
       "seconds": "seconds",
       "loading": "Loading song Meta",
-      "resultCount": "{count} charts",
       "empty": "No charts match the current filters",
       "unsupported": "Meta data is unavailable for this skill combination",
       "tableLabel": "Song Meta ranking",

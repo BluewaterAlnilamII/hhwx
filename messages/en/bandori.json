@@ -273,7 +273,6 @@
     }
   },
   "cardPicker": {
-    "resultCount": "{count} cards",
     "cardFallback": "Card {cardId}",
     "currentSelection": "Current selection:",
     "art": {
@@ -292,7 +291,6 @@
   "cards": {
     "page": {
       "title": "Card Catalog",
-      "resultCount": "{count} cards",
       "showMore": "Show {count} more"
     },
     "common": {
@@ -673,7 +671,6 @@
   "songs": {
     "page": {
       "title": "Song Catalog",
-      "resultCount": "{count} songs",
       "showMore": "Show {count} more"
     },
     "filters": {
@@ -963,7 +960,6 @@
       "downtime": "Live interval",
       "seconds": "seconds",
       "loading": "Loading song Meta",
-      "resultCount": "{count} charts",
       "empty": "No charts match the current filters",
       "unsupported": "Meta data is unavailable for this skill level",
       "tableLabel": "Song Meta ranking",
@@ -1329,8 +1325,7 @@
       "excludeMatched": "Exclude {count, plural, one {# card} other {# cards}}",
       "openFilters": "Open filters",
       "closeFilters": "Collapse filters",
-      "count": "{count} cards",
-      "countUpdating": "{count} cards (updating)",
+      "countUpdating": "{count} (updating)",
       "preparing": "Preparing",
       "preparingCards": "Preparing card list",
       "updatingCards": "Updating card list",

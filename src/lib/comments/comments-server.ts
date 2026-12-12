@@ -4,6 +4,7 @@ import {
 } from "@/lib/account-avatar-card";
 import {
   DEFAULT_ACCOUNT_AVATAR_CARD_ID,
+  isOurNotesVariant,
   DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE,
   type AccountAvatarCardTrainType,
 } from "@/lib/account-avatar-defaults";
@@ -127,6 +128,7 @@ function normalizeCommentAvatarTrainType(
   profile: CommentProfile | null,
   cardId: number,
 ): AccountAvatarCardTrainType {
+  if (isOurNotesVariant(profile?.avatar_card_train_type)) return profile.avatar_card_train_type;
   if (cardId === DEFAULT_ACCOUNT_AVATAR_CARD_ID) {
     return DEFAULT_ACCOUNT_AVATAR_CARD_TRAIN_TYPE;
   }
@@ -140,6 +142,7 @@ function buildCommentAvatar(
   const { cardId, entityServer } = resolveStoredAccountAvatarCardIdentity(
     storedCardId,
     profile?.avatar_card_server,
+    profile?.avatar_card_train_type,
   );
 
   return {
@@ -263,6 +266,7 @@ export function parseCommentReactionSummaryRows(
           || (username !== null && typeof username !== "string")
           || (
             avatarCardTrainType !== null
+            && !isOurNotesVariant(avatarCardTrainType)
             && avatarCardTrainType !== "normal"
             && avatarCardTrainType !== "after_training"
           )

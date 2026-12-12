@@ -66,7 +66,7 @@ test("clearing song filters discards uncommitted level drafts before they can be
   const effects = [];
   const jsx = (type, props) => ({ type, props });
   const dependencies = {
-    react: { useRef: (current) => ({ current }), useEffect: (effect) => effects.push(effect) },
+    react: { useRef: (current) => ({ current }), useEffect: (effect) => effects.push(effect), useLayoutEffect: (effect) => effects.push(effect) },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "next-intl": { useTranslations: () => (key) => key },
     "lucide-react": {},
@@ -109,7 +109,7 @@ test("clearing song filters discards uncommitted level drafts before they can be
   let cleared = 0;
   mount(exports.default({
     filter: songCatalog.parseBandoriSongsPageFilter(new URLSearchParams()),
-    resultCountLabel: "809 songs",
+    resultCountLabel: "809",
     onFilterChange: (patch) => patches.push(patch),
     onClearFilter: () => { cleared += 1; },
   }));

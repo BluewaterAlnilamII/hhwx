@@ -2,9 +2,9 @@
 
 [简体中文](bandori-card-search.zh-CN.md)
 
-Scope: the card catalog, account avatar picker, profile card collection and add-card dialog, and team builder owned-card exclusions and temporary-card dialog. All use the same search rules and filter controls. Searches run when the user submits with Enter or the search button, with IME composition protection.
+Scope: the card catalog, account avatar and cover pickers, profile card collection and add-card dialog, and team builder owned-card exclusions and temporary-card dialog. All use the same search rules and filter controls. Searches run when the user submits with Enter or the search button, with IME composition protection.
 
-Each scenario determines its candidate set first: the avatar picker expands collision entities; profile additions stay within the profile server; temporary additions retain their JP fallback; owned-card searches only inspect the supplied collection. Search then narrows that set. For example, `en` in a CN profile matches owned entities also available in EN; it cannot select the different EN entity sharing a CN card's numeric ID.
+Each scenario determines its candidate set first: the avatar and cover pickers expand collision entities; profile additions stay within the profile server; temporary additions retain their JP fallback; owned-card searches only inspect the supplied collection. Search then narrows that set. For example, `en` in a CN profile matches owned entities also available in EN; it cannot select the different EN entity sharing a CN card's numeric ID.
 
 ## Matching contract
 
@@ -45,6 +45,8 @@ Bare numeric interpretation accepts positive safe integers, including leading ze
 Comparisons use the same skill rate as exact percentage searches. Without a unit, valid rarity and skill conditions are unioned; `*` restricts the comparison to rarity and `%` restricts it to skill rate. Comparison operators never apply to card IDs. `115%+ <150% 分卡` requires a scorer with rate at least 115% and below 150%. Missing skill rates do not match even an upper bound. Bare star-range queries such as `4+` now include the skill-rate interpretation; use `4*+` to retain a star-only query.
 
 On the card catalog, `?q=` stores the submitted query. Existing `?id=4` links remain exact ID queries, equivalent to `#4`. Existing selection and sort URL parameters retain their meanings. Other selectors retain local filter state.
+
+The page holds a separate browsing state for the avatar, cover, profile add-card and team builder temporary-card pickers. Closing and reopening a picker restores search input, submitted query, filters, sort order, expanded batches and reading position. Closing never submits pending search text. Clear resets only the search and filters. The list determines its batch from the applied filters. Clear does not force a scroll. Closing does not commit a draft selection or edit. Reopening starts from the current selection. Leaving or reloading the page, changing accounts or switching the relevant game profile resets that state. It stays out of the URL, browser storage and account preferences.
 
 `/special` or `"special"` forces a multilingual card-name substring search, excluding character names and skill text and bypassing keyword, ID, and numeric interpretation. A slash prefixes one word; use `"Hello, Happy World!"` for names containing spaces. Straight and Chinese double quotes (`“…”`) are supported. The phrase must occur within one name field; other terms and visible filters still intersect. Empty name conditions match nothing; an unclosed quote treats the rest of the input as a name phrase.
 

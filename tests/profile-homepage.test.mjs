@@ -1,3 +1,4 @@
+import { resolveStoredAccountAvatarCardIdentity } from "../src/lib/account-avatar-card.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultHomepagePreferences, fitProfileSignature, parseHomepagePatch, projectProfileBindings, bindingVisibility, groupProfileDegrees } from "../src/lib/profile-homepage.ts";
@@ -83,4 +84,16 @@ test("equal UIDs on two servers retain independent order, visibility and titles"
   const visitor = projectProfileBindings(rows, prefs, false);
   assert.deepEqual(visitor.map(row => row.server), [0]);
   assert.deepEqual(visitor[0].ownedDegreeIds, []);
+});
+
+test("profile cards distinguish OurNotes kinds from Bandori defaults and regional collisions", () => {
+  for (const trainType of ["ournotes_member", "ournotes_support"]) {
+    for (const cardId of [1, 10001]) {
+      const cover = {cardId, entityServer:null, trainType, x:50, y:50};
+      assert.deepEqual(parseHomepagePatch({cover}), {cover});
+      assert.equal(parseHomepagePatch({cover:{...cover,entityServer:1}}), null);
+      assert.deepEqual(resolveStoredAccountAvatarCardIdentity(cardId, null, trainType), {cardId,entityServer:null});
+    }
+  }
+  assert.deepEqual(resolveStoredAccountAvatarCardIdentity(10001, null, "normal"), {cardId:1,entityServer:null});
 });

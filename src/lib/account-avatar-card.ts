@@ -1,4 +1,4 @@
-import { DEFAULT_ACCOUNT_AVATAR_CARD_ID } from "@/lib/account-avatar-defaults";
+import { DEFAULT_ACCOUNT_AVATAR_CARD_ID, isOurNotesVariant } from "@/lib/account-avatar-defaults";
 import { isKnownBandoriCardEntityCollision } from "@/lib/bandori/cards/regional-extensions";
 import {
   normalizeBandoriServer,
@@ -25,7 +25,9 @@ export function normalizeAccountAvatarCardServer(
 export function resolveStoredAccountAvatarCardIdentity(
   cardId: number,
   server: unknown,
+  variant?: unknown,
 ): AccountAvatarCardIdentity {
+  if (isOurNotesVariant(variant)) return { cardId, entityServer: null };
   const entityServer = normalizeAccountAvatarCardServer(cardId, server);
   if (isKnownBandoriCardEntityCollision(cardId) && entityServer === null) {
     return {

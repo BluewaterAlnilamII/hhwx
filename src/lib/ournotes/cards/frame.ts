@@ -39,21 +39,25 @@ function vertexGradient(points: Point[], values: number[], colors: [Color, Color
   return { from, to: scale ? [from[0] + dx * scale, from[1] + dy * scale] : [from[0] + 1, from[1]], stops: [[0, colors[0]], [1, colors[1]]] };
 }
 
-function buildFrame(kind: OurNotesCardKind, rarity: number): FrameColor[] {
+function buildFrame(kind: OurNotesCardKind, rarity: number, square: boolean): FrameColor[] {
+  const width = square ? 160 : 326;
+  const height = square ? 160 : kind === "member" ? 294 : 184;
   const stops = palette(kind, rarity), fixed = rarity === 4;
   if (kind === "member") {
     // UIGradientImage splits axis-aligned nine-slice geometry at the color keys,
     // samples Fixed/Blend at those vertices, then the GPU interpolates the colors.
-    const times = [...new Set([0, 9 / 294, 1 - 9 / 294, 1, ...stops.map(([t]) => t)])].sort((a, b) => a - b);
-    return [{ gradients: [{ from: [0, 294], to: [0, 0], stops: times.map((t) => [t, sample(stops, t, fixed)]) }] }];
+    const times = [...new Set([0, 9 / height, 1 - 9 / height, 1, ...stops.map(([t]) => t)])].sort((a, b) => a - b);
+    return [{ gradients: [{ from: [0, height], to: [0, 0], stops: times.map((t) => [t, sample(stops, t, fixed)]) }] }];
   }
-  const angle = 128 * Math.PI / 180, dx = Math.cos(angle), dy = -Math.sin(angle);
-  const min = dx * 326 + dy * 184;
+  const angle = (square ? 200 : 128) * Math.PI / 180, dx = Math.cos(angle), dy = -Math.sin(angle);
+  const startX = dx < 0 ? width : 0, startY = dy < 0 ? height : 0;
+  const min = dx * startX + dy * startY;
+  const range = Math.abs(dx) * width + Math.abs(dy) * height;
   if (stops.length === 2) {
-    return [{ gradients: [{ from: [326, 184], to: [326 - dx * min, 184 - dy * min], stops }] }];
+    return [{ gradients: [{ from: [startX, startY], to: [startX + dx * range, startY + dy * range], stops }] }];
   }
-  const colorAt = ([x, y]: Point) => sample(stops, Math.max(0, Math.min(1, (dx * x + dy * y - min) / -min)), fixed);
-  const xs = [0, 9, 317, 326], ys = [0, 9, 175, 184];
+  const colorAt = ([x, y]: Point) => sample(stops, Math.max(0, Math.min(1, (dx * x + dy * y - min) / range)), fixed);
+  const xs = [0, 9, width - 9, width], ys = [0, 9, height - 9, height];
   return [0, 1, 2].flatMap((y) => [0, 1, 2].flatMap((x): FrameColor[] => {
     if (x === 1 && y === 1) return []; // Transparent center of FrameSquare_6px.
     const quad: Point[] = [[xs[x], ys[y + 1]], [xs[x], ys[y]], [xs[x + 1], ys[y]], [xs[x + 1], ys[y + 1]]];
@@ -75,10 +79,14 @@ function buildFrame(kind: OurNotesCardKind, rarity: number): FrameColor[] {
 }
 
 // Only the fixed game palettes are built; catalog rows reuse the same geometry.
-const frames = Object.fromEntries((["member", "support"] as const).map((kind) => [kind,
-  Object.fromEntries([0, 2, 3, 4, 10, 20].map((rarity) => [rarity, buildFrame(kind, rarity)])),
+const buildFrames = (square: boolean) => Object.fromEntries((["member", "support"] as const).map((kind) => [kind,
+  Object.fromEntries([0, 2, 3, 4, 10, 20].map((rarity) => [rarity, buildFrame(kind, rarity, square)])),
 ]));
 
-export function ourNotesFrameColors(kind: OurNotesCardKind, rarity: number): FrameColor[] {
+const listFrames = buildFrames(false);
+const squareFrames = buildFrames(true);
+
+export function ourNotesFrameColors(kind: OurNotesCardKind, rarity: number, square = false): FrameColor[] {
+  const frames = square ? squareFrames : listFrames;
   return frames[kind][rarity] ?? frames[kind][0];
 }

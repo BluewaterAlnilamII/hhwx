@@ -1,5 +1,10 @@
 {
   "collectionTitle": "{name} ({count, number})",
+  "filterResultCount": {
+    "cards": "{count}",
+    "songs": "{count}",
+    "charts": "{count}"
+  },
   "actions": {
     "retry": "Retry",
     "enter": "Enter",

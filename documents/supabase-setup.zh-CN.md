@@ -53,6 +53,12 @@ English version: [supabase-setup.md](supabase-setup.md)
 
 先应用[档案同步优化迁移](../supabase/migrations/20261127075659_optimize_player_profile_sync.sql)，再部署调用 `merge_game_uid_binding_titles` 的 Web 版本。旧 Web 在切换期间仍可调用原称号函数。公开玩家表在合并结果与已有记录相同时跳过行更新。
 
+## 个人资料卡面类型
+
+启用 OurNotes 头像写入前先应用[卡面类型迁移](../supabase/migrations/20261212104807_ournotes_profile_card_variants.sql)。数据库沿用 `profiles.avatar_card_train_type`，头像接口与聊天沿用 `avatarCardTrainType`，评论头像、主页头像和封面沿用 `trainType`。Bandori 保留 `normal` 和 `after_training`，新增的 `ournotes_member` 与 `ournotes_support` 分别使用成员和留影卡牌编号，卡牌服务器须为空。正常记录无需转换。迁移前检查历史 Bandori 冲突编号 10001–10010 是否缺少服务器，新约束会拒绝此类记录。
+
+先发布含方图的卡图索引，再迁移数据库、同步更新读写端。旧客户端可能将 OurNotes 编号当成 Bandori 卡牌，请刷新已打开的页面。发生首次写入后，回退版本也需保留新类型读取能力。服务端写入时核对卡表和签名读取的资源索引，不增加客户端授权。
+
 ## 本地个人主页开发
 
 2026-11-17 建立的主页开发环境使用独立本地项目 `hhwx-profile-dev`，配置目录为 `temp/profile-dev/supabase`。配置、迁移和邮件模板均复制自仓库。原 `hhwx` 数据卷已保留：其表结构与迁移记录不一致，因此没有清空或修复。新库从头应用了仓库全部 47 条迁移，最新为 `20261116105541_profile_homepage.sql`。

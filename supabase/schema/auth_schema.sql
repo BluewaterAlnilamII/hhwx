@@ -20,18 +20,13 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (char_length(username) BETWEEN 2 AND 24),
   CHECK (avatar_card_id > 0),
-  CHECK (
-    (
-      avatar_card_id BETWEEN 10001 AND 10010
-      AND avatar_card_server IN (1, 3)
-    )
-    OR
-    (
-      avatar_card_id NOT BETWEEN 10001 AND 10010
-      AND avatar_card_server IS NULL
-    )
+  CONSTRAINT profiles_avatar_card_server_check CHECK (
+    CASE WHEN avatar_card_train_type IN ('normal', 'after_training') AND avatar_card_id BETWEEN 10001 AND 10010
+      THEN avatar_card_server IS NOT NULL AND avatar_card_server IN (1, 3)
+      ELSE avatar_card_server IS NULL
+    END
   ),
-  CHECK (avatar_card_train_type IN ('normal', 'after_training')),
+  CHECK (avatar_card_train_type IN ('normal', 'after_training', 'ournotes_member', 'ournotes_support')),
   CONSTRAINT profiles_display_degree_server_check CHECK (display_degree_server BETWEEN 0 AND 3),
   CONSTRAINT profiles_display_degree_id_check CHECK (display_degree_id > 0)
 );

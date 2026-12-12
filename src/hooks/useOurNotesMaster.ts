@@ -25,12 +25,12 @@ function parseMaster<T>(raw: unknown): T {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid OurNotes master response");
   return data as T;
 }
-export function useOurNotesMaster<K extends keyof Datasets>(dataset: K) {
-  return useCachedFetch<Datasets[K]>("ournotes-master:" + dataset, "/api/ournotes/master/" + dataset, parseMaster<Datasets[K]>, LONG_CLIENT_CACHE_POLICY);
+export function useOurNotesMaster<K extends keyof Datasets>(dataset: K, enabled = true) {
+  return useCachedFetch<Datasets[K]>(enabled ? "ournotes-master:" + dataset : null, "/api/ournotes/master/" + dataset, parseMaster<Datasets[K]>, LONG_CLIENT_CACHE_POLICY);
 }
 const imageIndex = createPublicAssetIndexStore({ parse: parseOurNotesCardsAssetIndex });
-export function useOurNotesCardsAssetIndex() {
-  return usePublicAssetIndex(OURNOTES_CARDS_INDEX_URL, imageIndex);
+export function useOurNotesCardsAssetIndex(enabled = true) {
+  return usePublicAssetIndex(enabled ? OURNOTES_CARDS_INDEX_URL : null, imageIndex);
 }
 const musicIndex = createPublicAssetIndexStore({ parse: parseOurNotesMusicAssetIndex });
 export function useOurNotesMusicAssetIndex() {

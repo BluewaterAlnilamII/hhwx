@@ -1,3 +1,4 @@
+import type { AccountAvatarCardTrainType } from "@/lib/account-avatar-defaults";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { parseApiSuccessData } from "@/lib/api-contracts";
 import { type BandoriServer } from "@/lib/bandori-server";
@@ -10,7 +11,7 @@ export type AccountProfile = {
   username: string;
   avatarCardId: number;
   avatarCardServer: BandoriServer | null;
-  avatarCardTrainType: "normal" | "after_training";
+  avatarCardTrainType: AccountAvatarCardTrainType;
   displayDegreeServer: BandoriServer;
   displayDegreeId: number;
   displayDegreeEffectId: number | null;

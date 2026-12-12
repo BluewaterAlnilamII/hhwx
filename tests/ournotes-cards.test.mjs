@@ -325,7 +325,13 @@ test("image index validates content-addressed paths and keeps missing variants u
   const hash = "a".repeat(64);
   const image = { key: `ournotes/cards/member/100/thumbnail/${hash}.png`, sha256: hash, width: 384, height: 512, size: 100 };
   const raw = { schema: "ournotes-card-assets-index-v1", resources: { member: { 100: { thumbnail: image } }, support: {} } };
+  const square = { ...image, key: image.key.replace("thumbnail","square"), height: image.width };
+  const withSquare = value => ({ ...raw, resources: { member: { 100: { square: value } }, support: {} } });
+  assert.throws(() => parseOurNotesCardsAssetIndex(withSquare({ ...square, height: 512 })));
+  assert.throws(() => parseOurNotesCardsAssetIndex(withSquare({ ...square, key: image.key })));
+  assert.equal(ourNotesImageUrl(parseOurNotesCardsAssetIndex(withSquare(square)), "member", 100, "square"), "https://cdn.hhwx.org/" + square.key);
   const index = parseOurNotesCardsAssetIndex(raw);
+  assert.equal(ourNotesImageUrl(index, "member", 100, "square"), null);
   assert.equal(ourNotesImageUrl(index, "member", 100, "thumbnail"), "https://cdn.hhwx.org/" + image.key);
   assert.equal(ourNotesImageUrl(index, "member", 100, "full"), null);
   assert.equal(ourNotesImageUrl(index, "support", 100, "thumbnail"), null);
@@ -390,4 +396,11 @@ test("shared server controls preserve four-server behavior and present the OurNo
   assert.equal(links[3].props["aria-current"], "page");
   assert.ok(links.every((node) => node.props.replace));
   assert.match(readFileSync(new URL("../public/res/server-icons/kr.svg", import.meta.url), "utf8"), /viewBox="0 0 512 512"/u);
+});
+
+test("square frames use 160-unit member geometry and the support 200 degree axis", () => {
+  assert.deepEqual(ourNotesFrameColors("member", 4, true)[0].gradients[0].from, [0,160]);
+  const {from, to} = ourNotesFrameColors("support", 3, true)[0].gradients[0];
+  assert.deepEqual(from, [160,0]);
+  assert.ok(Math.abs(Math.atan2(to[1], from[0] - to[0]) * 180 / Math.PI - 20) < 1e-8);
 });

@@ -89,6 +89,7 @@ import {
   type UserGameProfilePayload,
 } from "@/lib/user-game-profile-payload";
 import { type BandoriCardPickerValue } from "@/components/bandori/card-picker/types";
+import { useCardPickerBrowse } from "@/hooks/useCardPickerBrowse";
 import { type BandoriCardPickerDialogProps } from "@/components/bandori/card-picker/BandoriCardPickerDialog";
 import { type AppLocale } from "@/i18n/routing";
 import {
@@ -1913,6 +1914,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const [profilePayloadCache, setProfilePayloadCache] = useState(() => new Map<string, UserGameProfilePayload>());
   const loadDataRequestRef = useRef(0);
   const selectedProfileCacheKey = profileChoice ? `${profileChoice.source}:${profileChoice.id}` : "";
+  const cardPickerBrowse = useCardPickerBrowse(`${userId}:${selectedProfileCacheKey}`);
 
   const { allEvents, recommendedEventId } = useBandoriEventChoices(data.events, 3);
   const selectedEventSwitcherId = selectedEventId ?? String(recommendedEventId ?? "none");
@@ -3501,6 +3503,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       </div>
       {isCardPickerOpen ? (
         <DynamicBandoriCardPickerDialog
+          browse={cardPickerBrowse}
           isOpen={isCardPickerOpen}
           title={temporaryCardsT("pickerTitle")}
           closeLabel={temporaryCardsT("close")}

@@ -273,7 +273,6 @@
     }
   },
   "cardPicker": {
-    "resultCount": "{count} 张",
     "cardFallback": "卡牌 {cardId}",
     "currentSelection": "当前选择：",
     "art": {
@@ -292,7 +291,6 @@
   "cards": {
     "page": {
       "title": "卡牌图鉴",
-      "resultCount": "{count} 张卡牌",
       "showMore": "再显示 {count} 张"
     },
     "common": {
@@ -673,7 +671,6 @@
   "songs": {
     "page": {
       "title": "歌曲图鉴",
-      "resultCount": "{count} 首歌曲",
       "showMore": "再显示 {count} 首"
     },
     "filters": {
@@ -963,7 +960,6 @@
       "downtime": "演出间隔",
       "seconds": "秒",
       "loading": "正在读取歌曲 Meta",
-      "resultCount": "{count} 张谱面",
       "empty": "没有符合当前条件的谱面",
       "unsupported": "当前技能等级暂无可用的 Meta 数据",
       "tableLabel": "歌曲 Meta 排名",
@@ -1329,7 +1325,6 @@
       "excludeMatched": "排除这 {count} 张",
       "openFilters": "展开筛选",
       "closeFilters": "收起筛选",
-      "count": "{count} 张",
       "countUpdating": "{count} 张（更新中）",
       "preparing": "准备中",
       "preparingCards": "正在准备卡牌列表",

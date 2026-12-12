@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import type { CardPickerBrowse } from "@/hooks/useCardPickerBrowse";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ListFilter, Search, X } from "lucide-react";
 import FilterResultCount from "@/components/FilterResultCount";
 import ServerIcon, { type ServerCode } from "@/components/ServerIcon";
@@ -8,18 +10,26 @@ import { cn } from "@/lib/utils";
 
 const toolbarColumnGap = "gap-x-1.5 sm:gap-x-2";
 
-export function CatalogSearchToolbar({ query, placeholder, searchLabel, inputLabel = placeholder, clearLabel, resultCountLabel, help, trailingAction, stackedActions = !!trailingAction, onQueryChange, onClear }: {
+export function CatalogSearchToolbar({ searchDraft, query, placeholder, searchLabel, inputLabel = placeholder, clearLabel, resultCountLabel, help, trailingAction, stackedActions, onQueryChange, onClear }: {
+  searchDraft?: CardPickerBrowse["search"];
   query: string; placeholder: string; searchLabel: string; clearLabel: string; resultCountLabel: string;
   help: ReactNode; inputLabel?: string; trailingAction?: ReactNode; stackedActions?: boolean; onQueryChange: (query: string) => void; onClear: () => void;
 }) {
+  const responsive = stackedActions === undefined && !!trailingAction;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const appliedQuery = useRef(query);
+  useLayoutEffect(() => {
+    const input = searchInputRef.current;
+    if (!searchDraft || !input) return;
+    if (searchDraft.current !== null) input.value = searchDraft.current;
+    return () => { searchDraft.current = input.value; };
+  }, [searchDraft]);
   useEffect(() => {
     if (searchInputRef.current && appliedQuery.current !== query) searchInputRef.current.value = query;
     appliedQuery.current = query;
   }, [query]);
   return (
-    <div className={cn("hhwx-catalog-search-toolbar flex flex-col gap-2", !stackedActions && "sm:flex-row sm:items-center sm:gap-3")}>
+    <div className={cn("hhwx-catalog-search-toolbar flex flex-col gap-2", responsive ? "lg:flex-row lg:items-center lg:gap-3" : !stackedActions && "sm:flex-row sm:items-center sm:gap-3")}>
       <form role="search" className={cn("flex min-w-0 flex-1", toolbarColumnGap)} onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -44,9 +54,9 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, inputLab
         </button>
         {help}
       </form>
-      <div className={cn(toolbarColumnGap, stackedActions
+      <div className={cn(toolbarColumnGap, responsive || stackedActions
         ? "grid grid-flow-col auto-cols-auto break-keep *:h-auto *:min-h-control *:justify-center *:gap-1 *:px-0.5"
-        : "flex items-center")}>
+        : "flex items-center", responsive && "lg:*:px-3 lg:*:gap-2")}>
         <FilterResultCount label={resultCountLabel} />
         <button type="button" onClick={() => {
           if (searchInputRef.current) searchInputRef.current.value = "";
@@ -58,6 +68,20 @@ export function CatalogSearchToolbar({ query, placeholder, searchLabel, inputLab
       </div>
     </div>
   );
+}
+
+export type CardPickerFilters = ReturnType<typeof useCardPickerFilters>;
+
+export function useCardPickerFilters(browse: CardPickerBrowse, collapsible = true) {
+  const t = useTranslations("account.cardPicker");
+  const [desktop] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 64rem)").matches);
+  const expanded = !collapsible || (browse.view.expanded ?? desktop);
+  return {
+    search: browse.search,
+    expanded,
+    toggle: collapsible && <FilterToggle compact className="whitespace-normal leading-4" label={t("show")} expandedLabel={t("hide")}
+      expanded={expanded} onToggle={() => browse.update({ expanded: !expanded })} />,
+  };
 }
 
 export function FilterToggle({ expanded, label, expandedLabel, onToggle, compact = false, className }: {

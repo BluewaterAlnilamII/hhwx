@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { observeWindowOffset, useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
+import type { CardPickerBrowse } from "@/hooks/useCardPickerBrowse";
 import { useListReadingPosition } from "@/hooks/useListReadingPosition";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ type VirtualizedBandoriCardGridProps<T> = {
   desktopItemSize?: number;
   gap?: number;
   visibleLimit?: number;
+  position?: CardPickerBrowse["position"];
   readingScope?: string;
   scrollElementRef?: RefObject<HTMLElement | null>;
   className?: string;
@@ -48,6 +50,25 @@ export function BandoriCardGridActions({ remainingCount, batchSize, onShowMore, 
       <button type="button" className={buttonClass} onClick={onShowAll}>{t("showAll")}</button>
     </div>
   );
+}
+
+const PICKER_PAGE_SIZE = 60;
+
+export function CardPickerGrid<T>({ browse, filterKey, ...grid }: Omit<VirtualizedBandoriCardGridProps<T>, "visibleLimit" | "position"> & {
+  browse: CardPickerBrowse;
+  filterKey: string;
+}) {
+  const page = browse.view.page;
+  const total = grid.items.length;
+  const batch = page?.filterKey === filterKey ? page.limit : PICKER_PAGE_SIZE;
+  const limit = batch === "all" ? total : batch;
+  const show = (count: number | "all") => browse.update({ page: { filterKey, limit: count } });
+  return <>
+    <VirtualizedBandoriCardGrid {...grid} visibleLimit={limit} position={browse.position} />
+    <BandoriCardGridActions className="mt-4" remainingCount={total - limit} batchSize={PICKER_PAGE_SIZE}
+      onShowMore={() => show(limit + PICKER_PAGE_SIZE)}
+      onShowAll={() => show("all")} />
+  </>;
 }
 
 function subscribeToDesktopBreakpoint(listener: () => void) {
@@ -195,7 +216,7 @@ function VirtualRows<T>({
         return (
           <div
             key={String(virtualRow.key)}
-            className="absolute left-0 top-0 grid w-full justify-center overflow-visible"
+            className="hhwx-card-grid-row absolute left-0 top-0 grid w-full justify-center overflow-visible"
             style={{
               gap,
               gridTemplateColumns: `repeat(${columns}, ${itemSize}px)`,
@@ -276,6 +297,7 @@ function WindowVirtualizedBandoriCardGrid<T>({
 }
 
 function ElementVirtualizedBandoriCardGrid<T>({
+  position,
   items,
   getKey,
   renderItem,
@@ -314,6 +336,27 @@ function ElementVirtualizedBandoriCardGrid<T>({
     scrollMargin,
     getItemKey: (index) => `row-${index}`,
   });
+
+  useLayoutEffect(() => {
+    const container = scrollElementRef?.current;
+    const grid = elementRef.current;
+    if (!position || !container || !grid || !width) return;
+    // Preserve the first visible card when the number of columns changes between openings.
+    const saved = position.current;
+    if (saved) {
+      container.scrollTop = saved.index === undefined ? saved.top
+        : getScrollMargin(grid, container) + Math.floor(saved.index / columns) * rowHeight + (saved.offset ?? 0);
+    }
+    const remember = () => {
+      if (!grid.clientWidth) return;
+      const top = container.scrollTop;
+      const relative = top - getScrollMargin(grid, container);
+      position.current = relative < 0 ? { top }
+        : { top, index: Math.floor(relative / rowHeight) * columns, offset: relative % rowHeight };
+    };
+    container.addEventListener("scroll", remember, { passive: true });
+    return () => container.removeEventListener("scroll", remember);
+  }, [position, scrollElementRef, elementRef, width, columns, rowHeight]);
 
   return (
     <div ref={elementRef} data-bandori-virtual-grid className={cn("relative w-full overflow-visible", className)}>

@@ -1,5 +1,10 @@
 {
   "collectionTitle": "{name}（{count, number}）",
+  "filterResultCount": {
+    "cards": "{count} 张",
+    "songs": "{count} 首",
+    "charts": "{count} 张"
+  },
   "actions": {
     "retry": "重试",
     "enter": "进入",

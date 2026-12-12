@@ -10,7 +10,7 @@ import {
 } from "@/lib/bandori-builtin-resources";
 import BandoriSearchHelp from "./BandoriSearchHelp";
 import { cn } from "@/lib/utils";
-import { CatalogSearchToolbar, FilterRow, SelectionButton, ServerFilterRow, ToggleAllButton } from "@/components/FilterControls";
+import { type CardPickerFilters, CatalogSearchToolbar, FilterRow, SelectionButton, ServerFilterRow, ToggleAllButton } from "@/components/FilterControls";
 import {
   BANDORI_CARD_ATTRIBUTES,
   BANDORI_CARD_CATALOG_TYPES,
@@ -21,6 +21,7 @@ import {
 import { getBandoriServerCode, type BandoriServer } from "@/lib/bandori-server";
 
 export type BandoriCardFilterControlsProps<TSortBy extends string> = {
+  picker?: CardPickerFilters;
   className?: string;
   filter: BandoriCardFilterState<TSortBy>;
   resultCountLabel: string;
@@ -57,6 +58,7 @@ export default function BandoriCardFilterControls<TSortBy extends string>({ clas
 
 export function BandoriCardFilterContent<TSortBy extends string>({
   className,
+  picker,
   filter,
   resultCountLabel,
   bandOptions,
@@ -81,10 +83,11 @@ export function BandoriCardFilterContent<TSortBy extends string>({
 
   return (
     <div className={className}>
-      <CatalogSearchToolbar query={filter.query} placeholder={t("searchPlaceholder")} searchLabel={t("actions.search")} clearLabel={t("actions.clear")}
+      <CatalogSearchToolbar searchDraft={picker?.search} trailingAction={picker?.toggle}
+        query={filter.query} placeholder={t("searchPlaceholder")} searchLabel={t("actions.search")} clearLabel={t("actions.clear")}
         resultCountLabel={resultCountLabel} help={<BandoriSearchHelp kind="cards" />} onQueryChange={(query) => onFilterChange({ query })} onClear={onClearFilter} />
 
-      <div className="mt-3 space-y-3 sm:mt-4">
+      {(!picker || picker.expanded) && <div className="mt-3 space-y-3 sm:mt-4">
         <ServerFilterRow label={serverLabel} servers={availableServers} selected={filter.servers}
           getCode={getBandoriServerCode} getLabel={(server) => t("serverAvailabilityAria", { server: getBandoriServerCode(server).toUpperCase() })}
           onChange={(servers) => onFilterChange({ servers })} allLabel={allLabel}
@@ -245,7 +248,7 @@ export function BandoriCardFilterContent<TSortBy extends string>({
             {filter.sortDirection === "desc" ? t("sortDirection.desc") : t("sortDirection.asc")}
           </button>
         </FilterRow>
-      </div>
+      </div>}
     </div>
   );
 }

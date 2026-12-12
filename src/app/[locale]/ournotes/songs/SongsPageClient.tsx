@@ -83,7 +83,7 @@ function SongInformation() {
     </div> : null}
     {!ready && !failed ? <LoadingIndicator label={t("states.loading")} className="hhwx-panel min-h-64 border" /> : null}
     {ready && bands.data ? <>
-      <OurNotesSongFilterControls filter={parseOurNotesSongFilter(query, options)} resultCountLabel={t("page.resultCount", { count: results.length })}
+      <OurNotesSongFilterControls filter={parseOurNotesSongFilter(query, options)} resultCountLabel={commonT("filterResultCount.songs", { count: results.length })}
         bands={bands.data} server={server} onFilterChange={update} onClearFilter={() => navigate("")} />
       <div ref={listRef} className="space-y-3" aria-busy={query !== deferredQuery}>
         {results.length === 0 ? <div className="hhwx-panel flex min-h-64 flex-col items-center justify-center gap-3 border text-center text-[var(--theme-color-text-muted)]">
