@@ -67,6 +67,12 @@
   vertical-align: calc((1cap - 1rem) / 2);
   accent-color: var(--theme-color-selection-strong-background);
 }
+.team-builder-checklist .team-builder-card-option {
+  padding-block: .375rem;
+}
+.team-builder-checklist input[type="checkbox"]:focus-visible {
+  outline-offset: 2px;
+}
 .team-builder-summary-row { grid-template-columns: 3.5rem minmax(0, 1fr); column-gap: .5rem; align-items: baseline; }
 .team-builder-summary-row > dd, .team-builder-result dd, .team-builder-result-metrics dd { line-height: 1.5rem; }
 .team-builder-summary-row .flex { align-items: baseline; }
@@ -439,6 +445,10 @@ html:has(.team-builder-card-toolbar > button[aria-expanded]:focus) { overflow-an
 }
 
 @media (pointer: coarse) {
+  .team-builder-checklist .team-builder-card-option {
+    min-height: 2.75rem;
+    align-content: center;
+  }
   .team-builder-parameters, .team-builder-live-group {
     --parameter-row-height: 2.75rem;
     row-gap: 0;

@@ -1014,6 +1014,19 @@
     },
     "scoreControl": {
       "mode": "控分",
+      "checklist": {
+        "title": "建议检查清单",
+        "profile": "已确认档案数据和游戏同步",
+        "areaItems": "已确认区域道具等级设置正确",
+        "characterBonuses": "已确认角色参数加成设置正确",
+        "normalization": "已确认「档案卡牌参数标准化」<phrase>设置符合需求</phrase>",
+        "enabled": "已开启：{settings}",
+        "maxLevelEpisodeTraining": "满等级／满故事／满特训",
+        "maxMasterRank": "{rarity} 星及以下满星光等级",
+        "maxSkillLevel": "{rarity} 星及以下满技能等级",
+        "zeroMasterRankToOne": "星光等级 0 提升至 1",
+        "temporaryCards": "已核对 {count, plural, other {# 张临时卡牌及其参数}}"
+      },
       "skillChordAutoOnly": "<phrase>注意：该谱面只适合自动控分</phrase><phrase>-包含双押中带技能触发的配置</phrase>",
       "chartSuitable": "该谱面适合控分",
       "skillChordUnsuitable": "<phrase>注意：该谱面不适合控分</phrase><phrase>-包含双押中带技能触发的配置</phrase>",

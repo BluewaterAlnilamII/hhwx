@@ -114,6 +114,7 @@ import { materializeBandoriCardsMasterForServerWithJpFallback } from "@/lib/band
 import { useBandoriPreferredServer } from "@/store/useBandoriPreferencesStore";
 import TeamBuilderCardPreferencesPanel from "./CardPreferencesPanel";
 import { TeamResultCard, ResultAreaItems, ResultFact, ResultFormation, ResultHeading, ResultMetrics, SupportBandDetails, formatPointBonus } from "./TeamResultCard";
+import ScoreControlChecklist from "./ScoreControlChecklist";
 import ScoreControlRoute from "./ScoreControlRoute";
 import { type TemporaryCardEditorDialogProps } from "./TemporaryCardEditorDialog";
 import {
@@ -1878,14 +1879,18 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const minLeaderThreshold = parseIntegerMinimum(minLeaderScoreUpPercent);
   const minPowerThreshold = parseIntegerMinimum(minTotalPower);
   const invalidThreshold = minLeaderThreshold === null || minPowerThreshold === null;
-  const [pendingCalculation, setPendingCalculation] = useState<{ clock: SearchPhase; limitSeconds: number } | null>(null);
+  const [pendingCalculation, setPendingCalculation] = useState<{
+    clock: SearchPhase;
+    limitSeconds: number;
+    fromChecklist: boolean;
+  } | null>(null);
   const submitting = pendingCalculation !== null;
   const { root, selectedTab: activeStep, settledTab, selectTab: setActiveStep, isVisible } = useSlidingTabs(STEPS, {
     ready: !loading && !error, allowSwipe: !submitting,
   });
   const [calculationNow, setCalculationNow] = useState(0);
   const [finishedElapsedMs, setFinishedElapsedMs] = useState<number | null>(null);
-  const [lastSetupKey, setLastSetupKey] = useState<string | null>(null);
+  const [lastRun, setLastRun] = useState<{ setupKey: string; isControl: boolean } | null>(null);
   const [lastResult, setResult] = useState<TeamBuilderSearchResponse | null>(null);
   const [lastProgress, setMedleyProgress] = useState<BandoriMedleyFrontendProgressDto | null>(null);
   const [medleyResultInputSnapshot, setMedleyResultInputSnapshot] = useState<MedleyResultInputSnapshot | null>(null);
@@ -2204,7 +2209,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const chartLoadFailed = preloadState.master === "error" || preloadState.chart === "error";
   const profileLoadFailed = preloadState.profile === "error";
   const preloadFailed = chartLoadFailed || profileLoadFailed;
-  const showRun = lastSetupKey === setupKey;
+  const showRun = lastRun?.setupKey === setupKey;
   const result = showRun ? lastResult : null;
   const controlRun = showRun ? lastControlRun : null;
   const medleyProgress = showRun ? lastProgress : null;
@@ -2266,6 +2271,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const allProfiles = useMemo(() => [
     ...data.cloudProfiles.map((profile) => ({
       type: "cloud" as const,
+      kind: profile.kind,
       id: profile.id,
       name: profile.name,
       server: normalizeBandoriServer(profile.server) ?? 0,
@@ -2275,6 +2281,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     })),
     ...data.localProfiles.map((profile) => ({
       type: "local" as const,
+      kind: profile.kind,
       id: profile.id,
       name: profile.name,
       server: normalizeBandoriServer(profile.server) ?? 0,
@@ -2763,6 +2770,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const canCalculate = isPreloadReady && perfectProbability !== null && !(showCoopLiveSettings && averagePowerError)
     && searchDurationSeconds !== null && !(usesTeamThresholds && invalidThreshold)
     && !(isControl && (currentPt === null || targetPt === null || autoRemaining === null));
+  const showChecklist = pendingCalculation?.fromChecklist
+    ?? (isControl && isPreloadReady && !(showRun && lastRun.isControl));
   const displayedResultIsMedley = result !== null && isMedleySearchResponse(result);
   const displayedMedleySongs = useMemo(() => {
     const sourceSongIds = displayedResultIsMedley && medleyResultInputSnapshot
@@ -2835,7 +2844,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       }
       : undefined;
     const requestId = crypto.randomUUID();
-    setLastSetupKey(setupKey);
+    setLastRun({ setupKey, isControl });
     setResult(null);
     setControlRun(null);
     setStopReason(null);
@@ -2848,7 +2857,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     const clock: SearchPhase = scoreControl
       ? { phase: "searching", startedAt: performance.timeOrigin + startedAt }
       : { phase: "preparing" };
-    setPendingCalculation({ clock, limitSeconds: searchDurationSeconds });
+    setPendingCalculation({ clock, limitSeconds: searchDurationSeconds, fromChecklist: showChecklist });
     setCalculationNow(performance.timeOrigin + startedAt);
     setResultLiveBoostCount(liveBoostCount);
     setResultCardServer(selectedProfileCardServer);
@@ -2970,6 +2979,14 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     };
   }
 
+  const calculationProgress = pendingCalculation && (
+    <div role={pendingCalculation.clock.phase === "searching" ? "timer" : "status"} className={`${calculationStatusClassName} bg-[var(--theme-color-panel-background)] tabular-nums text-[var(--theme-color-text-muted)]`}>
+      {pendingCalculation.clock.phase === "searching" ? <>
+        {actionsT("calculating", { elapsed: formatDurationLabel(Math.max(0, Math.floor((calculationNow - pendingCalculation.clock.startedAt) / 1000))) })}
+        {" / "}{formatDurationLabel(pendingCalculation.limitSeconds)}
+      </> : statesT(pendingCalculation.clock.phase === "preparing" ? "preparingData" : "preparingResults")}
+    </div>
+  );
   const isEditingTemporaryCardPersisted = editingTemporaryCard
     ? cardPreferences.temporaryCards.some((card) => card.instanceId === editingTemporaryCard.instanceId)
     : false;
@@ -3295,6 +3312,25 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               onClick={() => selectStep("song")}>{errorsT("invalidPerfectRate")}</button>}
             {showCoopLiveSettings && averagePowerError && <button type="button" className="hhwx-title-link justify-self-center text-sm"
               onClick={() => selectStep("live")}>{averagePowerError}</button>}
+            {isPreloadReady && isControl && calculationNotice && (
+              <p role="status" className={`text-center text-balance text-sm font-semibold ${calculationNotice.color}`}>
+                {calculationNotice.text}
+              </p>
+            )}
+            {/* Use the checklist's space for progress so Stop stays where Calculate was pressed. */}
+            {showChecklist && selectedProfile && selectedProfilePayload && (
+              <div className="relative grid min-w-0">
+                <div className={`grid min-w-0 ${submitting ? "invisible" : ""}`}>
+                  <ScoreControlChecklist
+                    key={selectedProfileCacheKey}
+                    automatic={selectedProfile.kind === "auto"}
+                    syncedAt={selectedProfilePayload.source?.syncedAt}
+                    preferences={cardPreferences}
+                  />
+                </div>
+                {submitting && <div className="absolute inset-0 grid place-items-center">{calculationProgress}</div>}
+              </div>
+            )}
             <button
               type="button"
               onClick={submitting ? () => stopSearch("cancelled") : handleCalculate}
@@ -3318,19 +3354,8 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               <LoadingError onRetry={retryPreparation} className="py-3" />
             ) : isPreloadLoading ? (
               <LoadingIndicator compact label={statesT("preparingData")} className="justify-center py-3" />
-            ) : isPreloadReady && isControl && calculationNotice ? (
-              <p role="status" className={`p-3 text-center text-balance text-sm font-semibold ${calculationNotice.color}`}>
-                {calculationNotice.text}
-              </p>
             ) : null}
-            {pendingCalculation ? (
-              <div role={pendingCalculation.clock.phase === "searching" ? "timer" : "status"} className={`${calculationStatusClassName} bg-[var(--theme-color-panel-background)] tabular-nums text-[var(--theme-color-text-muted)]`}>
-                {pendingCalculation.clock.phase === "searching" ? <>
-                  {actionsT("calculating", { elapsed: formatDurationLabel(Math.max(0, Math.floor((calculationNow - pendingCalculation.clock.startedAt) / 1000))) })}
-                  {" / "}{formatDurationLabel(pendingCalculation.limitSeconds)}
-                </> : statesT(pendingCalculation.clock.phase === "preparing" ? "preparingData" : "preparingResults")}
-              </div>
-            ) : null}
+            {!showChecklist && calculationProgress}
             {showRun && resultError ? <CalculationOutcome tone="danger" elapsed={finishedElapsed}><span>{resultError}</span></CalculationOutcome> : null}
             {showRun && !submitting && stopReason ? (
               <CalculationOutcome tone={stopReason === "incomplete" ? "warning" : "stopped"} elapsed={finishedElapsed}>

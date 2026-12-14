@@ -53,6 +53,11 @@
     outline: 2px solid var(--theme-color-focus-ring);
     outline-offset: -2px;
   }
+
+  /* Reserve space for the toolbar and any pinned rows without changing anchor navigation. */
+  :where(.hhwx-page-content :focus-visible):not(:where(.hhwx-sticky-row[data-docked] *)) {
+    scroll-margin-block-start: calc(var(--focus-inset, var(--site-toolbar-height)) + 4px);
+  }
 }
 
 /*
@@ -107,6 +112,9 @@
     z-index: 30;
   }
   .hhwx-sticky-row > :first-child { position: relative; }
+  .hhwx-sticky-row ~ * {
+    --focus-inset: var(--sticky-row-bottom, calc(var(--site-toolbar-height) + var(--page-tab-height)));
+  }
   .hhwx-sticky-row[data-docked]:not([data-sliding] *) { height: var(--row-height); }
   .hhwx-sticky-row[data-docked]:not([data-sliding] *) > :first-child {
     position: fixed;

@@ -1014,6 +1014,19 @@
     },
     "scoreControl": {
       "mode": "Park",
+      "checklist": {
+        "title": "Suggested checklist",
+        "profile": "I’ve confirmed my profile data is in sync with the game",
+        "areaItems": "My area item levels are correct",
+        "characterBonuses": "My character stat bonuses are set correctly",
+        "normalization": "I’ve checked the owned card parameter <phrase>normalization settings</phrase>",
+        "enabled": "Enabled: {settings}",
+        "maxLevelEpisodeTraining": "max level, all stories and training",
+        "maxMasterRank": "max master rank for {rarity} stars or lower",
+        "maxSkillLevel": "max skill level for {rarity} stars or lower",
+        "zeroMasterRankToOne": "raise master rank 0 to 1",
+        "temporaryCards": "I’ve checked {count, plural, one {the temporary card and its settings} other {the # temporary cards and their settings}}"
+      },
       "skillChordAutoOnly": "Caution: This chart is only suitable for parking with Auto Live. A skill note coincides with another note",
       "chartSuitable": "This chart is suitable for parking",
       "skillChordUnsuitable": "Caution: This chart is unsuitable for parking. A skill note coincides with another note",

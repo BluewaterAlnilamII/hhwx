@@ -89,7 +89,7 @@ export default function SectionSidebarShell({ children, onCloseMobileDrawer }: S
         {sidebarContent}
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div className="hhwx-page-content min-w-0 flex-1">
         <div className={contentWrapperClassName}>{children}</div>
       </div>
 
