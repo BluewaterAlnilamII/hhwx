@@ -14,9 +14,10 @@ const fixture = JSON.parse(await readFile(new URL("./fixtures/bandori-medley-fou
 const musicMaster = Object.fromEntries(Object.entries(fixture.songsById).map(([id, song]) => [
   id, { ...song, bandId: Number(id), tag: id === "2" ? "anime" : "normal", publishedAt: [1000, 1000, 1000, 1000] },
 ]));
-const profile = replaceGameProfileCards(fixture.profilePayload, getGameProfileCards(fixture.profilePayload).slice(0, 6));
+const syncedAt = "2026-01-01T06:23:00Z";
+const profile = replaceGameProfileCards({ ...fixture.profilePayload, source: { syncedAt } }, getGameProfileCards(fixture.profilePayload).slice(0, 6));
 const compressed = await encodeCompressedGameProfilePayload(profile);
-const jpProfile = { ...profile, bestdoriProfile: { ...profile.bestdoriProfile, server: 0 } };
+const jpProfile = { ...profile, source: undefined, bestdoriProfile: { ...profile.bestdoriProfile, server: 0 } };
 const compressedJp = await encodeCompressedGameProfilePayload(jpProfile);
 const user = { id: "12345678-1234-4123-8123-123456789012", email: "fixture@example.invalid",
   aud: "authenticated", role: "authenticated", user_metadata: {}, app_metadata: {} };
@@ -25,8 +26,8 @@ const api = new Map([
   ["/api/account/auth-summary", account], ["/api/account/profile", account],
   ["/api/account/notifications/unread-count", { unreadCount: 0 }],
   ["/api/account/game-profiles", [
-    { id: "fixture", name: "Fixture CN", server: 3, cardCount: 6, updatedAt: "2026-01-01T00:00:00Z" },
-    { id: "fixture-jp", name: "Fixture JP", server: 0, cardCount: 6, updatedAt: "2026-01-01T00:00:00Z" },
+    { id: "fixture", kind: "auto", name: "Fixture CN", server: 3, cardCount: 6, syncedAt, updatedAt: syncedAt },
+    { id: "fixture-jp", kind: "manual", name: "Fixture JP", server: 0, cardCount: 6, updatedAt: "2026-01-01T00:00:00Z" },
   ]],
   ["/api/account/game-profiles/fixture/payload", { compressed }],
   ["/api/account/game-profiles/fixture-jp/payload", { compressed: compressedJp }],
@@ -1232,7 +1233,76 @@ try {
     api.set("/api/bandori/master/cards", sameSkillCards);
     await page.reload();
     await openCalculate();
+    const checklist = panel.getByRole("region", { name: "建议检查清单" });
+    assert.equal(await checklist.count(), 0);
     await controlMode.click();
+    const checks = checklist.getByRole("checkbox");
+    await checklist.getByText(/最后同步：.*:\d\d/).waitFor();
+    assert.equal(await checks.count(), 2);
+    assert.equal(await checklist.getByText(/已开启/).count(), 0);
+    const checklistViewport = page.viewportSize();
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const titleCenter = await checklist.getByRole("heading").evaluate(heading => {
+        const text = document.createRange();
+        text.selectNodeContents(heading);
+        const rect = text.getBoundingClientRect();
+        return rect.x + rect.width / 2;
+      });
+      const button = await submit.boundingBox();
+      assert.ok(Math.abs(titleCenter - button.x - button.width / 2) <= 1, `checklist title centers above Calculate at ${width}px`);
+      assert.ok(await checklist.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    }
+    await page.setViewportSize(checklistViewport);
+    const checkColumn = (await checks.first().boundingBox()).x;
+    await checklist.getByRole("checkbox", { name: "已确认档案数据和游戏同步", exact: true }).press("Space");
+    await checks.last().check();
+    assert.ok(await submit.isDisabled(), "the checklist cannot bypass missing Pt");
+    await currentPt.fill("1");
+    assert.equal(await checklist.getByRole("checkbox", { checked: true }).count(), 2);
+    await openStep("卡牌");
+    const maxSkill = page.getByRole("checkbox", { name: /满技能等级/ });
+    await maxSkill.check();
+    await page.getByRole("combobox", { name: "满技能等级的稀有度上限" }).selectOption("4");
+    await page.getByRole("button", { name: "添加当期卡牌", exact: true }).click();
+    await openCalculate();
+    await checklist.getByText("已开启：4 星及以下满技能等级").waitFor();
+    assert.equal((await checks.last().boundingBox()).x, checkColumn);
+    assert.ok(await checks.first().isChecked());
+    assert.equal(await checks.nth(1).isChecked(), false);
+    await checklist.getByRole("checkbox", { name: /1 张临时卡牌/ }).check();
+    await openStep("卡牌");
+    await page.getByRole("button", { name: "清除所有临时卡牌" }).click();
+    await page.getByRole("combobox", { name: "满技能等级的稀有度上限" }).selectOption("3");
+    await maxSkill.uncheck();
+    await openCalculate();
+    assert.equal(await checks.count(), 2);
+    await checks.last().check();
+    await chooseProfile("Fixture JP");
+    await checklist.waitFor();
+    assert.equal((await checks.first().boundingBox()).x, checkColumn);
+    assert.deepEqual(await checks.evaluateAll(inputs => inputs.map(input => input.labels[0].innerText)), [
+      "已确认区域道具等级设置正确", "已确认角色参数加成设置正确", "已确认「档案卡牌参数标准化」设置符合需求",
+    ]);
+    assert.equal(await checklist.getByRole("checkbox", { checked: true }).count(), 0);
+    await page.setViewportSize({ width: 1280, height: 248 });
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await checks.last().focus();
+    const tabBottom = await persistentHeader.evaluate(el => el.getBoundingClientRect().bottom);
+    assert.ok((await checks.first().boundingBox()).y < tabBottom, "the first checkbox starts behind the pinned tabs");
+    for (const [key, index] of [["Shift+Tab", 1], ["Shift+Tab", 0], ["Tab", 1], ["Tab", 2]]) {
+      await page.keyboard.press(key);
+      const check = checks.nth(index);
+      assert.ok(await check.evaluate(el => el === document.activeElement));
+      const box = await check.boundingBox();
+      assert.ok(box.y >= tabBottom && box.y + box.height <= 248, `${key} reveals checkbox ${index + 1}`);
+    }
+    await page.setViewportSize(checklistViewport);
+    await checks.first().check();
+    assert.equal(await checks.nth(1).isChecked(), false);
+    await chooseProfile("Fixture CN");
+    await checklist.waitFor();
+    assert.equal(await checklist.getByRole("checkbox", { checked: true }).count(), 0);
     assert.equal(await targetPt.getAttribute("aria-invalid"), null);
     assert.equal(await submit.isDisabled(), true);
     await currentPt.fill("6500000");
@@ -1364,6 +1434,7 @@ try {
       const button = await submit.elementHandle();
       const idle = await submit.evaluate(actionBounds);
       const pendingWasm = await startWithWasmPaused();
+      assert.equal(await checklist.count(), 0, "checks are hidden during calculation");
       assert.ok(await stopButton.evaluate((el, original) => el === original, button));
       assert.deepEqual(await stopButton.evaluate(actionBounds), idle);
       assert.equal(await stopButton.locator("svg:visible").count(), 1);
@@ -1411,10 +1482,15 @@ try {
     }
     await page.clock.install();
     await stopBeforeWasmLoads(() => stopButton.click(), "已停止", "0:30");
+    assert.equal(await checklist.count(), 0, "a stopped Park calculation has already used the checklist");
     await page.getByRole("button", { name: "最大化", exact: true }).click();
     await power.fill("");
     await limit.fill("17");
     await stopBeforeWasmLoads(() => stopButton.click(), "已停止", "0:17");
+    await controlMode.click();
+    await checklist.waitFor();
+    assert.ok(await panel.getByRole("status").filter({ hasText: "已停止" }).isVisible());
+    await page.getByRole("button", { name: "最大化", exact: true }).click();
     const failedWasm = await startWithWasmPaused();
     await expectConfigurationLocked(true);
     await failedWasm.fulfill({ contentType: "application/wasm", body: "invalid test module" });
@@ -1422,6 +1498,8 @@ try {
     await expectConfigurationLocked(false);
     await power.fill("9007199254740992");
     await controlMode.click();
+    await checklist.waitFor();
+    assert.ok(await panel.getByRole("alert").getByText("计算失败", { exact: true }).isVisible());
     await stopBeforeWasmLoads(() => page.clock.fastForward(28_000), "本次搜索尚未找到路线", "0:30");
     await approachBoost.check();
     await page.getByText("本次搜索尚未找到路线", { exact: true }).waitFor();
@@ -2218,13 +2296,12 @@ try {
       await page.getByRole("radio").and(page.locator(`[title^="${level} "]`)).click();
       await openCalculate();
       await targetPt.fill("0");
-      let preparingGap;
       if (level === "Normal") {
         const preparing = panel.getByRole("status").filter({ hasText: "正在准备计算数据" });
         await preparing.waitFor();
         const preparingButton = await page.getByRole("button", { name: "准备数据中", exact: true }).boundingBox();
-        preparingGap = (await preparing.boundingBox()).y - (preparingButton.y + preparingButton.height);
-        assert.ok(preparingGap >= 0);
+        assert.ok((await preparing.boundingBox()).y >= preparingButton.y + preparingButton.height);
+        assert.equal(await checklist.count(), 0);
         assert.equal(await warning.count(), 0);
         normalChart.resolve();
       }
@@ -2233,9 +2310,12 @@ try {
         await warning.filter({ hasText: `注意：该谱面${text}-包含双押中带技能触发的配置` }).waitFor();
         assert.equal(await warning.count(), 1);
         colors.push(await warning.evaluate(el => getComputedStyle(el).color));
+        const [noticeBox, checklistBox, buttonBox] = await Promise.all([warning, checklist, submit].map(el => el.boundingBox()));
+        assert.ok(noticeBox.y + noticeBox.height <= checklistBox.y);
+        assert.ok(checklistBox.y + checklistBox.height <= buttonBox.y);
+        assert.equal(await checklist.getByRole("checkbox", { checked: true }).count(), 0);
+        assert.ok(await submit.isEnabled(), "the checklist is optional");
         if (level === "Normal") {
-          const buttonBox = await submit.boundingBox();
-          assert.equal((await warning.boundingBox()).y - (buttonBox.y + buttonBox.height), preparingGap);
           for (const eventId of ["2", "5"]) {
             await chooseEvent(eventId);
             await warning.filter({ hasText: "该谱面不适合控分" }).waitFor();
@@ -2249,6 +2329,7 @@ try {
         }
         await submit.click();
         await page.getByText("已达到目标 Pt", { exact: true }).waitFor();
+        assert.equal(await checklist.count(), 0);
         await page.getByRole("button", { name: "最大化", exact: true }).click();
         assert.equal(await warning.count(), 0);
         await controlMode.click();

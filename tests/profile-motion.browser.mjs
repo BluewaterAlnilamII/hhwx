@@ -554,6 +554,22 @@ try {
       await page.keyboard.press("Escape");
       await menu.waitFor({state:"detached"});
       await page.waitForFunction(el => document.activeElement === el, await more.elementHandle());
+      // Reverse navigation must clear both the profile tabs and the pinned collection title.
+      await page.setViewportSize({ width, height: 360 });
+      const actions = page.locator("li[data-song] [aria-haspopup=dialog]");
+      await actions.last().focus();
+      await page.keyboard.press("End");
+      const heading = page.locator("[data-collection=songs] [data-collection-heading]");
+      await page.waitForFunction(el => el.getBoundingClientRect().top ===
+        document.querySelector(".hhwx-page-tabs").getBoundingClientRect().bottom, await heading.elementHandle());
+      for (let i = (await actions.count()) - 2; i >= 0; i--) {
+        await page.keyboard.press("Shift+Tab");
+        const action = actions.nth(i);
+        assert.ok(await action.evaluate(el => el === document.activeElement));
+        assert.ok((await action.boundingBox()).y >= await heading.evaluate(el => el.getBoundingClientRect().bottom),
+          `song ${i + 1} clears the collection title`);
+      }
+      await page.setViewportSize({ width, height });
       const fifthSong = page.locator("li[data-song]").nth(4);
       const songActions = fifthSong.locator("[aria-haspopup=dialog]");
       await fifthSong.evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
