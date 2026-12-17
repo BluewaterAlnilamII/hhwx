@@ -218,7 +218,8 @@ function referenceRanking(input, settings) {
     const support = referenceSupport(input, ids);
     return scored.variants.filter(v => v.power >= input.minTotalPower
       && leaderStrength(skills[ids.indexOf(v.members[2])]) >= input.minLeaderScoreUpPercent).map(variant => {
-      const points = settings.eventType === "challenge" && settings.liveType === "challenge"
+      const points = ["versus", "festival"].includes(settings.eventType) ? null
+        : settings.eventType === "challenge" && settings.liveType === "challenge"
         ? calculateChallengeLiveEventPointBase(variant.average, settings)
         : calculateEventPointBeforeMultiplier(variant.average, variant.roomScore ?? null, bonus, settings, support.power);
       return { ...variant, bonus, support, points,
@@ -398,9 +399,9 @@ test("cooperative expected and peak formations, room scores and tied probabiliti
   assert.deepEqual(tied.peakPlayerFormation, [0, 1, 2, 3, 4]);
 });
 
-// Explicit page-legal combinations; festival intentionally uses the self-team versus live type.
+// Both ranked events offer their room and the solo Free Live.
 const legalModes = Object.entries({ none: ["free", "multi"], story: ["free", "multi"], challenge: ["free", "multi", "challenge"],
-  versus: ["versus"], live_try: ["free", "multi"], mission_live: ["free", "multi"], festival: ["versus"] })
+  versus: ["versus", "free"], live_try: ["free", "multi"], mission_live: ["free", "multi"], festival: ["versus", "free"] })
   .flatMap(([eventType, lives]) => lives.map(liveType => ({ eventType, liveType })));
 
 function eventSource(settings) {
@@ -445,6 +446,10 @@ function assertPointOptions(score, base, settings) {
     const point = eventFormula === 2 ? 3250 + Math.floor(score / 450)
       : 1000 + tieredPoints(score, 300, [2100000, 2250000, 2500000, Infinity]);
     [200, 400, 800, 1600].forEach((challengeCpCost, i) => add(`cp-${challengeCpCost}`, point, 2 ** i, { challengeCpCost }));
+  } else if (liveType === "free" && (eventType === "versus" || eventType === "festival")) {
+    mode = "liveBoost"; defaultKey = `liveBoost-${settings.liveBoostCount}`;
+    const point = eventType === "versus" ? 100 + Math.floor(score / 9750) : 80 + Math.floor(score / 14000);
+    [1, 5, 10, 15].forEach((multiplier, liveBoostCount) => add(`liveBoost-${liveBoostCount}`, point, multiplier, { liveBoostCount }));
   } else if (eventType === "versus" || eventType === "festival") {
     mode = eventType;
     defaultKey = `liveBoost-${settings.liveBoostCount}-${eventType === "festival" ? "win-" : ""}rank-1`;
@@ -465,8 +470,8 @@ function assertPointOptions(score, base, settings) {
   assert.deepEqual(actual, { mode, defaultKey, options: expected });
 }
 
-test("all 13 legal event/live modes and both targets match exhaustive search for formulas 0/1/2", () => {
-  assert.equal(legalModes.length, 13);
+test("all 15 legal event/live modes and both targets match exhaustive search for formulas 0/1/2", () => {
+  assert.equal(legalModes.length, 15);
   let cases = 0, targetChanges = 0;
   for (const mode of legalModes) for (const eventFormula of [0, 1, 2]) {
     const winners = [];
@@ -489,7 +494,7 @@ test("all 13 legal event/live modes and both targets match exhaustive search for
         assert.equal(input.supportPowers[i], 3 * Math.trunc(Math.fround(raw * supportMultiplier)));
       }
       assert.equal(input.otherSkills !== null, mode.liveType === "multi");
-      assert.deepEqual(input.fever, input.song.notes.map(n => (mode.liveType === "multi" || mode.eventType === "festival") && n.noteId >= 20 && n.noteId <= 42));
+      assert.deepEqual(input.fever, input.song.notes.map(n => (mode.liveType === "multi" || (mode.eventType === "festival" && mode.liveType === "versus")) && n.noteId >= 20 && n.noteId <= 42));
       assert.equal(input.missionSupport, mode.eventType === "mission_live" && target === "eventPoint");
       const reference = referenceSearch(input, settings), { outcome, details } = run(input);
       const best = outcome.best, label = `${mode.eventType}/${mode.liveType}/${eventFormula}/${target}`;
@@ -510,7 +515,7 @@ test("all 13 legal event/live modes and both targets match exhaustive search for
     }
     if (winners[0] !== winners[1]) targetChanges++;
   }
-  assert.equal(cases, 78);
+  assert.equal(cases, 90);
   assert.ok(targetChanges > 0, "the matrix must exercise a real score versus Pt team tradeoff");
 });
 

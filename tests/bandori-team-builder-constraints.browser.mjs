@@ -36,6 +36,7 @@ const api = new Map([
     limitBreaks: [1, 2, 3, 4, 5].map(rarity => ({ rarity, rank: 0, percent: 0 })),
     startAt: ["1740000000000", null, null, "1740000000000"], endAt: ["1740600000000", null, null, "1740600000000"] },
     2: { eventType: "versus", eventName: ["Fixture VS", "Fixture VS", "Fixture VS", "Fixture VS"],
+      attributes: [{ attribute: "powerful", percent: 50 }],
       startAt: ["1735000000000", null, null, "1735000000000"], endAt: ["1735600000000", null, null, "1735600000000"] },
     3: { eventType: "live_try", eventName: ["Fixture Goals", "Fixture Goals", "Fixture Goals", "Fixture Goals"],
       startAt: ["1734000000000", null, null, "1734000000000"], endAt: ["1734600000000", null, null, "1734600000000"] },
@@ -48,6 +49,7 @@ const api = new Map([
     8: { eventType: "mission_live", eventName: ["Mission","Mission","Mission","Mission"],
       startAt: ["1730000000000",null,null,"1730000000000"], endAt: ["1730600000000",null,null,"1730600000000"] },
     5: { eventType: "festival", eventName: ["Festival", "Festival", "Festival", "Festival"],
+      attributes: [{ attribute: "powerful", percent: 50 }],
       startAt: ["1732000000000", null, null, "1732000000000"], endAt: ["1732600000000", null, null, "1732600000000"] } }],
   ["/api/bandori/master/music", musicMaster],
   ["/api/bandori/master/cards", fixture.cardsById],
@@ -128,11 +130,13 @@ try {
         const observe = ({ data }) => {
           if (data.requestId === message.requestId && data.type === "search") {
             observation.status = data.ok ? data.result.status : "error";
-            if (data.ok && data.result.kind === "single" && message.event.eventType === "challenge" && message.live.type === "free") {
+            if (data.ok && data.result.kind === "single" && ["challenge","versus","festival"].includes(message.event.eventType) && message.live.type === "free") {
               const top = data.result.results[0];
               if (top) observation.freeSettlement = { score: top.averageScore, points: top.eventPointOptions.options.find(o => o.liveBoostCount === 0).eventPoint };
             }
             if (data.ok && data.result.kind === "scoreControl") {
+              const first = data.result.segments[0];
+              if (first?.normalScore) observation.scores = { normal: first.normalScore, event: first.modelScore };
               observation.autoUsed = data.result.autoUsed;
               observation.legs = data.result.segments.map(s => ({mode:s.playMode, boost:s.boost, phase:s.phase, plays:s.plays, totalPower:s.totalPower, pointBonusRate:s.pointBonusRate}));
               observation.modes = data.result.segments.map(segment => segment.playMode);
@@ -187,6 +191,9 @@ try {
   }
   function waitForStep() {
     return page.locator("main.team-builder [data-tab-panels][data-sliding]").waitFor({state:"detached"});
+  }
+  function waitForLayout() {
+    return page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   }
   async function openStep(name) {
     await page.getByRole("tab", {name,exact:true}).click();
@@ -752,8 +759,12 @@ try {
         }
         // Measure the panels' normal-flow seam before either bar is pinned.
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-        const header = await persistentHeader.boundingBox();
-        const body = await content.boundingBox();
+        await waitForLayout();
+        // Read both sides in one frame so a scroll update cannot pin just one of them.
+        const { header, body } = await content.evaluate(el => ({
+          header: el.closest("main.team-builder").querySelector("header").getBoundingClientRect().toJSON(),
+          body: el.getBoundingClientRect().toJSON(),
+        }));
         if (name === "卡牌") {
           const labels = content.locator(".team-builder-card-option");
           assert.equal(await labels.count(), 4);
@@ -1748,8 +1759,14 @@ try {
       await openStep("演出");
       const selected = liveTypes.getByRole("button", { name, exact: true, pressed: true });
       await selected.click();
-      assert.equal(await liveTypes.getByRole("button").count(), 1);
-      assert.equal(await selected.locator("..").evaluate(frame => getComputedStyle(frame).borderTopWidth), "1px");
+      if (id === "4") {
+        assert.equal(await liveTypes.getByRole("button").count(), 1);
+        assert.equal(await selected.locator("..").evaluate(frame => getComputedStyle(frame).borderTopWidth), "1px");
+      } else {
+        await checkLiveTypeLayout(2);
+        assert.deepEqual(await liveTypes.getByRole("button").allTextContents(), ["自由演出", name]);
+        await liveTypes.getByRole("button", { name:"自由演出", pressed:false }).waitFor();
+      }
     }
     await chooseEvent("1");
     await openStep("演出");
@@ -2217,6 +2234,51 @@ try {
     await targetPt.fill(String(120 + Math.floor(score / 15_000)));
     await submit.click();
     await expectStepLabels("任务活动", "自由演出");
+    for (const [id, label, base, divisor] of [["2","竞演活动",100,9750], ["5","团队FES活动",80,14000]]) {
+      await chooseEvent(id);
+      await openStep("演出");
+      await liveTypes.getByRole("button", { name:"自由演出", exact:true }).click();
+      await openCalculate();
+      await maximizeMode.click();
+      await submit.click();
+      await resultHeading.waitFor();
+      const free = await page.evaluate(() => window.searches.at(-1).freeSettlement);
+      assert.equal(free.points, base + Math.floor(free.score / divisor));
+      assert.equal(await page.getByRole("button", {name:"#5",exact:true}).count(), 0);
+      await controlMode.click();
+      await autoRemaining.fill("0");
+      assert.equal(await page.getByText("结算时排名", {exact:true}).count(), 0);
+      assert.equal(await page.getByRole("group", {name:"结算条件", exact:true}).count(), 0);
+      assert.equal(await page.getByText("进入公共房间后断网演出", {exact:true}).count(), 0);
+      await currentPt.fill("0");
+      await targetPt.fill(String(free.points));
+      await submit.click();
+      await page.getByText("无法组成五名不同角色的同技能、同等级队伍", {exact:true}).waitFor();
+      const observed = await page.evaluate(() => window.searches.at(-1));
+      assert.equal(observed.scoreControl.versusPlacement, undefined);
+      assert.equal(observed.status, "noEligibleTeam");
+      assert.deepEqual(observed.legs, []);
+      const result = page.getByRole("region", {name:"控分路线"});
+      await autoRemaining.fill("1");
+      await targetPt.fill("1");
+      await submit.click();
+      const autoPt = await minimumPt();
+      await targetPt.fill(String(autoPt));
+      await submit.click();
+      await expectLeg("AUTO", 1, autoPt);
+      await expectStepLabels(label, "自由演出");
+      const auto = await page.evaluate(() => window.searches.at(-1));
+      assert.equal(autoPt, base + Math.floor(auto.scores.event / divisor));
+      assert.equal(auto.autoUsed, 1);
+      const { modelScore, window: range } = auto.scores.normal;
+      assert.ok(modelScore < auto.scores.event);
+      assert.ok(range[0] <= modelScore && modelScore <= range[1]);
+      await result.getByText("需要分数范围", {exact:true}).locator("..")
+        .getByText(range.map(n => n.toLocaleString("zh-CN")).join("～"),{exact:true}).waitFor();
+      await result.getByText("期望分 · 自动演出", {exact:true}).locator("..")
+        .getByText(auto.scores.normal.modelScore.toLocaleString("zh-CN"),{exact:true}).waitFor();
+      await autoRemaining.fill("0");
+    }
     api.set("/api/account/game-profiles/fixture/payload", { compressed });
     await page.reload();
     await chooseEvent("8");
@@ -2318,6 +2380,14 @@ try {
         if (level === "Normal") {
           for (const eventId of ["2", "5"]) {
             await chooseEvent(eventId);
+            await openStep("演出");
+            await liveTypes.getByRole("button", { name:"自由演出", exact:true }).click();
+            await openCalculate();
+            await warning.filter({ hasText: "该谱面只适合自动控分" }).waitFor();
+            await autoRemaining.waitFor();
+            await openStep("演出");
+            await liveTypes.getByRole("button", { name:eventId === "2" ? "竞演演出" : "团队演出", exact:true }).click();
+            await openCalculate();
             await warning.filter({ hasText: "该谱面不适合控分" }).waitFor();
             rankedColors.push(await warning.evaluate(el => getComputedStyle(el).color));
             assert.equal(await autoRemaining.count(), 0);
@@ -2739,9 +2809,11 @@ try {
       await openStep("卡牌");
       for (const [oldWidth, oldHeight, width, height] of [[390,600,390,860], [1440,640,1440,960], [390,600,740,900]]) {
         await page.setViewportSize({width:oldWidth, height:oldHeight});
+        await waitForLayout();
         await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
         await openStep("歌曲");
         await page.setViewportSize({width, height});
+        await waitForLayout();
         const preview = await tapPreview(cardTab);
         const landed = await cardPanel.evaluate(el => el.getBoundingClientRect().top);
         assert.ok(Math.abs(preview.at(-1).top - landed) <= 1, `the ${width}px preview shows the reachable reading position`);

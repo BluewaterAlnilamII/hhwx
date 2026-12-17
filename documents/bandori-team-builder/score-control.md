@@ -6,7 +6,7 @@ To park at an exact event Pt total, select **Park** in a supported event. Enter 
 
 ## Page and mode selection
 
-Select the event and Live type before choosing a calculation mode. Story, Live Goals, Challenge and Mission events support parking in Free Live. VS, Team Live Festival and Medley use their own scoring rules. Multi Live and CP-spending Challenge Live use Maximize. Selecting **Park** there opens a notice explaining the Free Live requirement. Dismissing the notice returns to the current calculation settings. Returning to an eligible Live restores the mode selected in the current session.
+Select the event and Live type before choosing a calculation mode. Story, Live Goals, Challenge and Mission events support parking in Free Live. VS and Team Live Festival support both their rooms and Free Live. Medley uses its first song. Multi Live and CP-spending Challenge Live use Maximize. Selecting **Park** there opens a notice explaining the Free Live requirement. Dismissing the notice returns to the current calculation settings. Returning to an eligible Live restores the mode selected in the current session.
 
 | Team builder tab | Before the Park mode redesign | Current behavior |
 | --- | --- | --- |
@@ -41,11 +41,26 @@ The cutoffs and their inclusive boundaries were verified against Bestdori's team
 
 ## Supported plays and scoring
 
-For Free LIVE and the first song of a Free Medley, remaining Auto Lives default to 10. Enter the number of uses available for this route, from 0 to 100. Both phases share this allowance. Each Auto Live costs one use regardless of Boosts. Previews and replanning leave the input available to edit. A zero balance, VS Live or Team Live Festival gives a manual-only route. Follow the playing method shown on each segment. The [Auto Live requirements](score-control-requirements.md#in-game-auto-live-additional-requirements) cover regional scoring and the daily allowance.
+For Free LIVE and the first song of a Free Medley, remaining Auto Lives default to 10. Enter the number of uses available for this route, from 0 to 100. Both phases share this allowance. Each Auto Live costs one use regardless of Boosts. Previews and replanning leave the input available to edit. A zero balance or a VS or Festival room limits the route to manual play. Follow the playing method shown on each segment. The [Auto Live requirements](score-control-requirements.md#in-game-auto-live-additional-requirements) cover regional scoring and the daily allowance.
 
-Story, LIVE Goals, Challenge and Mission events use Free LIVE. Challenge covers the plays that earn CP. Mission support is selected again for each main team. VS settlement placement defaults to fourth and can be set to fifth for every play in the route. The two older formulas add 37 or 30 placement Pt respectively, and the newer formula adds 123 or 100, before Boosts. Use fourth when a partner in a two-player room stays at zero or disconnects at the start. Each of the player's five skills activates once, the leader activates again, and FEVER is disabled. The regional event start date selects the historical Pt formula.
+**Free Live during VS and Team Live Festival** supports manual and AUTO play. The Live tab defaults to the corresponding room. These two events share a saved Live choice independent of other events. Free Live has no placement, win/loss or FEVER condition. Member bonuses increase power. Convert the event score to Pt once and multiply by 1, 5, 10 or 15 for zero through three Boosts. The calculator uses the following Free Live formulas across event dates.
 
-For Team Live Festival (5v5), each play assumes a team loss and fifth place within your team. Your own five members supply the skills, and event bonuses increase team power. All parking routes assume FEVER stays inactive, so prevent FEVER in the Festival room. The modern zero-Boost yield is 150 plus the personal song score divided by 6,500 and rounded down. The older rule adds 60 to the Festival-specific tiered score contribution. The Boost multiplier applies to the entire sum.
+| Free Live event | Zero-Boost Pt | Evidence |
+| --- | --- | --- |
+| VS | `100 + floor(event score / 9,750)` | Two CN results gave 136 Pt at 358,158 and 256 Pt at 1,525,763 |
+| Team Live Festival (5v5) | `80 + floor(event score / 14,000)` | Two CN results gave 80 + 120 = 200 Pt at 1,681,724 on *Brand new Pastel Road!* and 80 + 32 = 112 Pt at 452,390 on *Talk to My Tone* |
+
+Maximize ranks teams and displays scores in event score units. Park calculates Pt from event scores and displays the normal score for both the expectation and the required range.
+
+**Manual play** uses the selected PERFECT rate. Before grouping cards by skill, the planner restricts the manual pool to cards with three zero event stat increments (`eventParameter`). Master rank settings can affect eligibility. With five eligible cards, each note has the same normal and event score. The entire Pt bin is available and contains the predicted score.
+
+In CN 10.1.3, `ReflectOneFrameData` calls `calcAddScore` separately for each score. Each note truncates after combo multiplication and again after skill multiplication. In a [synthetic regression](../../tests/bandori-score-control.test.mjs), swapping PERFECT and GREAT at combo 20 and 21 leaves both normal scores at 420,351 while the event scores are 536,248 and 536,250. They earn 154 and 155 VS Pt.
+
+**AUTO** keeps all otherwise eligible cards. The model scores the same chart, formation, items, skill windows and server factor twice to obtain normal score N and event score E. The [display calculation](../../crates/bandori-medley-search/src/score_control_normal.rs) shifts the inclusive event score bin `[L, U]` by the fixed difference `D = E − N`. The normal score range is `[max(0, L − D), U − D]`. It always contains N because E is in the event bin. This shows the margins to the two Pt boundaries for this AUTO setup only. It does not predict other setups or filter candidate teams. The separate question of server-side AUTO adjustments requires in-game AUTO results.
+
+Story, LIVE Goals, Challenge and Mission events use Free LIVE. Challenge covers the plays that earn CP. Mission support is selected again for each main team. VS room placement defaults to fourth and can be set to fifth for every play in the route. The two older formulas add 37 or 30 placement Pt respectively, and the newer formula adds 123 or 100, before Boosts. Use fourth when a partner in a two-player room stays at zero or disconnects at the start. Each of the player's five skills activates once, the leader activates again, and FEVER is disabled. The regional event start date selects the historical Pt formula.
+
+In a Team Live Festival (5v5) room, each play assumes a team loss and fifth place within your team. Your own five members supply the skills, and event bonuses increase team power. All parking routes assume FEVER stays inactive, so prevent FEVER in the Festival room. The modern zero-Boost yield is 150 plus the personal song score divided by 6,500 and rounded down. The older rule adds 60 to the Festival-specific tiered score contribution. The Boost multiplier applies to the entire sum.
 
 To park in Medley, place the selected chart first in a Free Medley. Clear it, then choose **Quit Live** at intermission. Each play uses the first team's five cards and the first chart. Manual scoring starts at zero combo and uses the Medley combo and skill rules. Event bonuses increase member power. A play earns `(30 + floor(first song score / 18,500)) × Boost multiplier`. Zero, one, two and three Boosts multiply by 1, 5, 10 and 15. For example, a score of 175,410 earns 39 Pt at zero Boosts or 585 Pt at three Boosts. Disable any optional CN Fever stamp bonuses. [Settlement rules and evidence](score-control-requirements.md#settling-a-medley-after-the-first-song)
 
@@ -59,7 +74,7 @@ Once the data is ready in Park mode, the Suggested checklist appears above Calcu
 
 For automatic profiles, the checklist shows the last sync time of the profile data used for this calculation so you can compare it with the game. For manual profiles, it lists area item levels first, then character stat bonuses. Both profile types include a reminder to check owned card parameter normalization, with details only for enabled settings. If you added temporary cards, the checklist also reminds you to check those cards and their parameters.
 
-In events that support Auto Live, the notice uses the theme’s warning color (orange) to recommend Auto Live when a skill-trigger note coincides with another scoring note. VS Live and Team FES require manual play, so any such chord shows the red notice that the chart is unsuitable for parking. A skill note paired with an ordinary hold release (without a flick or direction) also shows the red notice in every event. Charts without simultaneous skill notes show no notice. Either notice allows route planning to proceed. Medley checks only the first song.
+In modes that support Auto Live, the notice uses the theme’s warning color (orange) to recommend Auto Live when a skill-trigger note coincides with another scoring note. VS and Team FES rooms require manual play, so any such chord shows the red notice that the chart is unsuitable for parking. A skill note paired with an ordinary hold release (without a flick or direction) also shows the red notice in every event. Charts without simultaneous skill notes show no notice. Either notice allows route planning to proceed. Medley checks only the first song.
 
 The Song tab reserves space below the difficulty selector for the current chart's assessment, regardless of the calculation target. It uses the same notices and colors. A checked chart without simultaneous skill notes shows a green check and “This chart is suitable for parking”. The space stays empty while the check is pending or if the chart cannot be read. In Medley the Song tab assesses the slot being edited, while Park uses the first slot.
 
@@ -97,6 +112,32 @@ npm run accept:score-control:real -- temp/score-control-fixtures/2026-11-27 temp
 The pinned pack contains ten CN profiles with 298 to 1,946 cards. The runner passes the full roster and only the handoff team, card filter or target required by the case. It independently re-scores the returned teams with the original single-song entry and checks windows, mission support, boost multipliers, cumulative Pt and actual changes. Additional inputs cover seeded draws of teams and gear, difficult small gaps, a gap approaching ten billion Pt, and cancellation. The report identifies the pack and WASM by digest and includes the runtime and timings from local profile normalization through the returned result. This timing excludes network downloads and rendering.
 
 The browser check exercises the Park mode button, starting and cancelling a search, planning again after editing current Pt, and displaying the route. [Browser check](../../tests/bandori-team-builder-constraints.browser.mjs)
+
+### Free Live with the manual card restriction on 2026-12-16
+
+WASM `c3ca5536` from local changes on `f73f3a15` used P10 from CN pack `bd3174a8` (1,946 cards), VS event 326 and song 595 EXPERT at 100% PERFECT. Both Boost permissions were enabled. The pack has no Festival event, so the Festival simulation kept these cards and bonuses and changed only the Pt base and divisor. Each row covers 20 targets from 0 Pt with a 5.2 s search limit per run.
+
+| Settlement | AUTO allowance | Targets reached | Manual segments | AUTO segments | AUTO segments with power bonuses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| VS | 0 | 20/20 | 31 | 0 | 0 |
+| VS | 10 | 20/20 | 0 | 35 | 21 |
+| Festival simulation | 0 | 20/20 | 35 | 0 | 0 |
+| Festival simulation | 10 | 20/20 | 0 | 38 | 29 |
+
+The targets were 293, 310, 321, 349, 377, 400, 456, 500, 732, 987, 1,001, 1,080, 1,234, 1,705, 2,000, 2,500, 3,000, 4,444, 5,000 and 10,000 Pt. All 139 segments matched the per-play and cumulative Pt checks and had a range containing the expected normal score. Every manual card had zero event increments. The fixed-team single-song solver reproduced all 66 manual scores. The independent per-note reference reproduced both scores for all 73 AUTO segments. The [small-roster tests](../../tests/bandori-score-control.test.mjs) also exercise mixed routes, shared formations and separate boosted peaks.
+
+### Earlier VS and Team Live Festival Free Live check on 2026-12-16
+
+Before the manual card restriction, local changes on `f73f3a15` produced WASM `d6d1c9ae`. The offline check used P10 (1,946 cards) from anonymized CN pack `bd3174a8`, song 595 EXPERT, 100% PERFECT, a target of 10,000 Pt from zero and both Boost permissions enabled. VS used event 326. The pack lacks a Festival event, so the Festival simulation changed only the base and divisor, holding the chart and card bonuses fixed.
+
+| Settlement | AUTO allowance | Plays | AUTO plays | Boosts | Changes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| VS | 0 | 4 | 0 | 4 | 1 |
+| VS | 10 | 7 | 7 | 7 | 1 |
+| Festival simulation | 0 | 7 | 0 | 5 | 1 |
+| Festival simulation | 10 | 10 | 10 | 9 | 1 |
+
+All 13 segments matched fixed-team single-song scoring for manual plays and the per-note reference for AUTO, with and without event bonuses. Per-play and cumulative Pt matched throughout, and every normal expectation fell in its displayed range. This offline check does not verify server settlements.
 
 ### Comparing 10 and 100 AUTO uses on 2026-11-29
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { numericInputProps, parseIntegerMinimum } from "../src/lib/bandori-numeric-input.ts";
-import { scoreControlLiveType, supportsScoreControl } from "../src/lib/bandori/team-builder/score-control.ts";
+import { supportsScoreControlLive } from "../src/lib/bandori/team-builder/score-control.ts";
 import { nextAutoReset } from "../src/app/[locale]/bandori/teambuilder/useAutoAllowance.ts";
 
 // Execute the page's storage boundary without mounting the authenticated UI.
@@ -200,32 +200,44 @@ test("invalid, unavailable, or absent profile storage does not block selection",
 test("delayed event data and forced modes preserve the manually selected live type", () => {
   const storage = createStorage(), preferences = loadPreferences(storage);
   let preferredLiveType;
+  let rankedLiveType = "versus";
+  const ranked = type => type === "versus" || type === "festival";
+  const currentLive = selectedEventType => panelValue("liveType", {
+    ...preferences, preferredLiveType, selectedEventType, rankedEvent: ranked(selectedEventType), rankedLiveType,
+  });
   const chooseFor = eventType => panelValue("updateLiveType", {
     ...preferences, availableLiveTypes: preferences.allowedLiveTypes(eventType),
+    rankedEvent: ranked(eventType), setRankedLiveType: value => { rankedLiveType = value; },
     setPreferredLiveType: (value) => { preferredLiveType = value; },
   });
   const choose = chooseFor("challenge");
   choose("challenge");
+  for (const eventType of ["versus", "festival"]) {
+    assert.deepEqual([...preferences.allowedLiveTypes(eventType)], ["free", "versus"]);
+    assert.equal(currentLive(eventType), "versus");
+  }
   for (const eventType of ["medley", "versus", "festival"]) {
-    chooseFor(eventType)(preferences.resolveLiveType(preferredLiveType, eventType));
+    chooseFor(eventType)(currentLive(eventType));
     assert.equal(preferredLiveType, "challenge");
     assert.equal(loadPreferences(storage).read().liveType, "challenge");
   }
-  assert.deepEqual(["none", "challenge", "medley", "story", "challenge"].map((selectedEventType) => (
-    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl: false })
-  )), ["multi", "challenge", "free", "multi", "challenge"]);
+  assert.deepEqual(["none", "challenge", "medley", "story", "challenge"].map(currentLive), ["multi", "challenge", "free", "multi", "challenge"]);
   for (const [selectedEventType, expectedLive, available] of [
     ["challenge", "challenge", false], ["story", "multi", false], ["versus", "versus", true], ["festival", "versus", true],
   ]) {
-    const liveType = panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl:true });
+    const liveType = currentLive(selectedEventType);
     assert.equal(liveType, expectedLive);
-    assert.equal(panelValue("controlAvailable", { controlEvent:supportsScoreControl(selectedEventType), selectedEventType, liveType, scoreControlLiveType }), available);
+    assert.equal(panelValue("controlAvailable", { selectedEventType, liveType, supportsScoreControlLive }), available);
   }
   assert.equal(loadPreferences(storage).read().liveType, "challenge");
   choose("multi");
-  assert.deepEqual(["medley", "versus", "festival", "story"].map((selectedEventType) => (
-    panelValue("liveType", { ...preferences, preferredLiveType, selectedEventType, isControl: false })
-  )), ["free", "versus", "versus", "multi"]);
+  assert.deepEqual(["medley", "versus", "festival", "story"].map(currentLive), ["free", "versus", "versus", "multi"]);
+  chooseFor("versus")("free");
+  assert.deepEqual(["versus","festival","story"].map(currentLive), ["free","free","multi"]);
+  assert.equal(loadPreferences(storage).read().rankedLiveType, "free");
+  assert.equal(loadPreferences(storage).read().liveType, "multi");
+  chooseFor("festival")("versus");
+  assert.equal(currentLive("versus"), "versus");
   for (const eventType of ["none", ...preferences.SUPPORTED_EVENT_TYPES]) {
     for (const preferred of ["free", "multi", "challenge", "versus"]) {
       assert.ok(preferences.allowedLiveTypes(eventType).includes(preferences.resolveLiveType(preferred, eventType)));

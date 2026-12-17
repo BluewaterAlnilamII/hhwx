@@ -38,7 +38,7 @@ import {
 } from "@/lib/bandori/medley-foundation";
 import { buildSingleSearchInput, type SingleSearchInputV1, type SingleSearchRunV1, type SingleSearchSolutionV1, type SingleSettings } from "@/lib/bandori/team-builder/single-source";
 import { createEventPointOptions, resolveBandoriTeamSearchEventMode } from "@/lib/bandori/team-builder/core/events";
-import { scoreControlLiveType, supportsScoreControl, type ScoreControlResult, type ScoreControlRun, type ScoreControlSettings } from "@/lib/bandori/team-builder/score-control";
+import { supportsScoreControlLive, type ScoreControlResult, type ScoreControlRun, type ScoreControlSettings } from "@/lib/bandori/team-builder/score-control";
 import { MEDLEY_SEARCH_SOURCE_SCHEMA_VERSION } from "@/lib/bandori/medley-foundation/contracts";
 import { getSkillChordWarning, normalizeBestdoriScoringChart, type SkillChordWarning } from "@/lib/bandori/medley-foundation/chart";
 import initMedleyWasm, { runMedleySearchJson, runScoreControlJson, runSingleSearchJson } from "@/lib/bandori/medley-wasm/pkg/bandori_medley";
@@ -969,6 +969,7 @@ async function runScoreControl(
   input: SingleSearchInputV1,
   settings: ScoreControlSettings,
   event: TeamSearchWorkerSearchRequest["event"],
+  liveType: TeamSearchWorkerSearchRequest["live"]["type"],
   profileServer: BandoriServer | null,
   effectiveCards: EffectiveProfileCard[],
   cardsById: CardsResponse,
@@ -976,15 +977,15 @@ async function runScoreControl(
 ): Promise<ScoreControlResult> {
   await initMedleyWasm();
   const { currentPt, targetPt, finishOnly } = settings;
-  const versusFormula = event.eventType === "versus" ? event.formula : null;
-  const autoRemaining = scoreControlLiveType(event.eventType) === "free" ? settings.autoRemaining : null;
+  const versusFormula = liveType === "versus" && event.eventType === "versus" ? event.formula : null;
+  const autoRemaining = liveType === "free" ? settings.autoRemaining : null;
   if (autoRemaining !== null && autoRemaining > 0 && profileServer === null) {
     throw new MedleyFoundationInputError("INVALID_PROFILE", "profile.server", "Auto Live requires a known game server");
   }
   const server = profileServer === null ? undefined : getBandoriServerCode(profileServer);
   const run: ScoreControlRun = JSON.parse(runScoreControlJson(
-    JSON.stringify({ single: input, currentPt, targetPt, finishOnly, allowAutoFinishBoost: settings.allowAutoFinishBoost, versusFormula, versusPlacement: settings.versusPlacement,
-      festivalFormula: event.eventType === "festival" ? event.formula : undefined,
+    JSON.stringify({ single: input, currentPt, targetPt, finishOnly, allowAutoFinishBoost: settings.allowAutoFinishBoost, versusFormula, versusPlacement: versusFormula !== null ? settings.versusPlacement : undefined,
+      festivalFormula: liveType === "versus" && event.eventType === "festival" ? event.formula : undefined,
       medleyFirstSong: event.eventType === "medley", autoRemaining: autoRemaining ?? 0, server }),
     () => performance.now() >= deadline ? "timed_out" : undefined,
   ));
@@ -1049,7 +1050,7 @@ async function runSearchAttempt(
 ): Promise<TeamSearchWorkerSearchResult> {
   const messages = getWorkerMessages(request.messages);
   const control = request.calculation.scoreControl;
-  if (control && (!supportsScoreControl(request.event.eventType) || request.live.type !== scoreControlLiveType(request.event.eventType))) {
+  if (control && !supportsScoreControlLive(request.event.eventType, request.live.type)) {
     throw new MedleyFoundationInputError("INVALID_PARAMETER", "eventRule", "unsupported event or live type for score control");
   }
   const songId = Math.trunc(request.song.songId);
@@ -1219,7 +1220,7 @@ async function runSearchAttempt(
     song: { songIdText: String(songId), difficulty: request.song.difficulty, chart: chartSnapshot.value.chart }, settings,
   });
   if (control) {
-    return runScoreControl(input, control, request.event, parseBandoriServerParam(server), effectiveCards, cardsById, deadline);
+    return runScoreControl(input, control, request.event, request.live.type, parseBandoriServerParam(server), effectiveCards, cardsById, deadline);
   }
   return runSingleSearch(request, input, settings, effectiveCards, cardsById, options);
 

@@ -80,7 +80,15 @@ export function resolveBandoriTeamSearchUseFever(input: Pick<BandoriTeamSearchSe
 
   const eventType = normalizeSearchEventType(input.eventType);
   const liveType = normalizeSearchLiveType(input.liveType);
-  return eventType === "festival" || (liveType === "multi" && eventType !== "versus");
+  return (eventType === "festival" && liveType === "versus") || (liveType === "multi" && eventType !== "versus");
+}
+
+// These member bonuses already contribute to the event score through deck power.
+export function freeLivePowerRule(input: Pick<EventPointInput, "eventType" | "liveType">) {
+  if (input.liveType !== "free") return null;
+  if (input.eventType === "versus") return { base: 100, divisor: 9_750 };
+  if (input.eventType === "festival") return { base: 80, divisor: 14_000 };
+  return null;
 }
 
 function calculateWithSoftCap(value: number, divisor: number, caps: readonly number[]): number {
@@ -210,6 +218,8 @@ export function calculateEventPointBase(score: number, roomScore: number | null,
     return null;
   }
 
+  const free = freeLivePowerRule(input);
+  if (free) return free.base + Math.floor(score / free.divisor);
   const config = getEventPointBaseConfig(input);
   const totalRoomScore = roomScore ?? score;
   const cappedOwnScore = Math.min(1_500_000, score);
@@ -244,6 +254,7 @@ export function calculateEventPointBeforeMultiplier(
   if (base === null) {
     return null;
   }
+  if (freeLivePowerRule(input)) return base;
   const percent = Math.fround(pointBonusRate * 100);
   const product = Math.fround(Math.fround(base) * percent);
   const memberBonus = Math.trunc(Math.fround(product / 100));
@@ -291,7 +302,10 @@ export function createEventPointOptions(
     };
   }
 
-  if (eventType === "versus") {
+  if (freeLivePowerRule(input)) {
+    // Maximize ranks by score, so the search deliberately returns no rounded Pt.
+    eventPointBase = calculateEventPointBase(score, null, input);
+  } else if (eventType === "versus") {
     const defaultLiveBoostCount = normalizeLiveBoostCount(input.liveBoostCount);
     return {
       mode: "versus",
@@ -309,9 +323,7 @@ export function createEventPointOptions(
         };
       })),
     };
-  }
-
-  if (eventType === "festival") {
+  } else if (eventType === "festival") {
     const defaultLiveBoostCount = normalizeLiveBoostCount(input.liveBoostCount);
     return {
       mode: "festival",
