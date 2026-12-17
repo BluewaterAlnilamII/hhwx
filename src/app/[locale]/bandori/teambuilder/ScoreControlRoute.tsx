@@ -27,7 +27,8 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
       </div>
       <ol className="team-builder-route-steps space-y-3">
         {result.segments.map((segment, index) => {
-          const { areaItems, supportCards } = segment;
+          const { areaItems, supportCards, normalScore } = segment;
+          const [min, max] = normalScore?.window ?? [segment.minScore, segment.maxScore];
           const isAuto = segment.playMode === "auto";
           const previous = result.segments[index - 1];
           const sameTeam = previous && segment.cards.every((card, i) => card.cardInstanceKey === previous.cards[i]?.cardInstanceKey)
@@ -62,9 +63,8 @@ export default function ScoreControlRoute({ result, caption, perfectRate, render
                   </ResultFormation>
                 )}>
                 <dl className="team-builder-facts">
-                  <ResultFact label={t("scoreWindow")}>{segment.maxScore === null ? t("scoreAtLeast", { min: segment.minScore })
-                    : t("range", { min: segment.minScore, max: segment.maxScore })}</ResultFact>
-                  <ResultFact label={isAuto ? t("autoModelScore") : t("modelScore", { rate: perfectRate })}>{format.number(segment.modelScore)}</ResultFact>
+                  <ResultFact label={t("scoreWindow")}>{max === null ? t("scoreAtLeast", { min }) : t("range", { min, max })}</ResultFact>
+                  <ResultFact label={isAuto ? t("autoModelScore") : t("modelScore", { rate: perfectRate })}>{format.number(normalScore?.modelScore ?? segment.modelScore)}</ResultFact>
                 </dl>
               </TeamResultCard>
             </li>

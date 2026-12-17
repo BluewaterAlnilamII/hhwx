@@ -1,4 +1,4 @@
-import type { BandoriTeamSearchEventType, BandoriTeamSearchResult } from "./core/types";
+import type { BandoriTeamSearchEventType, BandoriTeamSearchLiveType, BandoriTeamSearchResult } from "./core/types";
 
 export const DEFAULT_AUTO_LIVES = 10;
 export const MAX_AUTO_LIVES = 100;
@@ -7,8 +7,8 @@ export function supportsScoreControl(type: BandoriTeamSearchEventType): boolean 
   return type === "story" || type === "live_try" || type === "challenge" || type === "mission_live" || type === "versus" || type === "festival" || type === "medley";
 }
 
-export function scoreControlLiveType(type: BandoriTeamSearchEventType): "versus" | "free" {
-  return type === "versus" || type === "festival" ? "versus" : "free";
+export function supportsScoreControlLive(type: BandoriTeamSearchEventType, live: BandoriTeamSearchLiveType): boolean {
+  return supportsScoreControl(type) && (live === "free" || (live === "versus" && (type === "versus" || type === "festival")));
 }
 
 export type ScoreControlSettings = {
@@ -30,6 +30,8 @@ export type ScoreControlSegment = {
   modelScore: number;
   minScore: number;
   maxScore: number | null;
+  /** AUTO with a power bonus. The original three scores stay in event units. */
+  normalScore?: { modelScore: number; window: [number, number] };
   boost: number;
   plays: number;
   ptPerPlay: number;

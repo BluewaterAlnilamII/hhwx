@@ -105,7 +105,7 @@ import {
 } from "@/lib/bandori-server";
 import { formatLocalizedDate, formatLocalizedInteger } from "@/lib/localized-format";
 import { getEventPointFormula } from "@/lib/bandori/team-builder/core/events";
-import { DEFAULT_AUTO_LIVES, MAX_AUTO_LIVES, scoreControlLiveType, supportsScoreControl, type ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
+import { DEFAULT_AUTO_LIVES, MAX_AUTO_LIVES, supportsScoreControlLive, supportsScoreControl, type ScoreControlResult } from "@/lib/bandori/team-builder/score-control";
 import { useAutoAllowance } from "./useAutoAllowance";
 import type { SkillChordWarning } from "@/lib/bandori/medley-foundation/chart";
 import { hasExternalSkillScoreCondition } from "@/lib/bandori/medley-foundation/skills";
@@ -268,6 +268,7 @@ type LivePreferenceState = {
   allowAutoFinishBoost?: boolean;
   controlPlacement?: "4" | "5";
   liveType?: LiveType;
+  rankedLiveType?: "free" | "versus";
   songId?: string;
   difficulty?: BandoriTeamSearchDifficulty;
   medleySongIds?: MedleySongIdTuple;
@@ -651,7 +652,7 @@ function allowedLiveTypes(eventType: BandoriTeamSearchEventType): LiveType[] {
     return ["free", "multi", "challenge"];
   }
   if (eventType === "versus" || eventType === "festival") {
-    return ["versus"];
+    return ["free", "versus"];
   }
   if (eventType === "medley") {
     return ["free"];
@@ -734,7 +735,7 @@ function canShowEventSongPicker(eventType: BandoriTeamSearchEventType, liveType:
   if (eventType === "challenge") {
     return liveType === "challenge";
   }
-  return eventType === "versus";
+  return eventType === "versus" && liveType === "versus";
 }
 
 function isScoreLinkedEventPointTarget(eventType: BandoriTeamSearchEventType, liveType: LiveType): boolean {
@@ -805,6 +806,7 @@ function readLivePreferences(): LivePreferenceState {
       allowAutoFinishBoost: typeof value.allowAutoFinishBoost === "boolean" ? value.allowAutoFinishBoost : undefined,
       controlPlacement: value.controlPlacement === "4" || value.controlPlacement === "5" ? value.controlPlacement : undefined,
       liveType: isLiveType(value.liveType) ? value.liveType : undefined,
+      rankedLiveType: value.rankedLiveType === "free" || value.rankedLiveType === "versus" ? value.rankedLiveType : undefined,
       songId: isSongPreferenceId(value.songId) ? value.songId : undefined,
       difficulty: isTeamSearchDifficulty(value.difficulty) ? value.difficulty : undefined,
       medleySongIds: normalizeMedleySongIdsPreference(value.medleySongIds),
@@ -1838,6 +1840,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     catch { return null; }
   }, [perfectRate]);
   const [preferredLiveType, setPreferredLiveType] = useState<LiveType>(() => initialLivePreferences.liveType ?? "multi");
+  const [rankedLiveType, setRankedLiveType] = useState(() => initialLivePreferences.rankedLiveType ?? "versus");
   const liveBoostCount: LiveBoostCountOption = "3";
   const challengeCpCost: ChallengeCpCostOption = "1600";
   const roomPower = "";
@@ -1934,15 +1937,16 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     selectedEvent ? eventTypeFromValue(selectedEvent.eventType) : "none"
   ), [selectedEvent]);
   const isMedleyEvent = selectedEventType === "medley";
-  const liveType = resolveLiveType(preferredLiveType, selectedEventType);
+  const rankedEvent = selectedEventType === "versus" || selectedEventType === "festival";
+  const liveType = rankedEvent ? rankedLiveType : resolveLiveType(preferredLiveType, selectedEventType);
   const controlEvent = supportsScoreControl(selectedEventType);
-  const controlAvailable = controlEvent && liveType === scoreControlLiveType(selectedEventType);
+  const controlAvailable = supportsScoreControlLive(selectedEventType, liveType);
   const isControl = controlAvailable && singleMode === "scoreControl";
   const fullMedley = isMedleyEvent && !isControl;
   const usesTeamThresholds = !isControl && !isMedleyEvent;
   const medleyFirstSong = isMedleyEvent && isControl;
   const calculationMedleySongIds = useMemo(() => medleyFirstSong ? medleySongIds.slice(0, 1) : medleySongIds, [medleyFirstSong, medleySongIds]);
-  const rankedControlRoom = scoreControlLiveType(selectedEventType) === "versus";
+  const rankedControlRoom = liveType === "versus";
   const canAutoLive = isControl && !rankedControlRoom;
   const currentEventBonusCardIds = useMemo(
     () => Array.from(new Set(getEventBonusMemberCardIds(eventBonus))),
@@ -1956,10 +1960,15 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     versus: getLiveLabel("versus", selectedEventType, liveLabelMap),
   }), [liveLabelMap, selectedEventType]);
   const updateLiveType = useCallback((value: LiveType) => {
-    if (availableLiveTypes.length === 1) return;
+    if (availableLiveTypes.length === 1 || !availableLiveTypes.includes(value)) return;
+    if (rankedEvent && (value === "free" || value === "versus")) {
+      setRankedLiveType(value);
+      writeLivePreferences({ rankedLiveType: value });
+      return;
+    }
     setPreferredLiveType(value);
     writeLivePreferences({ liveType: value });
-  }, [availableLiveTypes]);
+  }, [availableLiveTypes, rankedEvent]);
   const updateSongId = useCallback((value: string) => {
     setSongId(value);
     writeLivePreferences({ songId: value });
@@ -2840,7 +2849,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     const scoreControl: TeamSearchWorkerRequest["calculation"]["scoreControl"] = isControl && currentPt !== null && targetPt !== null && autoRemaining !== null
       ? {
         currentPt, targetPt, finishOnly: !allowApproachBoost, allowAutoFinishBoost: autoRemaining > 0 && allowAutoFinishBoost, autoRemaining,
-        versusPlacement: selectedEventType === "versus" ? (controlPlacement === "5" ? 5 : 4) : undefined,
+        versusPlacement: rankedControlRoom && selectedEventType === "versus" ? (controlPlacement === "5" ? 5 : 4) : undefined,
       }
       : undefined;
     const requestId = crypto.randomUUID();
@@ -3226,7 +3235,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
               </FieldRow>
               {isControl ? (
                 <>
-                  {selectedEventType === "versus" ? (
+                  {rankedControlRoom && selectedEventType === "versus" ? (
                     <FieldRow label={controlT("versusPlacement")} group>
                       <div className="flex items-center gap-1">
                         <Segment value={controlPlacement} options={["4", "5"]} labels={RESULT_PLACEMENT_LABELS}
@@ -3260,7 +3269,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
                     {canAutoLive && <SwitchSetting compact label={controlT("allowAutoFinishBoost")} checked={allowAutoFinishBoost} disabled={autoRemaining === 0}
                       onCheckedChange={value => { setAllowAutoFinishBoost(value); writeLivePreferences({ allowAutoFinishBoost: value }); }} />}
                   </div>
-                  {medleyFirstSong || selectedEventType === "festival" || selectedEventType === "live_try" ? (
+                  {medleyFirstSong || (rankedControlRoom && selectedEventType === "festival") || selectedEventType === "live_try" ? (
                     <dl role="group" aria-label={controlT("settlement")} className="team-builder-settlement grid content-center">
                       <DetailRow label={controlT("settlement")} divided={false} className="team-builder-field [&>dd]:items-start [&>dd]:text-start">
                         {controlT(medleyFirstSong ? "firstSongSettlement" : selectedEventType === "festival" ? "festivalSettlement" : "liveGoalReward")}

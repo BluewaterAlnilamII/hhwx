@@ -1,5 +1,5 @@
 import { calculateBandoriCardEventBonus, calculateBandoriSupportCardEventBonus, type BandoriEventBonus } from "@/lib/bandori-team-calculator";
-import { resolveBandoriTeamSearchEventMode, resolveBandoriTeamSearchUseFever } from "@/lib/bandori/team-builder/core/events";
+import { freeLivePowerRule, resolveBandoriTeamSearchEventMode, resolveBandoriTeamSearchUseFever } from "@/lib/bandori/team-builder/core/events";
 import type { BandoriTeamSearchSettings } from "@/lib/bandori/team-builder/core/types";
 import type { CalculatedProfileCardV1, ExactProbabilityV1, Five, MedleySongV1, ResolvedScoreSkillV1, SearchCardV1, CalculatedAreaItemV1, AreaItemConfigurationV1, FixedSongSourceSelectionV1 } from "../medley-foundation/contracts";
 import { buildSearchRoster } from "../medley-foundation/search-source";
@@ -84,10 +84,12 @@ function nonnegative(value: unknown, path: string, fallback = 0): number {
   return number;
 }
 
-function eventRule(settings: SingleSettings): SingleEventRuleV1 {
+function eventRule(settings: SingleSettings, scoreControl = false): SingleEventRuleV1 {
   const formula = settings.eventFormula ?? 0;
   if (![0, 1, 2].includes(formula)) failInput("INVALID_PARAMETER", "eventFormula", "must be 0, 1, or 2");
   if (settings.eventType === "challenge" && settings.liveType === "challenge") return { kind: "challenge", modern: formula === 2 };
+  const free = freeLivePowerRule(settings);
+  if (free && scoreControl) return { kind: "normal", ...free, formula: 2 };
   const modern = formula === 2;
   const configs = { story: [50, 10000], challenge: modern ? [70, 50000] : [20, 25000], live_try: modern ? [130, 26000] : [40, 13000], mission_live: modern ? [120, 15000] : [40, 10000] };
   const config = configs[settings.eventType as keyof typeof configs];
@@ -150,7 +152,7 @@ export function buildSingleSearchInput(source: {
     pointBonusRates: eventCards.map(card => mode === "pointBonus" ? calculateBandoriCardEventBonus(card, source.eventBonus).pointBonusRate : 0),
     supportPowers: eventCards.map(card => calculateBandoriSupportCardEventBonus(card, source.eventBonus).supportPower),
     missionSupport: settings.eventType === "mission_live" && settings.target === "eventPoint",
-    eventRule: eventRule(settings), target: settings.target === "eventPoint" ? "event_point" : "score", otherSkills,
+    eventRule: eventRule(settings, source.scoreControl), target: settings.target === "eventPoint" ? "event_point" : "score", otherSkills,
     encoreActor: multi && settings.encoreSkillSource?.startsWith("other") ? Number(settings.encoreSkillSource.slice(5)) : 0,
     otherPlayersPower: 4 * averagePower,
     minLeaderScoreUpPercent: nonnegative(settings.constraints?.minLeaderScoreUpPercent, "minLeaderScoreUpPercent"),

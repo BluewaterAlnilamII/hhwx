@@ -21,6 +21,9 @@ use crate::{
 const JS_SAFE_INTEGER: u64 = (1 << 53) - 1;
 const BOOST: [u64; 4] = [1, 5, 10, 15];
 
+#[path = "score_control_normal.rs"]
+mod normal;
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ProfileServer {
@@ -241,6 +244,8 @@ struct Segment {
     model_score: u64,
     min_score: u64,
     max_score: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    normal_score: Option<normal::NormalScore>,
     boost: u8,
     plays: u64,
     pt_per_play: u64,
@@ -463,6 +468,10 @@ fn hydrate(
                 PlayMode::Manual,
             )
         };
+        if base_pt == 0 || model_score < min_score || max_score.is_some_and(|max| model_score > max)
+        {
+            return Err(SearchIncompleteReasonV1::InternalFailure);
+        }
         if leg.boost > 0
             && ((if leg.auto { auto_peak } else { maximum }) != Some(base_pt)
                 || *boosted_team[usize::from(leg.auto)].get_or_insert(key) != key)
@@ -494,6 +503,7 @@ fn hydrate(
             model_score,
             min_score,
             max_score,
+            normal_score: None,
             play_mode,
             boost: leg.boost,
             plays: leg.plays,
@@ -1180,8 +1190,11 @@ pub fn search_score_control(
             match candidates.certify_peak(auto_factor, auto, || (*stop.borrow_mut())()) {
                 Ok(g) => {
                     evaluated += g.evaluated;
-                    exhaustive |= g.exhaustive;
-                    if !auto {
+                    // A manual peak pass may have excluded AUTO-only cards.
+                    if auto || auto_factor.is_none() {
+                        exhaustive |= g.exhaustive;
+                    }
+                    if !auto && g.highest_points > 0 {
                         maximum_team_pt = Some(g.highest_points);
                     }
                 }
@@ -1231,6 +1244,15 @@ pub fn search_score_control(
         maximum_team_pt_proven: candidates.approach_pt.is_some(),
         maximum_auto_team_pt: candidates.auto_peak,
     };
+    if input.live() == ControlLive::Free
+        && let Some(factor) = auto_factor
+        && result.auto_used > 0
+        && let Err(reason) = normal::add_scores(&input.single, factor, &mut result.segments)
+    {
+        let mut failure = ScoreControlResult::empty(Status::Incomplete);
+        failure.reason = Some(reason);
+        return failure;
+    }
     result
 }
 
@@ -1255,6 +1277,7 @@ mod tests {
                 member_instance_ids: [team; 5],
                 configuration_index: 0,
                 total_power: 0.0,
+                normal_score: None,
                 point_bonus_rate: 0.0,
                 model_score: 0,
                 min_score: 0,

@@ -30,7 +30,7 @@ Chart cases assert both valid note/timing output and fail-closed behavior: malfo
 
 `npm run test:team-builder` executes the committed single-song WASM binding against independent weighted-order/formation and note-by-note enumeration. Its public fixtures cover:
 
-- All 13 page-legal event/live combinations, both API targets and formula versions 0/1/2 (78 cases), including `festival + versus`. Raw bonus data is checked through parameter, point-rate and support-power normalization before exhaustive team/formation comparison; the retained TypeScript Pt functions serve as the independent reference for Rust event formulas.
+- All 15 page-legal event/live combinations, both API targets and formula versions 0/1/2 (90 cases), including room and Free Live for both VS and Festival. Raw bonus data is checked through parameter, point-rate and support-power normalization before exhaustive team/formation comparison; the retained TypeScript Pt functions serve as the independent reference for Rust event formulas.
 - Cooperative expected and peak formations, reachable maximum, emitted order, tied probability and room score, enumerating all 120 room orders for each of the five encore actors; identical skills also require a probability of 120/120.
 - Every Live Boost, challenge CP, placement and festival win/lose display option, with an independent formula reference and threshold-adjacent scores.
 - A complete five-card mission support team, alternate cards of the same character, exclusions, a feasible power constraint and a case where preserving support power changes the winning main team.

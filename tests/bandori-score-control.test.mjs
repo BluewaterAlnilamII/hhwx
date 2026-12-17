@@ -425,6 +425,171 @@ test("medley first-song settlement uses a single five-card roster, the medley ma
   assert.throws(() => plan(roster(), 39, options), /UNSUPPORTED_RULES/);
 });
 
+test("Free Live uses the activity score exactly once, including CN VS and Festival results", () => {
+  for (const [eventType, score, pt] of [
+    ["versus", 358158, 136], ["versus", 1525763, 256],
+    ["festival", 1_681_724, 200], ["festival", 452_390, 112],
+    ["versus", 9749, 100], ["versus", 9750, 101],
+    ["festival", 13999, 80], ["festival", 14000, 81],
+    ["versus", 1950000, 300], ["festival", 2800000, 280],
+  ]) {
+    for (const eventFormula of [0, 1, 2]) {
+      const settings = {eventType, liveType:"free", eventFormula};
+      assert.equal(calculateEventPointBeforeMultiplier(score, score * 5, 2.98, settings, 90000), pt);
+      const {mode, options} = createEventPointOptions(score, null, settings);
+      assert.equal(mode, "liveBoost");
+      assert.deepEqual(options.map(o => o.eventPoint), [pt, 5*pt, 10*pt, 15*pt]);
+    }
+  }
+});
+
+test("VS and Festival Free Live restrict manual cards and keep exact AUTO scores and Pt margins", () => {
+  const cardsById = structuredClone(fixture.cardsById);
+  for (const card of Object.values(cardsById)) card.skillId = 1;
+  for (const [eventType, base, divisor] of [["versus",100,9750], ["festival",80,14000]]) {
+    const source = {
+      ...fixture, cardsById, song:fixture.songs[0], perfectRatePercentText:"100",
+      profilePayload: replaceGameProfileCards(fixture.profilePayload, getGameProfileCards(fixture.profilePayload).slice(0,5)),
+      settings:{eventType,liveType:"free",eventFormula:0,target:"eventPoint",resultLimit:1},
+      eventBonus:{attributes:[{attribute:"powerful",percent:50}]},
+    };
+    const max = buildSingleSearchInput(source).input;
+    const single = buildSingleSearchInput({...source,scoreControl:true}).input;
+    assert.deepEqual(max.eventRule, {kind:"none"});
+    assert.deepEqual(single.eventRule, {kind:"normal",base,divisor,formula:2});
+    assert.ok(single.pointBonusRates.every(p=>p===0));
+    assert.equal(single.otherSkills,null);
+    assert.ok(single.fever.every(f=>!f));
+    single.areaConfigurations = single.areaConfigurations.slice(0,1);
+    const normal = {...single, cards:single.cards.map(c=>({...c,eventParameter:[0,0,0]}))};
+    const manual = input => [...referenceYields(input).values()][0].score;
+    const ids = [0,1,2,3,4];
+    assert.equal(plan(single,base + Math.floor(manual(single)/divisor)).status,"noEligibleTeam");
+    for (const server of ["cn","jp","en","tw"]) {
+      const score = input => referenceAutoScore(input,ids,0,server);
+      const activity = score(single), usual = score(normal);
+      assert.ok(activity > usual);
+      const pt = base + Math.floor(activity / divisor);
+      const options = {server,autoRemaining:1,allowAutoFinishBoost:true,finishOnly:false};
+      for (const multiplier of [1,15]) {
+        const route = plan(single,pt*multiplier,options);
+        assert.equal(route.status,"found");
+        assert.equal(route.plays,1);
+        const [leg] = route.segments;
+        assert.equal(leg.playMode,"auto");
+        assert.equal(leg.ptPerPlay,pt*multiplier);
+        assert.equal(leg.modelScore,activity);
+        assert.equal(leg.minScore,(pt-base)*divisor);
+        assert.equal(leg.maxScore,(pt-base+1)*divisor-1);
+        assert.equal(leg.normalScore.modelScore,usual);
+        const [lo,hi] = leg.normalScore.window;
+        assert.deepEqual([lo,hi],[Math.max(0,leg.minScore-activity+usual),leg.maxScore-activity+usual]);
+        assert.ok(lo <= usual && usual <= hi);
+        assert.ok(hi < leg.maxScore);
+      }
+      assert.equal(plan(single,2*pt,options).status,"impossible", "an AUTO-only team cannot spend two credits with one left");
+    }
+    for (const multiplier of [1,15]) {
+      const noBonus = plan(normal,multiplier*(base+Math.floor(manual(normal)/divisor)),{finishOnly:false});
+      assert.equal(noBonus.status,"found");
+      const [step] = noBonus.segments;
+      assert.equal(step.playMode,"manual");
+      assert.equal(step.normalScore,undefined);
+      assert.ok(step.minScore <= step.modelScore && step.modelScore <= step.maxScore);
+      assert.equal(step.maxScore-step.minScore+1,divisor);
+      assert.equal(step.boost,multiplier===1 ? 0 : 3);
+    }
+  }
+});
+
+test("mixed Free Live routes reserve bonus cards for AUTO even at entry, peaks and same-team joins", () => {
+  for (const [base, divisor] of [[100,9750],[80,14000]]) {
+    const single = roster();
+    single.eventRule = {kind:"normal", base, divisor, formula:2};
+    single.pointBonusRates.fill(0);
+    single.cards.forEach((card,i) => {
+      card.characterParameter = [5000,1000,1000];
+      if (i === 0) card.eventParameter = [0,0,15000];
+      if (i === 6) card.eventParameter = [0,25000,0];
+    });
+    const eligible = [1,2,3,4,5];
+    const teams = referenceYields(single);
+    const manual = teams.get(eligible.join(",")).pt;
+    const auto = ids => base + Math.floor(referenceAutoScore(single,ids,0,"cn") / divisor);
+    const bonusIds = [0,1,2,3,6];
+    const peak = auto(bonusIds);
+    const options = {autoRemaining:1,server:"cn",finishOnly:false};
+    const entryTeam = {memberInstanceIds:bonusIds, configurationIndex:0};
+    assert.ok(peak > auto(eligible));
+    const check = (route, expected) => {
+      assert.equal(route.status,"found");
+      assert.deepEqual(route.segments.map(s=>[s.playMode,s.ptPerPlay]),expected);
+      for (const step of route.segments.filter(s=>s.playMode==="manual")) {
+        assert.deepEqual(step.memberInstanceIds.toSorted((a,b)=>a-b),eligible);
+        assert.ok(step.minScore<=step.modelScore && step.modelScore<=step.maxScore);
+      }
+    };
+    check(plan(single,manual,{entryTeam}),[["manual",manual]]);
+    const shared = plan(single,manual+auto(eligible),options);
+    check(shared,[["manual",manual],["auto",auto(eligible)]]);
+    assert.equal(shared.changes,0);
+    const mixed = plan(single,manual+peak,{...options,entryTeam});
+    check(mixed,[["manual",manual],["auto",peak]]);
+    assert.equal(mixed.changes,2);
+    assert.ok(mixed.segments[1].normalScore);
+    const paid = plan(single,15*manual+peak,options);
+    check(paid,[["manual",15*manual],["auto",peak]]);
+    assert.equal(paid.diagnostics.maximumTeamPt,manual);
+    assert.equal(paid.diagnostics.maximumAutoTeamPt,peak);
+    assert.equal(paid.fireUsed,3);
+    single.cards[2].eventParameter = [0.125,0,0];
+    assert.equal(plan(single,manual).status,"noEligibleTeam");
+    assert.equal(plan(single,peak,options).autoUsed,1);
+  }
+});
+
+test("a shared normal score can straddle a VS Pt boundary in manual play but AUTO has a fixed difference", () => {
+  // Synthetic Lv.25 chart, 1000 notes, no skill bonus. Swapping GREAT and
+  // PERFECT across combo 20/21 changes only the event total.
+  const f = Math.fround;
+  const play = (power, great) => {
+    const base = f(f(f(power * f(1.2)) / 1000) * 3);
+    const comboEnds = [20,50,100,150,200,250,300,400,500,600,700,1000];
+    let score = 0;
+    for (let i=1;i<=1000;i++) {
+      const combo = f(1 + comboEnds.findIndex(end => i <= end) / 100);
+      const rate = f(i === great || i > 946 ? 0.8 : 1.1);
+      score += Math.trunc(f(f(base * rate) * combo));
+    }
+    return score;
+  };
+  assert.deepEqual([21,20].map(i => [play(100253,i),play(127778,i)]), [[420351,536248],[420351,536250]]);
+  const single = roster();
+  single.cards = single.cards.slice(0,5).map((c,i) => ({
+    ...c, characterParameter:[20050 + (i===0 ? 3 : 0),0,0], eventParameter:[5505,0,0],
+    skillContexts:Object.fromEntries(Object.entries(c.skillContexts).map(([key,s]) =>
+      [key,{...s,behavior:{kind:"neutral"},isRateUpWithPerfect:false}])),
+  }));
+  single.pointBonusRates = single.supportPowers = Array(5).fill(0);
+  single.eventRule = {kind:"normal",base:100,divisor:9750,formula:2};
+  single.song.playLevel = 25;
+  single.song.notes = Array.from({length:1000},(_,i)=>({noteId:i,timeSeconds:i*0.2,isSkillTrigger:i%180===0}));
+  single.fever = Array(1000).fill(false);
+  for (const [percent,pt] of [[94,154],[95,155]]) {
+    single.perfectRate = {numerator:percent,decimalScale:2};
+    const route = plan(single,pt);
+    assert.equal(route.status,"noEligibleTeam");
+  }
+  // Even a one-point bin leaves a single definite normal score in AUTO.
+  single.eventRule.divisor = 1;
+  const ids = [0,1,2,3,4];
+  const e = referenceAutoScore(single,ids,0,"cn");
+  const n = referenceAutoScore({...single,cards:single.cards.map(c=>({...c,eventParameter:[0,0,0]}))},ids,0,"cn");
+  const narrow = plan(single,100+e,{autoRemaining:1,server:"cn"});
+  assert.equal(narrow.status,"found");
+  assert.deepEqual(narrow.segments[0].normalScore,{modelScore:n,window:[n,n]});
+});
+
 test("Team Live Festival uses own skills, no FEVER and fifth on the losing team in every Pt window", () => {
   const cardsById = structuredClone(fixture.cardsById);
   for (const card of Object.values(cardsById)) card.skillId = 1;

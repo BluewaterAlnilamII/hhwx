@@ -25,6 +25,7 @@ pub struct ScoreControlTeamV1 {
     pub score_min: u64,
     /// A capped event formula can have a final bin with no upper boundary.
     pub score_max: Option<u64>,
+    /// Zero disables manual play for an AUTO-only formation.
     pub points: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto: Option<ScoreControlAutoV1>,
@@ -85,7 +86,28 @@ impl ControlLive {
         matches!(self, Self::Free | Self::MedleyFirstSong)
     }
 
-    fn prepare(self, input: &SingleSearchInputV1) -> Result<PreparedSong<'_>, ExactScoreFailure> {
+    // Only VS and Festival Free Live normalize event bonuses into card stats.
+    // Other Free Live events use point rates (and Mission support) instead.
+    fn manual_pool(self, input: &SingleSearchInputV1) -> Option<Vec<bool>> {
+        if self != Self::Free
+            || input.mission_support
+            || input.cards.iter().all(|c| c.event_parameter == [0.0; 3])
+        {
+            return None;
+        }
+        Some(
+            input
+                .cards
+                .iter()
+                .map(|c| c.event_parameter == [0.0; 3])
+                .collect(),
+        )
+    }
+
+    pub(super) fn prepare(
+        self,
+        input: &SingleSearchInputV1,
+    ) -> Result<PreparedSong<'_>, ExactScoreFailure> {
         let rate = exact_probability_to_f64(input.perfect_rate);
         match self {
             Self::MedleyFirstSong => PreparedSong::new(&input.song, 0, rate),
@@ -150,7 +172,11 @@ pub(crate) fn minimum_points_for(
     };
     let auto = auto_factor.map(|_| auto_parameters(input, &[]));
     let floors = card_bounds::<false>(input, &[], auto.as_deref());
-    build_groups(input)
+    let manual_pool = auto_factor
+        .is_none()
+        .then(|| live.manual_pool(input))
+        .flatten();
+    build_groups(input, manual_pool.as_deref())
         .iter()
         .map(|group| {
             let lower = suffix_bounds::<false>(group, &floors)[0][5];
@@ -288,7 +314,10 @@ impl Bound {
     }
 }
 
-pub(super) fn auto_parameters(input: &SingleSearchInputV1, items: &[u32]) -> Vec<[f32; 3]> {
+fn equipped_parameters<'a>(
+    input: &'a SingleSearchInputV1,
+    items: &[u32],
+) -> impl Fn(&crate::SearchCardV1) -> [f32; 3] + 'a {
     let equipped: Vec<_> = items
         .iter()
         .map(|id| {
@@ -299,26 +328,38 @@ pub(super) fn auto_parameters(input: &SingleSearchInputV1, items: &[u32]) -> Vec
                 .expect("validated equipment")
         })
         .collect();
+    move |card| {
+        let mut percent = [0.0_f32; 3];
+        for item in &equipped {
+            if item.target_band_ids.contains(&card.band_id)
+                && item.target_attributes.contains(&card.attribute)
+            {
+                for (sum, rate) in percent.iter_mut().zip(item.parameter_rates) {
+                    *sum += (rate * 100.0) as f32;
+                }
+            }
+        }
+        std::array::from_fn(|k| card.character_parameter[k] as f32 * (1.0 + percent[k] / 100.0))
+    }
+}
+
+fn with_event(stats: [f32; 3], card: &crate::SearchCardV1) -> [f32; 3] {
+    std::array::from_fn(|k| stats[k] + card.event_parameter[k] as f32)
+}
+
+pub(super) fn auto_parameters(input: &SingleSearchInputV1, items: &[u32]) -> Vec<[f32; 3]> {
+    let equipped = equipped_parameters(input, items);
     input
         .cards
         .iter()
-        .map(|card| {
-            let mut percent = [0.0_f32; 3];
-            for item in &equipped {
-                if item.target_band_ids.contains(&card.band_id)
-                    && item.target_attributes.contains(&card.attribute)
-                {
-                    for (sum, rate) in percent.iter_mut().zip(item.parameter_rates) {
-                        *sum += (rate * 100.0) as f32;
-                    }
-                }
-            }
-            std::array::from_fn(|k| {
-                (card.character_parameter[k] as f32 * (1.0 + percent[k] / 100.0))
-                    + card.event_parameter[k] as f32
-            })
-        })
+        .map(|c| with_event(equipped(c), c))
         .collect()
+}
+
+pub(super) fn normal_auto_power(input: &SingleSearchInputV1, items: &[u32], ids: [u32; 5]) -> f64 {
+    let stats = equipped_parameters(input, items);
+    let normal = ids.map(|id| stats(&input.cards[id as usize]));
+    auto_formation_power(&normal, [0, 1, 2, 3, 4])
 }
 
 fn auto_formation_power(stats: &[[f32; 3]; 5], order: [usize; 5]) -> f64 {
@@ -528,7 +569,7 @@ impl Group {
     }
 }
 
-fn build_groups(input: &SingleSearchInputV1) -> Vec<Group> {
+fn build_groups(input: &SingleSearchInputV1, pool: Option<&[bool]>) -> Vec<Group> {
     let support_order = support_ranking(input);
     // Any equipped slot has rates no greater than this. Ceil each contribution
     // before adding so even a formation-sensitive accumulation is covered.
@@ -565,7 +606,11 @@ fn build_groups(input: &SingleSearchInputV1) -> Vec<Group> {
     });
     let mut indices = BTreeMap::new();
     let mut groups: Vec<Vec<u32>> = Vec::new();
-    for card in input.cards.iter().filter(|c| !c.is_excluded) {
+    for card in input
+        .cards
+        .iter()
+        .filter(|c| !c.is_excluded && pool.is_none_or(|allowed| allowed[c.instance_id as usize]))
+    {
         let s = card.skill_contexts.mixed;
         let index = *indices
             .entry((s.master_skill_id, s.skill_level))
@@ -663,6 +708,7 @@ fn build_groups(input: &SingleSearchInputV1) -> Vec<Group> {
 
 struct Evaluator<'a, Visit, Stop> {
     input: &'a SingleSearchInputV1,
+    manual_pool: Option<Vec<bool>>,
     song: PreparedSong<'a>,
     live: ControlLive,
     scoring: TeamScoring,
@@ -815,6 +861,20 @@ impl<Visit: FnMut(ScoreControlTeamV1) -> bool, Stop: FnMut() -> bool> Evaluator<
         mut ids: [u32; 5],
         fixed_order: Option<[u32; 5]>,
     ) -> Result<bool, Failure> {
+        // A mixed pass shares the full AUTO roster. Never offer a manual yield
+        // for an AUTO-only card, including entry teams and peak witnesses.
+        let manual = self
+            .manual_pool
+            .as_ref()
+            .is_none_or(|pool| ids.iter().all(|&i| pool[i as usize]));
+        if !manual
+            && matches!(
+                self.scoring,
+                TeamScoring::Manual | TeamScoring::ManualPeak(_)
+            )
+        {
+            return Ok(false);
+        }
         if self.evaluated.is_multiple_of(32) && (self.stop)() {
             return Ok(true);
         }
@@ -929,11 +989,14 @@ impl<Visit: FnMut(ScoreControlTeamV1) -> bool, Stop: FnMut() -> bool> Evaluator<
                     None
                 };
                 let auto_pt = auto_score.map(at);
-                if matches!(self.scoring, TeamScoring::AutoOnly(_)) && !auto_pt.is_some_and(useful)
+                if (!manual || matches!(self.scoring, TeamScoring::AutoOnly(_)))
+                    && !auto_pt.is_some_and(useful)
                 {
                     continue;
                 }
-                let score = if let Some((_, score)) =
+                let score = if !manual {
+                    0
+                } else if let Some((_, score)) =
                     manual_scores.iter().find(|(bits, _)| *bits == p.to_bits())
                 {
                     *score
@@ -945,7 +1008,7 @@ impl<Visit: FnMut(ScoreControlTeamV1) -> bool, Stop: FnMut() -> bool> Evaluator<
                     manual_scores.push((p.to_bits(), score));
                     score
                 };
-                let points = at(score);
+                let points = if manual { at(score) } else { 0 };
                 let pair = (points, auto_pt);
                 if !(useful(points) || pair.1.is_some_and(useful)) || seen_points.contains(&pair) {
                     continue;
@@ -967,7 +1030,11 @@ impl<Visit: FnMut(ScoreControlTeamV1) -> bool, Stop: FnMut() -> bool> Evaluator<
                         .entry(key)
                         .or_insert_with(|| score_window(score, reward, at))
                 };
-                let (score_min, score_max) = window(score, points);
+                let (score_min, score_max) = if manual {
+                    window(score, points)
+                } else {
+                    (0, None)
+                };
                 let auto = auto_score.zip(pair.1).map(|(model_score, reward)| {
                     let (score_min, score_max) = window(model_score, reward);
                     ScoreControlAutoV1 {
@@ -1251,7 +1318,7 @@ pub(crate) fn auto_upper_bound(
     if stop() {
         return Ok(None);
     }
-    let groups = build_groups(input);
+    let groups = build_groups(input, None);
     if groups.is_empty() {
         return Ok(Some(0));
     }
@@ -1353,7 +1420,16 @@ fn generate(
         TeamPass::Bins(min, max) => (min.max(1), max),
         TeamPass::Approach => (1, u64::MAX),
     };
-    let groups = build_groups(input);
+    let manual_pool = live.manual_pool(input);
+    let manual_only = matches!(scoring, TeamScoring::Manual | TeamScoring::ManualPeak(_));
+    let groups = build_groups(
+        input,
+        if manual_only {
+            manual_pool.as_deref()
+        } else {
+            None
+        },
+    );
     let mut result = TeamGeneration {
         has_legal_group: !groups.is_empty(),
         exhaustive: true,
@@ -1367,9 +1443,16 @@ fn generate(
     if !matches!(input.event_rule, SingleEventRuleV1::Normal { .. }) && live == ControlLive::Free {
         return Err(Failure::InvalidData);
     }
+    // Seed both pools before the shared exhaustive pass. Drawing exclusively
+    // from AUTO can miss nearly every legal manual team in a large collection.
+    let manual_groups = match (&manual_pool, scoring) {
+        (Some(pool), TeamScoring::Both(_)) => build_groups(input, Some(pool)),
+        _ => Vec::new(),
+    };
     let ranking = support_ranking(input);
     let mut ev = Evaluator {
         input,
+        manual_pool,
         song: live.prepare(input).map_err(|_| Failure::InvalidData)?,
         live,
         scoring,
@@ -1456,7 +1539,7 @@ fn generate(
         first_configs.dedup();
         for index in first_configs {
             for seed in 0..5 {
-                for group in &groups {
+                for group in manual_groups.iter().chain(&groups) {
                     if let Some(&ids) = group.seeds.get(seed)
                         && ev.team(index, ids, None)?
                     {
@@ -1468,7 +1551,7 @@ fn generate(
         }
         let mut sample_state = 0x3fa01234567849b1;
         for round in 0..32 {
-            for group in &groups {
+            for group in manual_groups.iter().chain(&groups) {
                 let ids = group.sample(&mut sample_state);
                 let index = if round == 0 {
                     0

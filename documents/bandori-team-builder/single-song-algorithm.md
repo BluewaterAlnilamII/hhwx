@@ -8,7 +8,7 @@ Single-song search now runs in the medley Rust/WASM package. It shares profile/m
 
 The web form accepts nonnegative integers for minimum total power and minimum leader skill bonus, including numbers with thousands separators. An empty field or zero leaves the minimum unrestricted. Typing or pasting a fractional value leaves the previous input in place. The normalized solver compares thresholds at their supplied precision.
 
-The score objective is **the highest expected score over legal formations**, using the position-dependent distribution below. `eventPoint` applies the existing event formula to that expectation, including bonuses and mission support where applicable. This is not the expectation of separately settled per-order Pt. Versus/festival targets remain score-linked; placement, win/loss and Live Boost affect the displayed Pt options.
+The score objective is **the highest expected score over legal formations**, using the position-dependent distribution below. `eventPoint` applies the existing event formula to that expectation, including bonuses and mission support where applicable. This is not the expectation of separately settled per-order Pt. VS and Festival rank by expected event score. Their rooms offer placement and Boost options, with win/loss for Festival. [Free Live](score-control.md) offers Boosts only.
 
 A main team has five physical cards from five different characters, no excluded cards, and one owned area configuration. The own-card leader occupies card position three (index two). The cooperative room seat is chosen separately.
 
