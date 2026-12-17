@@ -12,6 +12,7 @@ export const BANDORI_DEGREES_INDEX_KEY = "bandori/degrees/index.json";
 export const BANDORI_EVENTS_INDEX_KEY = "bandori/events/index.json";
 export const BANDORI_MUSIC_INDEX_KEY = "bandori/music/index.json";
 export const BANDORI_MUSIC_META_INDEX_KEY = "bandori/music/meta.json";
+export const BANDORI_STORIES_INDEX_KEY = "bandori/stories/index.json";
 export const BANDORI_STAMPS_INDEX_KEY = "bandori/stamps/index.json";
 export const BANDORI_PUBLIC_ASSET_INDEX_SCHEMA_VERSION = 2;
 export const BANDORI_DEGREES_ASSET_INDEX_SCHEMA_VERSION = 2;
@@ -239,6 +240,55 @@ function createAudioDescriptor(
     key: `${expectedPrefix}/${sha256}.mp3`,
     sha256,
   };
+}
+
+const STORY_GROUPS = ["main", "bands", "actions", "afterLive", "cards", "events"] as const;
+type StoryGroup = typeof STORY_GROUPS[number];
+type StoryHashes = [string, string, string, string];
+export type BandoriStoryAssetIndex = {
+  schemaVersion: 1;
+  updatedAt: string;
+  stories: Record<StoryGroup, Record<string, StoryHashes>>;
+};
+
+export function parseBandoriStoryAssetIndex(value: unknown): BandoriStoryAssetIndex {
+  const label = "Bandori stories index";
+  if (!isRecord(value) || value.schemaVersion !== 1 || !isRecord(value.stories)) {
+    throw new Error(`Invalid ${label}`);
+  }
+  assertExactKeys(value, ["schemaVersion", "updatedAt", "stories"], [], label);
+  parseUpdatedAt(value.updatedAt, label);
+  assertExactKeys(value.stories, STORY_GROUPS, [], label);
+  for (const category of STORY_GROUPS) {
+    const items = value.stories[category];
+    if (!isRecord(items)) throw new Error(`Invalid ${label} group`);
+    const pattern = category === "events" || category === "cards"
+      ? /^[1-9]\d*\/(?:0|[1-9]\d*)$/u : POSITIVE_INTEGER_ID_PATTERN;
+    for (const [key, hashes] of Object.entries(items)) {
+      if (!pattern.test(key) || !Array.isArray(hashes) || hashes.length !== 4 || !hashes.some(Boolean)) {
+        throw new Error(`Invalid ${label} slots`);
+      }
+      for (const hash of hashes) if (hash !== "") parseSha256(hash, label);
+    }
+  }
+  return value as BandoriStoryAssetIndex;
+}
+
+export function lookupBandoriStoryScript(
+  index: BandoriStoryAssetIndex, category: StoryGroup, key: string, server: BandoriPublicAssetServer,
+): BandoriJsonAssetDescriptor | null {
+  const items = index.stories[category];
+  if (!Object.hasOwn(items, key)) return null;
+  const sha256 = items[key][BANDORI_PUBLIC_ASSET_SERVERS.indexOf(server)];
+  return sha256 ? { key: `bandori/stories/scripts/${sha256}.json`, sha256 } : null;
+}
+
+export function lookupBandoriStoryVoice(script: unknown, voiceId: string): BandoriAudioAssetDescriptor | null {
+  if (!isRecord(script) || script.schemaVersion !== 1 || !isRecord(script.scenario) || !isRecord(script.voices)) {
+    throw new Error("Invalid Bandori story script");
+  }
+  return Object.hasOwn(script.voices, voiceId)
+    ? createAudioDescriptor(script.voices[voiceId], "bandori/stories/voices", "Bandori story voice") : null;
 }
 
 function parseCardImageSet(
@@ -1223,7 +1273,7 @@ export function getBandoriPublicAssetBaseUrl(
 }
 
 export function buildBandoriPublicAssetIndexUrl(
-  kind: "cards" | "costumes" | "liveSd" | "chartSimulator" | "degrees" | "events" | "music" | "stamps",
+  kind: "cards" | "costumes" | "liveSd" | "chartSimulator" | "degrees" | "events" | "music" | "stamps" | "stories",
   baseUrl?: string | null,
 ): string | null {
   const normalizedBaseUrl = getBandoriPublicAssetBaseUrl(baseUrl);
@@ -1239,6 +1289,7 @@ export function buildBandoriPublicAssetIndexUrl(
     events: BANDORI_EVENTS_INDEX_KEY,
     music: BANDORI_MUSIC_INDEX_KEY,
     stamps: BANDORI_STAMPS_INDEX_KEY,
+    stories: BANDORI_STORIES_INDEX_KEY,
   } as const;
   return appendBandoriAssetKey(normalizedBaseUrl, indexKeys[kind]);
 }

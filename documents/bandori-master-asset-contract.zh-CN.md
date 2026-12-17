@@ -18,7 +18,8 @@ English version: [bandori-master-asset-contract.md](bandori-master-asset-contrac
 | 数据集 | Master API | 详情 API | 公开 asset index | 主要关联键 | 服务器结构 | 缓存档位 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Events | `/api/bandori/master/events` | `/api/bandori/master/events/{eventId}` | `/bandori/events/index.json` | 数字 event ID | Master 四槽字段及本地 `stampRewardId`；标量 `stampCharacterId`；banner/team image 四槽 | fast-mutable API；snapshot index |
-| Cards | `/api/bandori/master/cards` | `/api/bandori/master/cards/{cardId}`（已弃用） | `/bandori/cards/index.json` | `resourceSetName` | 四槽文本和显式 `serverExtensions`；图片按内容 hash 跨服共享 | snapshot API 与 index |
+| Cards | `/api/bandori/master/cards` | `/api/bandori/master/cards/{cardId}` | `/bandori/cards/index.json` | `resourceSetName` | 四槽文本和显式 `serverExtensions`；图片按内容 hash 跨服共享 | snapshot API 与 index |
+| Stories | `/api/bandori/master/stories/{category}` | 按入口从索引取脚本 | `/bandori/stories/index.json` | 本类 ID 或分话组合键 | 四槽文案和存在性，脚本分服选择 | 八类目录与 schema 1 索引 |
 | Costumes | `/api/bandori/master/costumes` | `/api/bandori/master/costumes/{costumeId}` | `/bandori/costumes/index.json`; `/bandori/costumes/livesd/index.json` | `assetBundleName`; 各记录自己的 `sdResourceName` | 四字符串槽及显式存在性；详情可覆盖 `cards` | snapshot API 与 schema 1 index |
 | Degrees | `/api/bandori/master/degrees` | 无 | `/bandori/degrees/index.json` | 元数据使用数字 degree ID；资源使用派生资源名 | 八个固定四槽 Master 字段及可选四槽 `serverExtensions`，缺服 `null`、有服无扩展 `{}`、仅 CN 可含 `degreeEffect`；独立选择 base、rank、icon 与 effect 资源 | snapshot API 与 schema 2 index |
 | Stamps | `/api/bandori/master/stamps` | 无 | `/bandori/stamps/index.json` | 数字 stamp ID | 四槽 `imageName`、`characterId`、图片、语音与 Changed variant | snapshot API 与 index |
@@ -27,15 +28,31 @@ English version: [bandori-master-asset-contract.md](bandori-master-asset-contrac
 
 Cards 与 Music 列表都采用一次下载、整个 SPA 会话复用的完整 map；Cards 与 Costumes 的列表/详情均支持可选的 `server=0|1|2|3` 物化查询。Event 的 `cnSchedule` 保持为可选 overlay，因为它可能独立于 immutable event snapshot 变化。Music 的 `difficulty`、`notes` 与 `bpm` 键表示谱面难度，而不是服务器槽位。Music 计分 meta 是供前端实时计算分数与排名使用的独立最小数据集，不含歌曲展示字段、预计算分数、排名或内部发布元数据。
 
-为单张 Bandori 卡牌单独发起 HTTP 读取请求不符合前端数据规范。站内组件（包括主页头像、封面和收藏卡墙）在共享卡牌目录中按 ID 查找。建议在后续版本删除公开单卡端点，移除前核实外部使用情况并告知迁移方式。服务端校验仍可直接从快照读取单条记录。
+活动、歌曲和卡牌均支持按 ID 查询单条详情。概览已包含所需字段时，站内组件复用共享列表，避免逐条请求详情。需要额外字段时，按 ID 请求相应详情并复用请求缓存。
+
+以卡牌为例，主页头像、封面和收藏卡墙直接按 ID 查找共享概览。概览中的 `stat.episodes` 提供属性加成。查看某张卡的剧情标题和脚本标识时，读取单卡详情中的 `episodes.entries`。部分动画条目的 `scenarioId` 为空。服务端校验仍可直接从快照读取单条记录。
 
 活动的 `stampRewardId` 按日服、国际服、台服、国服的顺序保存各服自己的表情 ID。没有奖励的服务器保留 `null`，历史来源中的十进制字符串 ID 会转为整数。每个有奖励的服务器都必须能从 Stamps API 对应槽位找到图片和角色。不同服务器可以发放不同的表情或角色。活动的 `stampCharacterId` 按上述顺序取第一个有奖励的服务器所发的角色，四服都无奖励时为 `null`。
+
+表情图片、动画和变体规则按服保留。普通表情的 `voiceName` 相同，或变体的 `changeSoundBundleName` 和 `changeSoundName` 都相同时，多个服务器可以共用同一份语音文件。消费端只读取对应服务器已发布的引用。
 
 新音乐摘要按原顺序复制同一首歌详情里的四个 `ruby` 读音槽，包括缺少读音的槽位。先部署兼容旧摘要的 Web 读取器，再由 Bandori 后端刷新私有音乐快照。发布前，将 `BANDORI_MUSIC_API_CANDIDATE_STORE_ROOT` 指向待发布的本地目录，运行 `node --import tsx scripts/test-bandori-music-api-reader.mjs`，逐首核对摘要与详情的读音。发布后，公开接口审计会检查每首歌的读音槽类型，并对照抽查歌曲的摘要和详情。
 
 Degree Master 记录按 degree ID 组织，且恰好包含八个四槽字段：字符串字段 `degreeType`、`iconImageName`、`baseImageName`、`rank`、`degreeName`、`description`，以及非负整数字段 `seq`、`characterId`。`rank` 保持字符串类型。公开资源 index 按资源名组织：base 使用 `baseImageName`；rank 使用 `rank_none` 或 `{degreeType}_{rank}`；icon 使用 `icon_none` 或 `{iconImageName}_{rank}`。这样多个 degree ID 或多个角色共享媒体时不会重复记录 hash。资源类型由名称在所有服务器固定：`ani_degree*` 资源只能包含 `animations: { server: { manifest, atlas } }`，其他资源只能包含 `images: [jp, en, tw, cn]`。即使静态和动态形式出现在不同服务器也会被拒绝，同时不允许跨服回退。浏览器 catalog resolver 返回这些资源名和 `{key, sha256}` descriptor；只有实际读取图片、manifest 或 atlas 时才构造 URL。
 
 Degree 动画 manifest 固定使用 `hhwx-bandori-degree-animation-v1`，显式包含 `frameRate: 30`、`loop: true`、图集尺寸，以及使用左上角坐标的有序 `{ name, rect }` 帧。帧名必须零填充、按字典序排列且连续。Stamp 动画使用独立的精简 `hhwx-bandori-stamp-animation-v1` 合约，显式包含正数 `frameRate`、图集尺寸和有序 `{ name, cssRect }` 帧；不再使用 12 FPS 或 `unityRect` fallback。Bundle 来源只属于诊断元数据，不进入不可变播放 manifest。新写入的 Stamp 根描述符只包含 `manifest` 与 `atlas`；Web reader 仅为旧根描述符兼容而校验并丢弃可选的 `frameRate`、`frameCount`。
+
+## 剧情目录和逐句语音
+
+`GET /api/bandori/master/stories/{category}` 按类别返回 ID 到记录的映射，不接受查询参数。主线 `main`、乐队 `bands`、区域行为 `actions`、演出后对话 `afterLive` 直接用本类 ID。乐队章节 `chapters` 和区域 `areas` 只提供分组信息。活动 `events` 包含按 `seq` 排序的 `stories`，卡牌 `cards` 包含按 `episodeId` 排序的 `episodes`。活动可能没有分话，动画条目可能没有脚本。卡牌、活动和歌曲详情接口继续可用。
+
+文案与时间为四字符串槽。记录或子话上的 `serverExtensions` 省略时四服共有，存在时各槽为缺失的 `null`、存在的 `{}` 或本服差异字段。访问某服前先检查存在性，再合并该槽字段。
+
+在 CDN 读取 `/bandori/stories/index.json`，取 `stories[category][key][serverSlot]`。活动键为 `eventId/seq`，卡牌键为 `situationId/episodeId`，另外四类使用本类 ID。日服活动 332 的序章使用 `stories.events["332/0"][0]`。空槽或缺键表示没有可用脚本。
+
+脚本路径为 `/bandori/stories/scripts/{sha256}.json`，含 `schemaVersion: 1`、`scenario` 和 `voices`。按 `scenario.snippets` 读取演出顺序，保留对白、动作、表情和资源引用。超出安全整数范围的 Unity 标识为字符串。用 `scenario.talkData[].voices[].voiceId` 精确查找 `voices[voiceId]`，有哈希时读取 `/bandori/stories/voices/{sha256}.mp3`。允许无声对白和一条对白引用多个音轨。索引不承诺独立的背景、模型或特效文件。
+
+脚本按所选服务器读取。同一剧情资源中相同语音 ID 的录音按日服、国际服、台服、国服顺序共享。只有首选来源缺少的语音才会从同样引用它的其他来源补充。没有映射的 ID 表示暂无已发布的音频。不能仅凭语音 ID 跨剧情查找录音。
 
 ## Costumes API 与资源
 
@@ -69,6 +86,12 @@ SD 位于 `livesd/images/{sha256}.png`，保留完整透明原图。Cards 与 Co
 Costume 声明的 SD 必须完整；仅由 Cards 声明且官方 AssetBundleInfo 未收录的
 名称记录为不可用并跳过提取，不伪造 hash 或替换图片。目录请求、下载及解包失败
 仍须阻止发布。
+
+同一 `assetBundleName` 按日服、国际服、台服、国服顺序选择首个已上架的服务器，
+所有已上架的槽位共用该服的缩略图和整套 Live2D manifest，未上架的槽位保持为空。
+可用动作和表情可能与本服游戏客户端不同。静态 SD 按各自的 `sdResourceName`
+在有资源的登记服中按相同顺序独立选源。只有卡牌声明且本服缺包时，保留原槽位。
+消费端始终读取所选服务器的槽位。
 
 Live2D 使用 `live2d/{kind}/{sha256}.{ext}`：kind 包括 `manifests`、`models`、
 `textures`、`motions`、`expressions`、`physics`、`transitions`。
