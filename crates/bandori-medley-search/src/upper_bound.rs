@@ -1,4 +1,4 @@
-//! Bestdori skill envelopes and the independent-window mean rounding proof.
+//! Bestdori skill envelopes and the queued medley rounding proof.
 
 use bandori_medley_model::{MedleySongV1, ResolvedScoreSkillV1, SkillBehaviorV1};
 
@@ -126,12 +126,9 @@ pub(crate) fn trigger_indexes(song: &MedleySongV1) -> Result<[usize; 6], UpperBo
 }
 
 pub(crate) fn reference_ceiling(path_ceiling: u128) -> Result<f64, UpperBoundFailure> {
-    // The exact mean numerator is <= 5*path_ceiling. Integer-to-f64 conversion
-    // and division by positive five are monotone, including at large values.
-    let numerator = path_ceiling
-        .checked_mul(5)
-        .ok_or(UpperBoundFailure::Unknown)?;
-    checked_finite(numerator as f64 / 5.0)
+    // Integer division settles the song before conversion. A monotone
+    // integer-to-f64 conversion of its ceiling covers the same conversion.
+    checked_finite(path_ceiling as f64)
 }
 
 pub(crate) fn add_song_uppers(values: [f64; 3]) -> Result<f64, UpperBoundFailure> {
@@ -146,9 +143,9 @@ mod tests {
     fn reference_ceiling_covers_integer_numerator_rounding() {
         for ceiling in [0_u128, 1_234_567, (1_u128 << 53) + 1, 1_u128 << 65] {
             let upper = reference_ceiling(ceiling).unwrap();
-            for offset in 0..=4 {
-                let numerator = (5 * ceiling).saturating_sub(offset);
-                assert!(numerator as f64 / 5.0 <= upper);
+            for offset in 0..=1023 {
+                let numerator = (1024 * ceiling).saturating_sub(offset);
+                assert!((numerator / 1024) as f64 <= upper);
             }
         }
     }

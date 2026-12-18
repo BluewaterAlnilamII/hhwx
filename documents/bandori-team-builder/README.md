@@ -7,7 +7,7 @@ HHWX provides two team builders for Bandori:
 - the **single-song team builder** selects one five-card team for one song and can optimize score or supported event-point targets;
 - the **medley team builder** selects three five-card teams for three ordered songs, with one shared area-item configuration, and proves the best total average score when the search finishes successfully.
 
-Both calculators start from an HHWX game profile and Bandori master/chart data. They share the medley normalization, parameter and exact-window foundations and ship in one Rust/WASM package. Single-song search adds weighted formation expectations and its event rules; the three-song medley model remains unchanged.
+Both calculators start from an HHWX game profile and Bandori master/chart data. They share the medley normalization, parameter and exact-window foundations and ship in one Rust/WASM package. Both use weighted skill orders and queued activations. Medley settles each song separately and maximizes the sum over three disjoint teams. [Global optimality proof](medley-search.md#86-machine-checked-global-optimum)
 
 The exact-search guarantee is conditional: `exact` proves the optimum within the validated normalized input and the documented scoring rules; `incomplete` reports only the best solution found so far, if any. It does not independently certify the upstream data or unmodeled game mechanics.
 

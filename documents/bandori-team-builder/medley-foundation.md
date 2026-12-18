@@ -2,7 +2,7 @@
 
 Chinese version: [medley-foundation.zh-CN.md](medley-foundation.zh-CN.md)
 
-Single-song search reuses these foundations with its own weighted formation and event rules; see [Single-Song Team Builder](single-song-algorithm.md). The three-song rules below are unchanged.
+Medley and [single-song](single-song-algorithm.md) share the solo shuffle and skill queue. Medley has its own combo progression, per-song settlement and cross-team constraints.
 
 ## 1. Purpose
 
@@ -30,7 +30,9 @@ Each returned candidate identifies the shared area items and, for every song slo
 
 While searching, the engine also retains at most ten distinct, fully scored solutions that it encountered naturally. After search stops, those retained solutions are expanded with minimum, average and maximum scores and best-order information. This supports the result page, but it does not turn the retained list into a proved global top ten.
 
-Hydration keeps the leader already chosen by the average-score search and enumerates only the 120 orders of the first five skill windows. Among the retained candidates, the UI may separately show the one with the largest hydrated maximum score, but only when its maximum is strictly greater than the average-score winner's maximum. This is a comparison within the retained set, not a search for or proof of the global maximum-score team.
+For each retained team, hydration replays the selected formation to check the song mean and minimum. With the same five cards, song and area items, it then compares all 120 formations, including leader changes. It ranks them by reachable maximum, probability of that maximum, exact weighted expectation and finally ascending instance IDs, as in solo play. `peakMemberInstanceIds` gives that formation and `peakAverageScore` its floored expectation. `bestSkillOrderMemberInstanceIds` ends with the leader of that formation.
+
+Both probabilities refer to the same maximum. `maximumScoreOrderCount` sums the weights of all tied orders in the peak formation. `currentMaximumProbabilityNumerator` counts paths in the selected formation and is zero if it cannot reach that score. Both use `scoreOrderCount` (1,024). The page displays one probability when the formations match and both otherwise. The range runs from the selected minimum to the reachable maximum. The total adds the three respective endpoints and lists the sum of floored expectations separately. A higher peak among retained candidates may be shown separately. The search still optimizes that sum of expectations.
 
 For example, suppose the engine has completely scored solutions worth 9,000,000, 9,100,000 and 9,050,000 points. All three may be retained. A later upper bound may prove that a whole unexplored branch cannot exceed 9,100,000, so that branch is not entered and cannot contribute extra members to the retained list. The winning 9,100,000 result can still be exact even though ranks two through ten were never globally proved.
 
@@ -101,7 +103,7 @@ character parameter = 1,530 + 182 = 1,712
 
 Potential and mission bonuses are floored separately; collection and training mission rates are combined before the mission floor. Equal P/T/V values do not select another rule.
 
-The current rules version is `hhwx-medley-bestdori-v5`. It retains the separate parameter floors introduced in `v4` and corrects continued-PERFECT skill normalization for master artifacts whose effect keys are sorted. The former `v3` combined potential and mission rates before flooring, which could overcount card parameters and their downstream area-item/event contributions. Rebuild older normalized inputs from their source profiles and masters; changing only their version label does not correct precomputed values. Saved profile formats are unchanged. Deploy the TypeScript adapter and regenerated WASM package together so their rule versions agree.
+Rules `hhwx-medley-bestdori-v6` add weighted formations and a per-song skill queue. They preserve the v4 parameter floors and v5 continued-PERFECT normalization. Regenerate normalized inputs from profiles and masters, and ship the adapter and WASM together. The saved profile format is unchanged.
 
 Event contribution is calculated independently for each card and parameter. The adapter takes the first matching percentage, in source order, from each of the event's attribute, character, member-card (`situationId`, the master card ID) and rarity-plus-master-rank lists, then adds those four rates. The event-wide `parameterPercent` and its separate performance, technique and visual room rates are added only when both the matched attribute percentage and matched character percentage are greater than zero. The resulting rate multiplies the card's `characterParameter`; this contribution is not separately floored.
 
@@ -113,7 +115,7 @@ deckTotalParameter = sum(card character parameters)
                    + matching event contributions
 ```
 
-Area-item and event contributions preserve JavaScript number operation order and are not separately floored before this sum.
+Area-item and event contributions preserve JavaScript number operation order and are not separately floored before this sum. Sum members in profile order with the chosen leader moved to index two. Skill activation follows the actual seating order.
 
 ## 6. Skills and chart normalization
 
@@ -205,39 +207,33 @@ skill note score = floor(base note score * skill multiplier)
 window extra = skill note score - base note score
 ```
 
-The window starts at the note after its trigger in normalized order. A later note at the same timestamp is therefore covered. The endpoint is inclusive:
+Each song starts with an empty queue. The trigger itself is excluded. Count subsequent notes in chart order whose times are in the closed interval below.
 
 ```text
-note time <= trigger time + skill duration
+start[0] = trigger[0]
+start[i] = max(trigger[i], (start[i-1] + duration[i-1]) + 0.75)
+start[i] <= noteTime <= start[i] + duration[i]
 ```
 
-No epsilon is added. When windows overlap, each window computes and floors its own extra independently; the extras are then added. Multipliers are not merged before flooring.
+There is no epsilon. A zero-bonus skill also occupies the queue. The previous effect is inactive during the wait. Growth and continued-PERFECT counters restart when the next skill begins.
 
 ### Expected skill order and leader
 
-The first five triggers use the five team skills in every one of the `5! = 120` orders with equal probability. The sixth trigger repeats the leader skill. Each member therefore occupies each of the first five windows in exactly `4! = 24` orders.
+Initialize seats 0 through 4. At step i, remove the element currently at index i and insert it at a uniformly chosen index 0 through 3. After five steps, append the center leader (seat 2). The 1,024 paths produce 96 distinct orders with weights 4 through 19. All six skills share the queue. Each song reshuffles. Combo carries across songs, pending skills and the wait do not.
 
-Let:
-
-- `B` be the song's integer base score with no skill extras;
-- `E[w][m]` be the integer extra produced when member `m` occupies window `w`;
-- `leader` be the chosen member used again in window 5.
-
-The 120-order average simplifies exactly to:
+For a given formation, each order score includes both note floors and the actual queue schedule.
 
 ```text
-song score = floor(
-  (5 * (B + E[5][leader]) + sum(E[w][m] for w=0..4, m=0..4)) / 5
-)
+songScore = floor(sum(weight[order] * score[order]) / 1024)
 ```
 
-This is why production scoring does not need to enumerate 120 orders for every candidate. The numerator is accumulated exactly in signed `i128`, converted to binary64 once, divided by five and immediately floored. Each song is settled independently; the medley total is then calculated as `(song0 + song1) + song2`.
+Production accumulates the numerator in signed `i128` and settles with integer floor division before binary64 conversion. Fixed timings use a position assignment. If only the encore depends on order, its contribution is charged to the fifth actor. Earlier queue dependencies use full weighted order tables.
 
-The scorer evaluates all five leaders for a complete five-card set. Equal best song scores retain the leader with the smallest physical instance ID.
+The scorer evaluates all five leaders for a complete five-card set. Equal best song scores retain the leader with the smallest physical instance ID. Within a leader, maximize the numerator and take the lexicographically smallest placement on ties.
 
-### Possible changes to medley skill execution
+### Client evidence and model boundary
 
-Two questions for a future medley scoring revision concern the client’s skill execution. Does formation affect the probability of each activation order? When a skill is already active, does the next one wait until 0.75 seconds after it ends? These rules affect the expected score and which notes receive a bonus. The current calculator uses the 120 equally likely orders and fixed trigger windows described above. If medley-specific evidence supports either change, its scope is skill execution. Medley retains its center-leader encore, combo carryover, per-song rounding and three-song Pt formula. [Current single-song and medley rules](single-song-algorithm.md#singlemedley-alignment-audit)
+Offline ARM64 checks on CN 10.1.3, JP 10.2.0, EN and TW 9.4.0 found the normal solo shuffle and queue on the medley path. Each new song recreates the controllers. The continuous-time queue follows the [single-song model](single-song-algorithm.md). It does not simulate frame-by-frame execution, misses or evolving life.
 
 ### Display-only medley event points
 
@@ -260,12 +256,12 @@ HHWX differs from that single-song path where the medley product requires differ
 - team power retains its fractional part before note scoring; Bestdori's single-song team-builder caller floors it;
 - combo continues across three songs;
 - member index two is the leader;
-- overlapping skill windows add their independently rounded extras;
+- activation order uses weighted shuffle paths and the queue includes a 0.75-second wait,
 - each song average is floored before the three song scores are added;
 - the first recognized score row and an explicit zero are preserved;
 - `score_only_perfect` is represented as `perfect_only`, with zero GREAT multiplier, even though the pinned upstream function does not recognize it.
 
-An audit of native JP client 10.1.3 using master version `20260805110509` and skill-effect SHA-256 `d98e76c0198a6a714be1d38e4696a044242c8384b905426a311c8c2b0961aebc` found behavior outside this calculator model: biased random skill-order sampling, single-precision scoring, a combo master table, life-conditioned triggers, and frame/runtime handling of skill-window conflicts. Medley does not model those behaviors; the migrated single-song calculator models biased skill order separately. Changing that boundary would require a new scoring rule version and corresponding reference cases.
+An audit of native JP client 10.1.3 using master version `20260805110509` and skill-effect SHA-256 `d98e76c0198a6a714be1d38e4696a044242c8384b905426a311c8c2b0961aebc` identified native single-precision scoring, combo tables and life conditions that remain outside this model.
 
 ### Native CN power display and scoring boundary (2026-09-14)
 
@@ -329,8 +325,8 @@ For both single-song and medley calculation, owned-card normalization applies ma
 | Temporary cards and owned-card overrides | [`game-profile-card.ts`](../../src/lib/bandori/cards/game-profile-card.ts) `createMaxGameProfileCard`; [`page.tsx`](../../src/app/%5Blocale%5D/bandori/teambuilder/page.tsx) `selectTemporaryCard`; [`card-preferences.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/card-preferences.ts) `readCardPreferences` and `writeCardPreferences`; [`team-search-worker.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/team-search-worker.ts) `applyOwnedCardParameterPreferences` and `runSearchAttempt` | Starts a newly selected temporary card at maximum progression and reopens the editor for the same ID. Temporary cards are omitted from stored preferences. Owned-card preferences and exclusions apply only to profile cards that are not replaced; a same-ID temporary card replaces the profile card and remains unexcluded. |
 | Card and team parameters | [`parameters.ts`](../../src/lib/bandori/medley-foundation/parameters.ts) `calculateProfileCard`, `calculateCardEventParameter` and `calculateFixedTeamParameters`; [`parameters.rs`](../../crates/bandori-medley-search/src/parameters.rs) `calculate_team_parameters` | Shares the card-level rules, then either settles a fixed team in TypeScript or combines search-card, event and area atoms in the production Rust scorer. |
 | Skills, charts and display-only points | [`skills.ts`](../../src/lib/bandori/medley-foundation/skills.ts) `resolveBestdoriScoreSkill`; [`chart.ts`](../../src/lib/bandori/medley-foundation/chart.ts) `normalizeBestdoriScoringChart`; [`event-point.ts`](../../src/lib/bandori/medley-foundation/event-point.ts) `calculateMedleyEventPoint` | Resolves context-sensitive score skills, converts raw charts into scoring notes and triggers, and performs the independent event-point display conversion. |
-| Fixed-team input | [`evaluation.ts`](../../src/lib/bandori/medley-foundation/evaluation.ts) `buildFixedMedleyEvaluationInput`; [`scoring.rs`](../../crates/bandori-medley-reference/src/scoring.rs) `evaluate_fixed_medley` | Validates three caller-supplied teams and produces the direct 120-order reference score and trace used for formula checks. |
+| Fixed-team input | [`evaluation.ts`](../../src/lib/bandori/medley-foundation/evaluation.ts) `buildFixedMedleyEvaluationInput`; [`scoring.rs`](../../crates/bandori-medley-reference/src/scoring.rs) `evaluate_fixed_medley` | Validates three caller-supplied teams and produces the direct 96-order weighted reference score and trace used for formula checks. |
 | Search input and production score | [`search-source.ts`](../../src/lib/bandori/medley-foundation/search-source.ts) `buildMedleySearchInput`; [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) `PreparedSong`; [`candidate.rs`](../../crates/bandori-medley-search/src/candidate.rs) `evaluate_candidate` | Builds every legal owned area configuration, resolves all searchable card contexts, and evaluates complete search candidates with the optimized exact scorer. |
 | Browser delivery | [`lib.rs`](../../crates/bandori-medley-wasm/src/lib.rs) `run_medley_search_json`; [`team-search-worker.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/team-search-worker.ts) `runMedleySearch`; [`hydration.rs`](../../crates/bandori-medley-search/src/hydration.rs) `hydrate_medley_search_solutions` | The Worker starts Rust off the main thread. Rust emits search progress, records when search ends, hydrates retained solutions, and returns; the Worker then publishes the final state. |
 
-The reference scorer deliberately evaluates all 120 orders note by note and returns detailed numeric traces. Production scoring uses the algebraic reduction above and groups reusable note/window work. Tiny fixtures compare both paths, while separate search tests compare exact search with exhaustive enumeration. See [Medley Testing and Verification](medley-testing.md) for runnable commands and evidence limits.
+The reference scorer deliberately evaluates all 96 reachable orders note by note and returns detailed numeric traces. Production scoring uses the algebraic reduction above and groups reusable note/window work. Tiny fixtures compare both paths, while separate search tests compare exact search with exhaustive enumeration. See [Medley Testing and Verification](medley-testing.md) for runnable commands and evidence limits.

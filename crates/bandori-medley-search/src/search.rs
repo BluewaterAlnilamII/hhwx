@@ -6,7 +6,6 @@ use std::rc::Rc;
 
 use crate::candidate::{
     CandidateFailure, CompactCandidate, candidates_overlap, evaluate_candidate,
-    member_order_for_leader,
 };
 use crate::exact_score::{PreparedSong, exact_probability_to_f64};
 use crate::fast_upper::{FastScoreModel, FastUpperBoundEngine, TeamUpper};
@@ -465,16 +464,13 @@ fn finite_slot_sum(values: [f64; 3]) -> f64 {
 fn candidate_solution_from_assigned(
     configuration: &AreaItemConfigurationV1,
     member_instance_ids: [[u32; 5]; 3],
-    leader_instance_ids: [u32; 3],
+    formations: [u8; 3],
     song_scores: [f64; 3],
 ) -> Result<MedleySearchSolutionV1, SearchAbort> {
     let mut teams = Vec::with_capacity(3);
     for song_slot in 0..MEDLEY_TEAM_COUNT {
-        let members = member_order_for_leader(
-            member_instance_ids[song_slot],
-            leader_instance_ids[song_slot],
-        )
-        .map_err(map_candidate_failure)?;
+        let members = crate::single_score::permutations()[usize::from(formations[song_slot])]
+            .map(|i| member_instance_ids[song_slot][i]);
         teams.push(MedleySearchTeamV1 {
             slot: song_slot as u8,
             member_instance_ids: members,
@@ -502,7 +498,7 @@ fn candidate_solution(
     candidate_solution_from_assigned(
         configuration,
         rows.map(|row| row.member_instance_ids),
-        std::array::from_fn(|slot| rows[slot].leader_instance_ids[slot]),
+        std::array::from_fn(|slot| rows[slot].formations[slot]),
         std::array::from_fn(|slot| rows[slot].song_scores[slot]),
     )
 }
@@ -524,7 +520,7 @@ struct LocalCandidate {
     member_instance_ids: [u32; 5],
     upper_score: f64,
     exact_score: f64,
-    exact_leader_instance_id: Option<u32>,
+    exact_formation: Option<u8>,
 }
 
 impl LocalCandidate {
@@ -534,7 +530,7 @@ impl LocalCandidate {
             member_instance_ids,
             upper_score,
             exact_score: 0.0,
-            exact_leader_instance_id: None,
+            exact_formation: None,
         }
     }
 
@@ -543,7 +539,7 @@ impl LocalCandidate {
             member_instance_ids: row.member_instance_ids,
             upper_score: row.song_scores[song_slot],
             exact_score: row.song_scores[song_slot],
-            exact_leader_instance_id: Some(row.leader_instance_ids[song_slot]),
+            exact_formation: Some(row.formations[song_slot]),
         }
     }
 }
@@ -620,20 +616,29 @@ impl ScoreCache {
         input: &MedleySearchInputV1,
         configuration: &AreaItemConfigurationV1,
         mut members: [u32; 5],
+        requested: u8,
         songs: &[PreparedSong<'_>; 3],
         state: &mut RunState<'_, '_>,
     ) -> Result<CompactCandidate, SearchAbort> {
         state.poll_stop()?;
         members.sort_unstable();
         let index = self.slot_index(members);
-        if let Some(row) = self.cached(members, state)? {
+        let cached = self.cached(members, state)?;
+        let missing = requested & !cached.map_or(0, |r| r.scored);
+        if let Some(row) = cached
+            && missing == 0
+        {
             return Ok(row);
         }
-        let row = evaluate_candidate(input, configuration, members, songs)
+        let row = evaluate_candidate(input, configuration, members, songs, requested, cached)
             .map_err(map_candidate_failure)?;
-        add_counter(&mut state.diagnostics.complete_teams, 1)?;
-        // Count the 3 songs x 5 leader results, not full chart scans.
-        add_counter(&mut state.diagnostics.exact_song_scores, 15)?;
+        if cached.is_none() {
+            add_counter(&mut state.diagnostics.complete_teams, 1)?;
+        }
+        add_counter(
+            &mut state.diagnostics.exact_song_scores,
+            5 * u64::from(missing.count_ones()),
+        )?;
         if let Some(index) = index {
             self.slots[index] = Some(row);
         }
@@ -867,10 +872,17 @@ struct EvaluationContext<'input, 'state, 'control, 'callback> {
 }
 
 impl EvaluationContext<'_, '_, '_, '_> {
-    fn cached(&mut self, mut members: [u32; 5]) -> Result<Option<CompactCandidate>, SearchAbort> {
+    fn cached(
+        &mut self,
+        mut members: [u32; 5],
+        slot: usize,
+    ) -> Result<Option<CompactCandidate>, SearchAbort> {
         self.state.poll_stop()?;
         members.sort_unstable();
-        self.cache.cached(members, self.state)
+        Ok(self
+            .cache
+            .cached(members, self.state)?
+            .filter(|r| r.scored & (1 << slot) != 0))
     }
 
     fn evaluate(&mut self, members: [u32; 5]) -> Result<CompactCandidate, SearchAbort> {
@@ -878,6 +890,7 @@ impl EvaluationContext<'_, '_, '_, '_> {
             self.input,
             self.configuration,
             members,
+            0b111,
             self.songs,
             self.state,
         )
@@ -905,7 +918,7 @@ impl EvaluationContext<'_, '_, '_, '_> {
     fn record_assignments(&mut self, rows: [CompactCandidate; 3]) -> Result<(), SearchAbort> {
         add_counter(&mut self.state.diagnostics.heuristic_probes, 1)?;
         // Reassign the teams, never the input songs or their combo offsets.
-        // Every row already contains all three song scores and best leaders.
+        // Every row already contains all three song scores and best formations.
         for order in TEAM_ORDERS {
             let selected = order.map(|team| &rows[team]);
             let total = (selected[0].song_scores[0] + selected[1].song_scores[1])
@@ -1020,22 +1033,26 @@ fn exact_local_score<'control, 'callback, F>(
     song_slot: usize,
     state: &mut RunState<'control, 'callback>,
     score_candidate: &mut F,
-) -> Result<(f64, u32), SearchAbort>
+) -> Result<(f64, u8), SearchAbort>
 where
-    F: FnMut([u32; 5], &mut RunState<'control, 'callback>) -> Result<CompactCandidate, SearchAbort>,
+    F: FnMut(
+        [u32; 5],
+        usize,
+        &mut RunState<'control, 'callback>,
+    ) -> Result<CompactCandidate, SearchAbort>,
 {
-    if let Some(leader) = row.exact_leader_instance_id {
-        return Ok((row.exact_score, leader));
+    if let Some(formation) = row.exact_formation {
+        return Ok((row.exact_score, formation));
     }
-    let exact = score_candidate(row.member_instance_ids, state)?;
+    let exact = score_candidate(row.member_instance_ids, song_slot, state)?;
     let score = exact.song_scores[song_slot];
     if score > row.upper_score {
         return Err(abort(SearchIncompleteReasonV1::ScorerDisagreement));
     }
-    let leader = exact.leader_instance_ids[song_slot];
+    let formation = exact.formations[song_slot];
     row.exact_score = score;
-    row.exact_leader_instance_id = Some(leader);
-    Ok((score, leader))
+    row.exact_formation = Some(formation);
+    Ok((score, formation))
 }
 
 fn plan_configurations(
@@ -1114,7 +1131,11 @@ fn join_block<'control, 'callback, F>(
     score_candidate: &mut F,
 ) -> Result<(), SearchAbort>
 where
-    F: FnMut([u32; 5], &mut RunState<'control, 'callback>) -> Result<CompactCandidate, SearchAbort>,
+    F: FnMut(
+        [u32; 5],
+        usize,
+        &mut RunState<'control, 'callback>,
+    ) -> Result<CompactCandidate, SearchAbort>,
 {
     #[cfg(test)]
     let _timing = crate::profiling::enter(crate::profiling::Phase::Join);
@@ -1130,7 +1151,7 @@ where
         }) {
             break;
         }
-        let (zero_score, zero_leader) =
+        let (zero_score, zero_formation) =
             exact_local_score(&mut rows[0][zero], 0, state, score_candidate)?;
         let zero_members = rows[0][zero].member_instance_ids;
         if state.incumbent_score().is_some_and(|incumbent| {
@@ -1156,7 +1177,7 @@ where
                 add_counter(&mut state.diagnostics.card_conflicts, 1)?;
                 continue;
             }
-            let (one_score, one_leader) =
+            let (one_score, one_formation) =
                 exact_local_score(&mut rows[1][one], 1, state, score_candidate)?;
             let one_members = rows[1][one].member_instance_ids;
             if state.incumbent_score().is_some_and(|incumbent| {
@@ -1194,7 +1215,7 @@ where
                 }) {
                     continue;
                 }
-                let (two_score, two_leader) =
+                let (two_score, two_formation) =
                     exact_local_score(&mut rows[2][two], 2, state, score_candidate)?;
                 let song_scores = [zero_score, one_score, two_score];
                 let total = (song_scores[0] + song_scores[1]) + song_scores[2];
@@ -1204,7 +1225,7 @@ where
                 let solution = candidate_solution_from_assigned(
                     configuration,
                     [zero_members, one_members, two_members],
-                    [zero_leader, one_leader, two_leader],
+                    [zero_formation, one_formation, two_formation],
                     song_scores,
                 )?;
                 state.record_solution(solution)?;
@@ -1242,7 +1263,11 @@ fn join_indexed_block<'control, 'callback, F>(
     score_candidate: &mut F,
 ) -> Result<(), SearchAbort>
 where
-    F: FnMut([u32; 5], &mut RunState<'control, 'callback>) -> Result<CompactCandidate, SearchAbort>,
+    F: FnMut(
+        [u32; 5],
+        usize,
+        &mut RunState<'control, 'callback>,
+    ) -> Result<CompactCandidate, SearchAbort>,
 {
     #[cfg(test)]
     let _timing = crate::profiling::enter(crate::profiling::Phase::Join);
@@ -1324,7 +1349,7 @@ where
         {
             break;
         }
-        let (outer_score, outer_leader) = exact_local_score(
+        let (outer_score, outer_formation) = exact_local_score(
             &mut rows[pair_slots[0]][outer_index],
             pair_slots[0],
             state,
@@ -1360,7 +1385,7 @@ where
                 add_counter(&mut state.diagnostics.card_conflicts, 1)?;
                 continue;
             }
-            let (inner_score, inner_leader) = exact_local_score(
+            let (inner_score, inner_formation) = exact_local_score(
                 &mut rows[pair_slots[1]][inner_index],
                 pair_slots[1],
                 state,
@@ -1418,7 +1443,7 @@ where
                     if cutoff.is_some_and(|cutoff| finite_slot_sum(upper) < cutoff) {
                         break 'indexed;
                     }
-                    let (indexed_score, indexed_leader) = exact_local_score(
+                    let (indexed_score, indexed_formation) = exact_local_score(
                         &mut rows[indexed_slot][indexed_index],
                         indexed_slot,
                         state,
@@ -1437,14 +1462,14 @@ where
                     member_instance_ids[pair_slots[0]] = outer_members;
                     member_instance_ids[pair_slots[1]] = inner_members;
                     member_instance_ids[indexed_slot] = indexed_members;
-                    let mut leader_instance_ids = [0; 3];
-                    leader_instance_ids[pair_slots[0]] = outer_leader;
-                    leader_instance_ids[pair_slots[1]] = inner_leader;
-                    leader_instance_ids[indexed_slot] = indexed_leader;
+                    let mut formations = [0; 3];
+                    formations[pair_slots[0]] = outer_formation;
+                    formations[pair_slots[1]] = inner_formation;
+                    formations[indexed_slot] = indexed_formation;
                     let solution = candidate_solution_from_assigned(
                         configuration,
                         member_instance_ids,
-                        leader_instance_ids,
+                        formations,
                         song_scores,
                     )?;
                     state.record_solution(solution)?;
@@ -2225,7 +2250,7 @@ impl JointSearch<'_, '_, '_, '_> {
         if family.member_count == TEAM_SIZE {
             let mut members = family.members;
             members.sort_unstable();
-            let row = if let Some(exact) = self.evaluation.cached(members)? {
+            let row = if let Some(exact) = self.evaluation.cached(members, song_slot)? {
                 LocalCandidate::from_exact(exact, song_slot)
             } else {
                 // Transient leaf sets retain only their proof-safe upper. A
@@ -2384,8 +2409,8 @@ impl JointSearch<'_, '_, '_, '_> {
         let songs = self.evaluation.songs;
         let cache = &mut *self.evaluation.cache;
         let state = &mut *self.evaluation.state;
-        let mut score_candidate = |members, state: &mut RunState<'_, '_>| {
-            cache.evaluate(input, configuration, members, songs, state)
+        let mut score_candidate = |members, slot, state: &mut RunState<'_, '_>| {
+            cache.evaluate(input, configuration, members, 1_u8 << slot, songs, state)
         };
         if let Some(indexed_slot) = indexed_slot {
             let indexed_slot = (0..MEDLEY_TEAM_COUNT)
@@ -2489,7 +2514,18 @@ impl JointSearch<'_, '_, '_, '_> {
             for slot in 0..3 {
                 let family = &mut node.families[slot];
                 if family.member_count == TEAM_SIZE && family.fixed_score.is_none() {
-                    let score = self.evaluation.evaluate(family.members)?.song_scores[slot];
+                    let score = self
+                        .evaluation
+                        .cache
+                        .evaluate(
+                            self.evaluation.input,
+                            self.evaluation.configuration,
+                            family.members,
+                            1 << slot,
+                            self.evaluation.songs,
+                            self.evaluation.state,
+                        )?
+                        .song_scores[slot];
                     family.fixed_score = Some(score);
                     node.bounds[slot] = TeamUpper {
                         score,
@@ -2887,6 +2923,7 @@ mod tests {
 
     fn unexpected_local_score(
         _members: [u32; 5],
+        _slot: usize,
         _state: &mut RunState<'_, '_>,
     ) -> Result<CompactCandidate, SearchAbort> {
         Err(abort(SearchIncompleteReasonV1::InternalFailure))
@@ -3238,15 +3275,25 @@ mod tests {
 
     #[test]
     fn join_keeps_signed_scores_and_smallest_output_identity_across_ties() {
-        // Independently additive negative extras can also produce negative totals.
+        // Exercise the join arithmetic with signed synthetic scores.
         for (base_score, alternative_score) in [100.0, -100.0].into_iter().flat_map(|base| {
             [10.0_f64, 10.0_f64.next_down()].map(|alternative| (base, alternative))
         }) {
-            let row = |member_instance_ids, leader, score| LocalCandidate {
+            let row = |member_instance_ids: [u32; 5], leader, score| LocalCandidate {
                 member_instance_ids,
                 upper_score: score,
                 exact_score: score,
-                exact_leader_instance_id: Some(leader),
+                exact_formation: Some(crate::single_score::order_index(
+                    crate::candidate::member_order_for_leader(
+                        [0, 1, 2, 3, 4],
+                        member_instance_ids
+                            .iter()
+                            .position(|&id| id == leader)
+                            .unwrap() as u32,
+                    )
+                    .unwrap()
+                    .map(|i| i as usize),
+                ) as u8),
             };
             let rows = [
                 vec![row([0, 1, 2, 3, 4], 0, base_score)],
@@ -3349,7 +3396,7 @@ mod tests {
                         // order; only the upper may stop the deferred join.
                         upper_score: score.max(0.0) + (rank % 7) as f64,
                         exact_score: score,
-                        exact_leader_instance_id: Some(members[0]),
+                        exact_formation: Some(0),
                     }
                 })
                 .collect()

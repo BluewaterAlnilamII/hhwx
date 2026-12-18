@@ -16,6 +16,19 @@ English version: [medley-testing.md](medley-testing.md)
 
 安装仓库依赖和 Rust 工具链后，任何协作者都能只使用 Git 跟踪文件运行以下检查。按受影响的正确性边界选择检查，不要求每次修改都运行清单中的全部命令。仅修改 Rust 测试或参考实现不自动触发 WASM 检查，仅修改说明文字时检查文档。
 
+### Lean 证明检查
+
+准备好 Lean 与 Lake 后，在仓库根目录执行以下命令。组曲工程通过相对路径复用相邻的单曲工程，两者都锁定 Lean 4.19.0。
+
+```sh
+cd proofs/bandori-medley
+lake build
+cd ../bandori-single
+lake build
+```
+
+第一项检查[组曲全局最优性](medley-search.zh-CN.md#86-全局最优性的-lean-证明)和[内核计算用例](../../proofs/bandori-medley/Medley/Checks.lean)。共享定义有变化时，第二项检查完整单曲定理。涉及任一证明工程的拉取请求和 `main` 推送都会触发[组曲证明工作流](../../.github/workflows/bandori-medley-proofs.yml)。两项构建都将警告视为错误。修改计分或剪枝规则时，需复核定理陈述、实现须满足的前提，并用下文的独立 Rust 和 WASM 测试检查两者是否一致。
+
 ### TypeScript 来源规范化
 
 ```bash
@@ -50,7 +63,7 @@ npm run check:medley-foundation:wasm
 `test:medley-foundation` 运行锁定依赖的完整 Rust workspace 测试。关键证据包括：
 
 - 固定输入 JSON 校验；
-- 生产计分器与直接枚举 120 种顺序的参考计分器一致；
+- 生产计分与独立的 96 种带权顺序回放一致，
 - 极小精确搜索与独立完整穷举一致；
 - 单队和三队联合上界覆盖每个合法的极小完成；
 - 前后表条件值与完整剩余分配一致；
@@ -66,7 +79,7 @@ npm run check:medley-foundation:wasm
 | 档案、参数、技能、谱面和来源请求规范化 | [`tests/bandori-medley-*.test.mjs`](../../tests) | 从 HHWX 形状的来源数据调用公开 TypeScript 构造器，直到生成规范的固定队与搜索请求。 |
 | 带版本的 Rust 输入契约 | [`json_contract.rs`](../../crates/bandori-medley-model/tests/json_contract.rs) | 接受仓库中的合法样本，并以 `DECODE_FAILED` 拒绝未知 JSON 字段。 |
 | 已提交的 JavaScript／WASM 绑定 | [`bandori-medley-wasm.test.mjs`](../../tests/bandori-medley-wasm.test.mjs) | 检查公开样本的分数与稳定队伍、补算和回调；保留提前停止原因及当前最好方案状态，证明一个小型无解用例，并拒绝未知计分规则版本。 |
-| 优化计分与直接枚举 120 种顺序一致 | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) | `production_song_scores_match_reference_bits`、`score_range_matches_all_120_reference_orders` 及重叠／概率用例比较两条实现。 |
+| 优化计分与直接枚举 96 种带权顺序一致 | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) | `production_song_scores_match_reference_bits`、`score_range_matches_every_reachable_reference_order` 及排队／概率用例比较两条实现。 |
 | 搜索在保留的有限空间上与完整枚举一致 | [`tiny_exact_search.rs`](../../crates/bandori-medley-search/tests/tiny_exact_search.rs) | `tiny_search_matches_the_independent_exhaustive_reference_across_memory_budgets` 覆盖对称的五角色用例；`tiny_search_matches_the_reference_when_characters_and_cards_can_be_unused` 覆盖六个合格角色、一张未使用的合格卡、各队省略不同角色，以及一张数值很高但被排除的卡。两者都比较精确分数和稳定同分代表。 |
 | 上界和结构推论保持安全 | [`fast_upper.rs`](../../crates/bandori-medley-search/src/fast_upper.rs)、[`joint_upper.rs`](../../crates/bandori-medley-search/src/joint_upper.rs)、[`search.rs`](../../crates/bandori-medley-search/src/search.rs) | 用极小完成穷举检查单队上界、联合前后表和角色占用模式；专项用例检查实际去向单例闭包及索引／扫描连接一致。 |
 | 各类失败保留各自结果 | [`control.rs`](../../crates/bandori-medley-search/src/control.rs)、[`validation.rs`](../../crates/bandori-medley-search/src/validation.rs)、[`hydration.rs`](../../crates/bandori-medley-search/src/hydration.rs)、[`tiny_exact_search.rs`](../../crates/bandori-medley-search/tests/tiny_exact_search.rs) | 存储预算为零时搜索返回 `incomplete`；控制器保留 `TimedOut`；非法请求和补算分数不一致返回错误，不会成为虚假的 `exact`。 |
@@ -78,6 +91,8 @@ npm run check:medley-foundation:wasm
 ```bash
 npm run test:medley-foundation:binding
 ```
+
+混合时长样本对每支返回的队伍枚举 120 种站位，每种站位重放 1,024 条洗牌路径，独立核对两种站位及其期望分、常规站位最低分、同五卡可达最高分和两种站位的最高分路径数。测试还用最大概率站位的中央队长发动第六次技能，重放展示的技能顺序。上界测试还覆盖密集排队、成长技能第 100 个音符封顶以及起点过多时的区间放宽。
 
 CI 在来源规范化测试之后运行此命令。它通过已提交的生成后 JavaScript 绑定初始化已提交的 `.wasm`，经 `buildMedleySearchInput` 构造请求，检查两个存储预算下的精确分数与规范队伍、补算分数范围与顺序、严格涨分回调、搜索结束通知、超时／取消、零预算、当前最好方案补算、无合法分配以及 `UNSUPPORTED_RULES`。公开样本的预期分数也独立保留在直接 Rust 参考计分器中。这是绑定回归检查，不是完整穷举证明，也不是源码／产物逐字节一致性检查。
 
@@ -113,13 +128,15 @@ Node 绑定测试不运行真实 Web Worker、进度节流或页面。发布前�
 - 每曲分数和组曲总分；
 - 计分 schema 与规则版本。
 
-直接参考实现逐音符计算前五次技能的全部 120 种顺序。生产计分使用[组曲规则与计分](medley-foundation.zh-CN.md)中说明的代数化简。两者一致，可以在不假定“两份相同优化必然正确”的情况下检查生产计分路径。
+直接参考实现逐音符计算前五次技能的 96 种可达顺序，按队列调度并按路径数加权。生产计分使用[组曲规则与计分](medley-foundation.zh-CN.md)中说明的代数化简。两者一致，可以在不假定“两份相同优化必然正确”的情况下检查生产计分路径。
+
+跨规则版本测性能可运行 `node --import tsx scripts/compare-bandori-medley-search.mjs --all-profiles --performance`，追加 `--case 1703-event-260` 可单测一场。此模式按搜索完成情况报告，不用其他规则版本的旧分数作为阈值。保留源文件哈希并核对除规则标识外的完整输入。
 
 两条 Rust 计分路径刻意共用同一份规范音符输入，因此它们彼此一致并不能独立发现 TypeScript 谱面规范化错误。这个边界应使用保留的原始谱面样本，直接断言预期的计分音符、触发标记和锚定时间；之后再用两条计分路径核对对该规范输入的计算。
 
 ## 4. 精确搜索测试应比较什么
 
-对极小卡池，独立完整穷举是最清楚的参考结果：枚举每套合法道具、由未排除物理卡组成的每支合法五角色队伍、三支队伍之间每种无卡牌冲突的分配，以及每种队长，再把完整最优解及同分代表与优化搜索比较。参考代码不得调用优化搜索的候选生成、上界、结构推论或局部连接。
+对极小卡池，独立完整穷举是最清楚的参考结果：枚举每套合法道具、由未排除物理卡组成的每支合法五角色队伍、三支队伍之间每种无卡牌冲突的分配，以及每支队伍的全部 120 种站位（含队长），再把完整最优解及同分代表与优化搜索比较。参考代码不得调用优化搜索的候选生成、上界、结构推论或局部连接。
 
 保留的五角色用例要求使用所有卡牌，重点检查三队争用。六角色用例还明确要求两条路径都留下一张合格卡不用、让不同队伍省略不同角色，并忽略一张若未被排除就会获胜的高数值卡。两个用例都在不同内存预算下运行，以覆盖不同搜索形态；但任何有限样本本身都不应被表述为对任意卡池的单独证明。
 

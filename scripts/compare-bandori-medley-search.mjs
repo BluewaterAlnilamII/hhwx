@@ -21,6 +21,7 @@ const { values } = parseArgs({ options: {
   remaining: { type: "boolean", default: false },
   six: { type: "boolean", default: false },
   diagnose: { type: "boolean", default: false },
+  performance: { type: "boolean", default: false },
   case: { type: "string" },
   "duration-ms": { type: "string" },
   "local-row-target": { type: "string" },
@@ -29,12 +30,13 @@ const { values } = parseArgs({ options: {
   "score-cache-slots": { type: "string" },
 } });
 assert([values["all-profiles"], values["completed-profiles"], values["high-pressure"], values.remaining, values.six, values.diagnose].filter(Boolean).length <= 1, "choose one run mode");
+assert(!(values.performance && values.diagnose), "use the production build for performance measurements");
 assert(values.diagnose || (!values["duration-ms"] && !values["local-row-target"] && !values["indexed-join-row-target"] && !values["indexed-join-pair-target"] && !values["score-cache-slots"]), "diagnostic controls require --diagnose");
 const diagnosticCase = values.diagnose && values.case?.match(/^(\d+)-(no-event|event-(\d+))$/u);
 assert(!values.diagnose || !values.case || diagnosticCase, "invalid diagnostic case");
 const DURATION_MS = Number(values["duration-ms"] ?? (values.diagnose ? 60_000 : 300_000));
 assert(Number.isSafeInteger(DURATION_MS) && DURATION_MS > 0, "invalid duration");
-const continueAfterFailure = values["all-profiles"] || values["completed-profiles"] || values["high-pressure"] || values.remaining || values.six || values.diagnose;
+const continueAfterFailure = values.performance || values["all-profiles"] || values["completed-profiles"] || values["high-pressure"] || values.remaining || values.six || values.diagnose;
 const profileCardCounts = values["all-profiles"]
   ? [961, 962, 972, 1036, 1039, 1051, 1127, 1161, 1211, 1229, 1252, 1318, 1329, 1425, 1433, 1513, 1522, 1703, 1747, 1889]
   : values["completed-profiles"]
@@ -114,7 +116,7 @@ function readBaseline(testCase, profile) {
 
 const cases = CASES.map((testCase) => {
   const profile = manifest.profiles.find((entry) => entry.cardCount === testCase.cardCount);
-  const baseline = readBaseline(testCase, profile);
+  const baseline = values.performance ? null : readBaseline(testCase, profile);
   const event = testCase.eventId === null ? null : readAsset(`event-${testCase.eventId}.json`);
   const eventBonus = event === null ? null : {
     attributes: event.attributes, characters: event.characters,
@@ -140,8 +142,10 @@ const cases = CASES.map((testCase) => {
 const runDirectory = join(ARCHIVE_ROOT, "runs", new Date().toISOString().replaceAll(":", "-"));
 mkdirSync(runDirectory, { recursive: true });
 const metadata = {
-  mode: values.diagnose ? "current-search-diagnosis" : "historical-score-comparison",
+  mode: values.performance ? "performance" : values.diagnose ? "current-search-diagnosis" : "historical-score-comparison",
   generatedAt: new Date().toISOString(),
+  scoringRulesVersion: cases[0].input.scoringRulesVersion,
+  sourceDiffSha256: sha256(execFileSync("git", ["diff", "--binary", "HEAD", "--", "crates", "src/lib/bandori/medley-foundation", "scripts/compare-bandori-medley-search.mjs"], { cwd: REPO_ROOT, maxBuffer: 16 * 1024 ** 2 })),
   sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim(),
   sourceChanges: execFileSync("git", ["status", "--short"], { cwd: REPO_ROOT, encoding: "utf8" }).trim(),
   runtime: { node: process.version, rust: execFileSync("rustc", ["--version"], { encoding: "utf8" }).trim(), cpu: cpus()[0]?.model },
@@ -176,6 +180,8 @@ const executable = values.diagnose
   ))?.executable
   : join(REPO_ROOT, "target/release/examples", process.platform === "win32" ? "run_search.exe" : "run_search");
 assert(executable, "native diagnostic test executable is missing");
+metadata.executableSha256 = sha256(readFileSync(executable));
+writeJson(join(runDirectory, "run.json"), metadata);
 
 function runNative(id) {
   return new Promise((resolveRun, reject) => {

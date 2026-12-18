@@ -1,10 +1,10 @@
 //! Directed-upward one-team bounds. Position maxima relax the weighted
 //! assignment; character DP retains exactly one leader and the P/K tradeoff.
 use crate::exact_score::{exact_probability_to_f64, single_combo_rate};
-use crate::fast_upper::{add_up, div_up, mul_up, rounding_factor};
+use crate::fast_upper::{add_up, div_up, mul_up, position_rates, rounding_factor};
 use crate::single::{SingleSearchInputV1, SingleTargetV1};
 use crate::single_event::SingleEventRuleV1;
-use crate::single_score::{ORDER_WEIGHTS, SKILL_WAIT_SECONDS, leader_skill_percent};
+use crate::single_score::{SKILL_WAIT_SECONDS, leader_skill_percent};
 use crate::upper_bound::{
     UpperBoundFailure, checked_finite, continued_power_range, skill_delta, trigger_indexes,
 };
@@ -19,19 +19,6 @@ fn other_score_upper(rate: f64, other_power: f64) -> Result<f64, UpperBoundFailu
     // Within the validated room range, one point covers the two rounded
     // additions and the 1e-5 tolerance before the room score is floored.
     add_up(mul_up(rate, other_power)?, 1.0)
-}
-
-fn position_rates(rates: [f64; 6]) -> Result<[f64; 5], UpperBoundFailure> {
-    let mut positions = [0.0; 5];
-    for (position, rate) in positions.iter_mut().enumerate() {
-        *rate = (0..5).try_fold(0.0, |sum, w| {
-            add_up(
-                sum,
-                mul_up(rates[w], ORDER_WEIGHTS[w][position] as f64 / 1024.0)?,
-            )
-        })?;
-    }
-    Ok(positions)
 }
 
 /// Best external contribution for each seat left to the leader.

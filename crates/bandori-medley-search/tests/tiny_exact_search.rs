@@ -348,10 +348,9 @@ fn legal_team_member_sets(input: &MedleySearchInputV1) -> Vec<[u32; 5]> {
 
 #[derive(Clone, Copy)]
 struct ReferenceTeam {
-    member_set: [u32; 5],
     member_mask: u128,
     song_scores: [f64; 3],
-    leaders: [u32; 3],
+    formations: [[u32; 5]; 3],
 }
 
 fn member_mask(members: [u32; 5]) -> u128 {
@@ -379,6 +378,51 @@ fn disjoint_fillers(target: [u32; 5], teams: &[[u32; 5]]) -> [[u32; 5]; 2] {
     panic!("every team in the tiny reference fixture must extend to three disjoint teams");
 }
 
+/// Two replays cover all 120 physical orders: the rightmost seat cannot
+/// trigger fifth, so exchanging the last two seats covers the missing 24.
+/// This keeps the tiny oracle independent of the production assignment DP.
+fn best_formation(mut fixed: FixedMedleyEvaluationInputV1, slot: usize) -> (f64, [usize; 5]) {
+    let orders = bandori_medley_reference::skill_orders();
+    let mut values = [0_u64; 3125];
+    let index = |order: [usize; 5]| order.into_iter().fold(0, |k, v| k * 5 + v);
+    for seats in [[0, 1, 2, 3, 4], [0, 1, 2, 4, 3]] {
+        if seats[4] == 3 {
+            fixed.teams[slot].member_instance_ids.swap(3, 4);
+        }
+        let trace = evaluate_fixed_medley(&fixed).expect("fixed team must score");
+        for (&(order, _), bits) in orders
+            .iter()
+            .zip(&trace.songs[slot].permutation_expected_score_bits)
+        {
+            let score = bits.to_f64();
+            assert!(score >= 0.0 && score < (1_u64 << 53) as f64);
+            values[index(order.map(|i| seats[i]))] = score as u64;
+        }
+    }
+    let mut best = None;
+    for a in [0, 1, 3, 4] {
+        for b in [0, 1, 3, 4] {
+            for c in [0, 1, 3, 4] {
+                if a == b || b == c || a == c {
+                    continue;
+                }
+                let seats = [a, b, 2, c, 8 - a - b - c];
+                let n = orders
+                    .iter()
+                    .map(|&(order, weight)| {
+                        values[index(order.map(|i| seats[i]))] * u64::from(weight)
+                    })
+                    .sum::<u64>();
+                if best.is_none_or(|(old, _)| n > old) {
+                    best = Some((n, seats));
+                }
+            }
+        }
+    }
+    let (sum, seats) = best.unwrap();
+    ((sum / 1024) as f64, seats)
+}
+
 fn reference_teams(
     input: &MedleySearchInputV1,
     configuration: &AreaItemConfigurationV1,
@@ -391,43 +435,27 @@ fn reference_teams(
             // The fixed reference scorer requires exactly three disjoint teams.
             // Filler-team membership cannot affect the target song's team score.
             let fillers = disjoint_fillers(member_set, &member_sets);
-            let mut leader_scores = [[f64::NAN; 3]; 5];
+            let mut song_scores = [f64::NEG_INFINITY; 3];
+            let mut formations = [[0; 5]; 3];
             for song_slot in 0..3 {
                 let mut teams = [fillers[0], fillers[1], member_set];
                 teams.swap(song_slot, 2);
-                for (leader_position, scores) in leader_scores.iter_mut().enumerate() {
-                    let mut leader_positions = [0; 3];
-                    leader_positions[song_slot] = leader_position;
-                    let trace = evaluate_fixed_medley(&fixed_input(
-                        input,
-                        configuration,
-                        teams,
-                        leader_positions,
-                    ))
-                    .expect("tiny fixed medley must score in the independent reference");
-                    scores[song_slot] = trace.songs[song_slot].average_score();
-                }
-            }
-
-            let mut song_scores = [0.0_f64; 3];
-            let mut leaders = [0_u32; 3];
-            for song_slot in 0..3 {
-                let mut best_leader = 0;
-                for leader_position in 1..5 {
-                    if leader_scores[leader_position][song_slot]
-                        > leader_scores[best_leader][song_slot]
-                    {
-                        best_leader = leader_position;
+                for leader in 0..5 {
+                    let mut positions = [0; 3];
+                    positions[song_slot] = leader;
+                    let fixed = fixed_input(input, configuration, teams, positions);
+                    let (score, seats) = best_formation(fixed, song_slot);
+                    if score > song_scores[song_slot] {
+                        song_scores[song_slot] = score;
+                        let ids = members_with_leader(member_set, leader);
+                        formations[song_slot] = seats.map(|i| ids[i]);
                     }
                 }
-                song_scores[song_slot] = leader_scores[best_leader][song_slot];
-                leaders[song_slot] = member_set[best_leader];
             }
             ReferenceTeam {
-                member_set,
                 member_mask: member_mask(member_set),
                 song_scores,
-                leaders,
+                formations,
             }
         })
         .collect()
@@ -479,16 +507,7 @@ fn exhaustive_reference(input: &MedleySearchInputV1) -> MedleySearchSolutionV1 {
                     let selected = [first, second, third];
                     let output_teams = std::array::from_fn(|slot| MedleySearchTeamV1 {
                         slot: u8::try_from(slot).expect("three team slots fit u8"),
-                        member_instance_ids: members_with_leader(
-                            selected[slot].member_set,
-                            selected[slot]
-                                .member_set
-                                .iter()
-                                .position(|instance_id| {
-                                    *instance_id == selected[slot].leaders[slot]
-                                })
-                                .expect("reference leader belongs to its team"),
-                        ),
+                        member_instance_ids: selected[slot].formations[slot],
                         average_score: selected[slot].song_scores[slot],
                     });
                     let solution = MedleySearchSolutionV1 {

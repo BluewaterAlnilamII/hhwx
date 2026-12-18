@@ -5,11 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::exact_score::{ExactScoreFailure, PreparedSong, exact_probability_to_f64};
 use crate::parameters::{TeamParameterFailure, calculate_team_parameters};
+use crate::single_score::SingleWindows;
 use crate::{
     AreaItemConfigurationV1, MedleySearchInputV1, MedleySearchSolutionV1, SearchIncompleteReasonV1,
 };
 
-const SCORE_ORDER_COUNT: u16 = 120;
+const SCORE_ORDER_COUNT: u16 = 1024;
 const RETAINED_SOLUTION_LIMIT: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -31,8 +32,14 @@ pub struct HydratedMedleySearchTeamV1 {
     pub minimum_score: f64,
     pub average_score: f64,
     pub maximum_score: f64,
-    /// The first five triggers followed by the leader at the sixth trigger.
+    /// Highest-probability formation for the reachable maximum of these five cards.
+    pub peak_member_instance_ids: [u32; 5],
+    pub peak_average_score: f64,
+    /// Paths reaching the same maximum without moving the displayed cards.
+    pub current_maximum_probability_numerator: u16,
+    /// Five peak triggers followed by the peak formation's leader.
     pub best_skill_order_member_instance_ids: [u32; 6],
+    /// Probability mass in equally likely shuffle paths, including tied maxima.
     pub maximum_score_order_count: u16,
     pub score_order_count: u16,
 }
@@ -162,21 +169,47 @@ fn hydrate_solution(
         {
             return Err(SearchIncompleteReasonV1::InvalidData);
         }
-        let skills = resolve_skills(input, team.member_instance_ids)?;
-        let parameter_trace = calculate_team_parameters(
-            &input.cards,
-            &input.area_items,
-            configuration,
-            team.member_instance_ids,
-        )
-        .map_err(map_parameter_failure)?;
-        let range = prepared_songs[slot]
-            .score_range(skills, parameter_trace.deck_total_parameter, 2)
+        let members = team.member_instance_ids;
+        let skills = resolve_skills(input, members)?;
+        let mut canonical = members;
+        canonical.sort_unstable();
+        let parameters_for = |leader| {
+            let ordered = crate::candidate::member_order_for_leader(canonical, leader)
+                .map_err(|_| SearchIncompleteReasonV1::InvalidData)?;
+            calculate_team_parameters(&input.cards, &input.area_items, configuration, ordered)
+                .map_err(map_parameter_failure)
+        };
+        let parameter_trace = parameters_for(members[2])?;
+        let mut powers = [parameter_trace.deck_total_parameter; 5];
+        for (position, id) in members.into_iter().enumerate() {
+            if position != 2 {
+                powers[position] = parameters_for(id)?.deck_total_parameter;
+            }
+        }
+        let song = &prepared_songs[slot];
+        // Independently replay the selected formation before exposing a different peak plan.
+        let range = song
+            .score_range(skills, powers[2], 2)
             .map_err(map_score_failure)?;
         if range.average_score.to_bits() != team.average_score.to_bits() {
             return Err(SearchIncompleteReasonV1::ScorerDisagreement);
         }
-        let members = team.member_instance_ids;
+        let peak = SingleWindows::medley_details(song, skills, powers, members)
+            .map_err(map_score_failure)?;
+        let current_count = if range.maximum_score == peak.maximum_score {
+            range.maximum_score_order_count
+        } else {
+            0
+        };
+        if range.minimum_score != peak.minimum_score
+            || range.maximum_score > peak.maximum_score
+            || current_count != peak.current_maximum_probability_numerator
+            || (members == peak.peak_member_instance_ids
+                && range.best_order.map(|i| members[i]) != peak.peak_activation_order)
+        {
+            return Err(SearchIncompleteReasonV1::ScorerDisagreement);
+        }
+        let [first, second, third, fourth, fifth] = peak.peak_activation_order;
         teams.push(HydratedMedleySearchTeamV1 {
             slot: team.slot,
             member_instance_ids: members,
@@ -188,16 +221,21 @@ fn hydrate_solution(
             },
             minimum_score: range.minimum_score as f64,
             average_score: range.average_score,
-            maximum_score: range.maximum_score as f64,
+            maximum_score: peak.maximum_score as f64,
+            peak_member_instance_ids: peak.peak_member_instance_ids,
+            peak_average_score: peak
+                .peak_numerator
+                .div_euclid(i128::from(SCORE_ORDER_COUNT)) as f64,
+            current_maximum_probability_numerator: current_count,
             best_skill_order_member_instance_ids: [
-                members[range.best_order[0]],
-                members[range.best_order[1]],
-                members[range.best_order[2]],
-                members[range.best_order[3]],
-                members[range.best_order[4]],
-                members[2],
+                first,
+                second,
+                third,
+                fourth,
+                fifth,
+                peak.peak_member_instance_ids[2],
             ],
-            maximum_score_order_count: range.maximum_score_order_count,
+            maximum_score_order_count: peak.maximum_probability_numerator,
             score_order_count: SCORE_ORDER_COUNT,
         });
     }
@@ -354,10 +392,10 @@ mod tests {
             assert!(team.average_score <= team.maximum_score);
             assert_eq!(
                 team.best_skill_order_member_instance_ids[5],
-                team.member_instance_ids[2]
+                team.peak_member_instance_ids[2]
             );
-            assert_eq!(team.score_order_count, 120);
-            assert!((1..=120).contains(&team.maximum_score_order_count));
+            assert_eq!(team.score_order_count, 1024);
+            assert!((1..=1024).contains(&team.maximum_score_order_count));
         }
 
         let mut mismatched = solution;
@@ -384,9 +422,12 @@ mod tests {
             minimum_score: 0.0,
             average_score: 0.0,
             maximum_score: 0.0,
+            peak_member_instance_ids: [0, 1, 2, 3, 4],
+            peak_average_score: 0.0,
+            current_maximum_probability_numerator: 1024,
             best_skill_order_member_instance_ids: [0, 1, 2, 3, 4, 2],
-            maximum_score_order_count: 120,
-            score_order_count: 120,
+            maximum_score_order_count: 1024,
+            score_order_count: 1024,
         };
         HydratedMedleySearchSolutionV1 {
             selected_area_item_ids: Vec::new(),

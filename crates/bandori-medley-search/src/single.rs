@@ -8,7 +8,9 @@ use crate::candidate::{member_order_for_leader, resolved_skill};
 use crate::exact_score::{PreparedSong, exact_probability_to_f64};
 use crate::parameters::{TeamParameterTrace, calculate_team_parameters};
 use crate::single_event::SingleEventRuleV1;
-use crate::single_score::{SingleScoreDetailsV1, SingleWindows, max_skill_percent};
+use crate::single_score::{
+    FormationDetails, SingleScoreDetailsV1, SingleWindows, max_skill_percent,
+};
 use crate::single_upper::{SingleUpper, SingleUpperShared};
 use crate::{
     AreaItemConfigurationV1, SearchAreaItemV1, SearchCardV1, SearchControl, SearchError,
@@ -495,7 +497,7 @@ pub fn hydrate_single_search_solutions(
                     .expect("member belongs to team")
             });
             let parameters = leader_parameters(input, solution.configuration_index, ids)?;
-            let mut details: Option<SingleScoreDetailsV1> = None;
+            let mut details: Option<FormationDetails> = None;
             for (group, parameter) in parameters.iter().enumerate() {
                 let power = parameter.deck_total_parameter;
                 if power < input.min_total_power
@@ -518,7 +520,9 @@ pub fn hydrate_single_search_solutions(
                     details = Some(candidate);
                 }
             }
-            details.ok_or(SearchIncompleteReasonV1::ScorerDisagreement)
+            details
+                .map(SingleScoreDetailsV1::from)
+                .ok_or(SearchIncompleteReasonV1::ScorerDisagreement)
         })
         .collect()
 }
@@ -926,7 +930,7 @@ mod tests {
                     .unwrap();
                     windows.restrict_leaders(std::array::from_fn(|i| i == leader_at));
                     let score = windows.scores(roster.target)[0].average;
-                    let details = windows.details(
+                    let details = SingleScoreDetailsV1::from(windows.details(
                         ids,
                         std::array::from_fn(|i| {
                             ids.iter()
@@ -934,7 +938,7 @@ mod tests {
                                 .unwrap()
                         }),
                         None,
-                    );
+                    ));
                     assert_eq!(score, w.model_score as f64);
                     assert_eq!(details.minimum_score, score);
                     assert_eq!(details.maximum_score, score);

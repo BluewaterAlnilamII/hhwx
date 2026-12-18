@@ -132,6 +132,7 @@ export function buildFixedMedleyEvaluationInput(
     source.perfectRatePercentText,
     `${path}.perfectRatePercentText`,
   );
+  const profileOrder = new Map(profile.cards.map((card, i) => [card.cardId, i]));
   const profileCards = new Map(profile.cards.map((card) => [card.cardId, card]));
   const profileAreaItems = new Map(profile.areaItems.map((item) => [item.areaItemId, item]));
   const characterBonuses = new Map(profile.characterBonuses.map((bonus) => [bonus.characterId, bonus]));
@@ -200,8 +201,12 @@ export function buildFixedMedleyEvaluationInput(
       });
       return instanceId;
     }) as Five<number>;
+    // Seat order affects activation probabilities. Sum power in the same
+    // canonical order as search, keeping the leader in the center.
+    const others = calculatedCards.filter((_, i) => i !== 2)
+      .sort((a, b) => profileOrder.get(a.cardId)! - profileOrder.get(b.cardId)!);
     const parameters = calculateFixedTeamParameters({
-      cards: calculatedCards,
+      cards: [others[0], others[1], calculatedCards[2], others[2], others[3]],
       areaItemsById,
       profileAreaItems,
       selectedAreaItemIds,

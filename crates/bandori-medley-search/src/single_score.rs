@@ -9,7 +9,7 @@ use crate::single::SingleTargetV1;
 
 pub(crate) const SKILL_WAIT_SECONDS: f64 = 0.75;
 
-fn permutations() -> &'static Vec<[usize; 5]> {
+pub(crate) fn permutations() -> &'static Vec<[usize; 5]> {
     static ALL: OnceLock<Vec<[usize; 5]>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut all = Vec::with_capacity(120);
@@ -18,7 +18,7 @@ fn permutations() -> &'static Vec<[usize; 5]> {
     })
 }
 
-fn order_index(order: [usize; 5]) -> usize {
+pub(crate) fn order_index(order: [usize; 5]) -> usize {
     (0..5)
         .map(|i| order[i + 1..].iter().filter(|&&j| j < order[i]).count() * [24, 6, 2, 1, 1][i])
         .sum()
@@ -122,6 +122,51 @@ pub(crate) fn assignment(
     dp[31]
 }
 
+/// Fill the four ordinary positions first. Each four-card mask leaves one
+/// distinct leader. A single eligible leader never enters an ordinary seat.
+/// At most u32::MAX notes times u32::MAX points times 1024 paths fit i128,
+/// including signed window differences and intermediate assignment sums.
+fn fill_ordinary_seats(
+    matrix: [[i128; 5]; 5],
+    base: i128,
+    eligible: [bool; 5],
+    best: &mut [(i128, [usize; 5]); 5],
+) {
+    let mut dp = [(i128::MIN, [0; 5]); 32];
+    dp[0].0 = base * 1024;
+    let available = eligible
+        .iter()
+        .enumerate()
+        .fold(0_usize, |m, (i, &ok)| m | ((ok as usize) << i));
+    for mask in 0_usize..31 {
+        let (total, formation) = dp[mask];
+        if total == i128::MIN {
+            continue;
+        }
+        let count = mask.count_ones() as usize;
+        if count == 4 {
+            let leader = (31 ^ mask).trailing_zeros() as usize;
+            let mut order = formation;
+            order[2] = leader;
+            best[leader] = (total + matrix[2][leader], order);
+            continue;
+        }
+        let seat = [0, 1, 3, 4][count];
+        for (card, &value) in matrix[seat].iter().enumerate() {
+            let next = mask | (1 << card);
+            if next == mask || available & !next == 0 {
+                continue;
+            }
+            let mut order = formation;
+            order[seat] = card;
+            let sum = total + value;
+            if sum > dp[next].0 || (sum == dp[next].0 && order < dp[next].1) {
+                dp[next] = (sum, order);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct SingleScore {
     pub(crate) formation: [usize; 5],
@@ -147,7 +192,36 @@ pub struct SingleScoreDetailsV1 {
     pub current_maximum_probability_numerator: u16,
 }
 
-impl SingleScoreDetailsV1 {
+/// Keep the peak and the weighted tie-break exact until serialization.
+/// Only the selected formation contributes the minimum and current probability.
+pub(crate) struct FormationDetails {
+    pub(crate) minimum_score: i128,
+    pub(crate) maximum_score: i128,
+    pub(crate) peak_member_instance_ids: [u32; 5],
+    peak_player_formation: Option<[usize; 5]>,
+    pub(crate) peak_activation_order: [u32; 5],
+    pub(crate) peak_numerator: i128,
+    pub(crate) maximum_probability_numerator: u16,
+    pub(crate) current_maximum_probability_numerator: u16,
+}
+
+impl From<FormationDetails> for SingleScoreDetailsV1 {
+    fn from(value: FormationDetails) -> Self {
+        Self {
+            minimum_score: value.minimum_score as f64,
+            maximum_score: value.maximum_score as f64,
+            peak_member_instance_ids: value.peak_member_instance_ids,
+            peak_player_formation: value.peak_player_formation,
+            peak_activation_order: value.peak_activation_order,
+            peak_average_score: value.peak_numerator as f64 / 1024.0,
+            maximum_probability_numerator: value.maximum_probability_numerator,
+            maximum_probability_denominator: 1024,
+            current_maximum_probability_numerator: value.current_maximum_probability_numerator,
+        }
+    }
+}
+
+impl FormationDetails {
     pub(crate) fn merge(&mut self, candidate: Self) {
         let minimum = self.minimum_score.min(candidate.minimum_score);
         // Only one formation/leader-power partition contains the selected formation.
@@ -161,17 +235,13 @@ impl SingleScoreDetailsV1 {
         };
         if candidate
             .maximum_score
-            .total_cmp(&self.maximum_score)
+            .cmp(&self.maximum_score)
             .then(
                 candidate
                     .maximum_probability_numerator
                     .cmp(&self.maximum_probability_numerator),
             )
-            .then_with(|| {
-                candidate
-                    .peak_average_score
-                    .total_cmp(&self.peak_average_score)
-            })
+            .then_with(|| candidate.peak_numerator.cmp(&self.peak_numerator))
             .then_with(|| {
                 self.peak_member_instance_ids
                     .cmp(&candidate.peak_member_instance_ids)
@@ -227,13 +297,30 @@ impl SingleWindows {
         encore_actor: usize,
         minimum_skill: f64,
     ) -> Result<Self, ExactScoreFailure> {
+        Self::build(
+            song,
+            skills,
+            parameter,
+            other,
+            encore_actor,
+            skills.map(|s| leader_skill_percent(s) >= minimum_skill),
+        )
+    }
+
+    fn build(
+        song: &PreparedSong<'_>,
+        skills: [ResolvedScoreSkillV1; 5],
+        parameter: f64,
+        other: Option<[ResolvedScoreSkillV1; 4]>,
+        encore_actor: usize,
+        eligible: [bool; 5],
+    ) -> Result<Self, ExactScoreFailure> {
         let times = song.trigger_times();
-        let durations: Vec<_> = skills
+        let durations = skills
             .iter()
             .chain(other.iter().flatten())
-            .map(|s| s.duration_seconds)
-            .collect();
-        let longest = durations.iter().copied().fold(0.0, f64::max);
+            .map(|s| s.duration_seconds);
+        let longest = durations.clone().fold(0.0, f64::max);
         let mut latest = times;
         for w in 1..6 {
             latest[w] = times[w].max((latest[w - 1] + longest) + SKILL_WAIT_SECONDS);
@@ -242,19 +329,42 @@ impl SingleWindows {
             }
         }
         if latest == times {
-            return Self::fixed(song, skills, parameter, other, encore_actor, minimum_skill);
+            return Self::fixed(song, skills, parameter, other, encore_actor, eligible, true);
         }
-        if durations.iter().all(|&d| d == longest) {
+        if durations.clone().all(|d| d == longest) {
             return Self::fixed(
                 &song.with_activation_times(latest)?,
                 skills,
                 parameter,
                 other,
                 encore_actor,
-                minimum_skill,
+                eligible,
+                true,
             );
         }
-        let mut result = Self::fixed(song, skills, parameter, other, encore_actor, minimum_skill)?;
+        // A queued encore can only be scored after its predecessor is known.
+        // The general case below needs no hypothetical unqueued windows.
+        let mut result = if latest[..5] == times[..5] || other.is_some() {
+            Self::fixed(
+                song,
+                skills,
+                parameter,
+                other,
+                encore_actor,
+                eligible,
+                false,
+            )?
+        } else {
+            Self {
+                base: song.base_total(&song.base_scores(parameter)?),
+                own: [[0; 5]; 6],
+                other: None,
+                no_floor: None,
+                eligible,
+                encore_actor,
+                scheduled: None,
+            }
+        };
         let bases = song.base_scores(parameter)?;
         let all_skills: Vec<_> = skills
             .iter()
@@ -275,6 +385,9 @@ impl SingleWindows {
             let mut extras = Box::new([[0; 5]; 5]);
             let mut rates = [[0.0; 5]; 5];
             for leader in 0..5 {
+                if !eligible[leader] {
+                    continue;
+                }
                 let actors = if other.is_some() {
                     [leader, 5, 6, 7, 8]
                 } else {
@@ -296,6 +409,9 @@ impl SingleWindows {
         } else {
             // Only genuinely order-dependent first-five timings need joint enumeration.
             let mut totals = Box::new([[0; 120]; 5]);
+            // In solo/medley play the first five actors are independent of
+            // the choice of leader. Save the score and the next ready time.
+            let mut prefixes = [None; 120];
             let mut room_rates = Box::new([[0.0; 120]; 5]);
             for leader in 0..5 {
                 if !result.eligible[leader] {
@@ -312,6 +428,24 @@ impl SingleWindows {
                     leader
                 };
                 for (index, order) in permutations().iter().enumerate() {
+                    if other.is_none() {
+                        let (prefix, ready) = if let Some(saved) = prefixes[index] {
+                            saved
+                        } else {
+                            let mut prefix = result.base;
+                            let mut ready = 0.0_f64;
+                            for (w, &actor) in order.iter().enumerate() {
+                                let start = times[w].max(ready);
+                                prefix += extra(actor, w, start)?.0;
+                                ready = (start + all_skills[actor].duration_seconds)
+                                    + SKILL_WAIT_SECONDS;
+                            }
+                            prefixes[index] = Some((prefix, ready));
+                            (prefix, ready)
+                        };
+                        totals[leader][index] = prefix + extra(encore, 5, times[5].max(ready))?.0;
+                        continue;
+                    }
                     let sequence = [
                         actors[order[0]],
                         actors[order[1]],
@@ -352,12 +486,18 @@ impl SingleWindows {
         parameter: f64,
         other: Option<[ResolvedScoreSkillV1; 4]>,
         encore_actor: usize,
-        minimum_skill: f64,
+        eligible: [bool; 5],
+        fixed_encore: bool,
     ) -> Result<Self, ExactScoreFailure> {
-        let (base, own) = song.contributions(skills, parameter)?;
+        let leaders = if other.is_some() {
+            [true; 5]
+        } else {
+            eligible.map(|ok| ok && fixed_encore)
+        };
+        let (base, own) = song.contributions(skills, parameter, leaders)?;
         let (other, no_floor) = if let Some(other) = other {
             let actors = [skills[0], other[0], other[1], other[2], other[3]];
-            let (_, extras) = song.contributions(actors, parameter)?;
+            let (_, extras) = song.contributions(actors, parameter, [true; 5])?;
             let (rate, self_rates) = song.no_floor_contributions(skills)?;
             let (_, other_rates) = song.no_floor_contributions(actors)?;
             (Some(extras), Some((rate, self_rates, other_rates)))
@@ -369,7 +509,7 @@ impl SingleWindows {
             own,
             other,
             no_floor,
-            eligible: skills.map(|s| leader_skill_percent(s) >= minimum_skill),
+            eligible,
             encore_actor,
             scheduled: None,
         })
@@ -400,6 +540,56 @@ impl SingleWindows {
                     }
             })
         })
+    }
+
+    /// Group equal powers, but settle each leader independently. Medley ties
+    /// compare the integer song score before the leader's source index.
+    pub(crate) fn medley_formations(
+        song: &PreparedSong<'_>,
+        skills: [ResolvedScoreSkillV1; 5],
+        parameters: [f64; 5],
+    ) -> Result<[(i128, [usize; 5]); 5], ExactScoreFailure> {
+        let mut best = [(i128::MIN, [0; 5]); 5];
+        for (first, &power) in parameters.iter().enumerate() {
+            if parameters[..first].contains(&power) {
+                continue;
+            }
+            let eligible = parameters.map(|p| p == power);
+            let windows = Self::build(song, skills, power, None, 0, eligible)?;
+            match &windows.scheduled {
+                Some(ScheduledScores::Orders { totals, .. }) => {
+                    for (formation, mapped) in permutations().iter().zip(formation_orders()) {
+                        let leader = formation[2];
+                        if !eligible[leader] {
+                            continue;
+                        }
+                        let numerator = mapped
+                            .iter()
+                            .zip(orders())
+                            .map(|(&i, &(_, w))| totals[leader][i] * i128::from(w))
+                            .sum();
+                        // Formations are visited in lexicographic order.
+                        if numerator > best[leader].0 {
+                            best[leader] = (numerator, *formation);
+                        }
+                    }
+                }
+                Some(ScheduledScores::Encore { .. }) => {
+                    for (leader, &allowed) in eligible.iter().enumerate() {
+                        if allowed {
+                            fill_ordinary_seats(
+                                windows.matrix(leader),
+                                windows.base,
+                                std::array::from_fn(|i| i == leader),
+                                &mut best,
+                            );
+                        }
+                    }
+                }
+                None => fill_ordinary_seats(windows.matrix(0), windows.base, eligible, &mut best),
+            }
+        }
+        Ok(best)
     }
 
     fn average(&self, formation: [usize; 5], player_formation: Option<[usize; 5]>) -> f64 {
@@ -543,22 +733,45 @@ impl SingleWindows {
             .collect()
     }
 
+    pub(crate) fn medley_details(
+        song: &PreparedSong<'_>,
+        skills: [ResolvedScoreSkillV1; 5],
+        parameters: [f64; 5],
+        members: [u32; 5],
+    ) -> Result<FormationDetails, ExactScoreFailure> {
+        // Skills and IDs already follow the displayed, expectation-optimal seats.
+        let mut details: Option<FormationDetails> = None;
+        for (first, &power) in parameters.iter().enumerate() {
+            if parameters[..first].contains(&power) {
+                continue;
+            }
+            let eligible = parameters.map(|p| p == power);
+            let windows = Self::build(song, skills, power, None, 0, eligible)?;
+            let candidate = windows.details(members, [0, 1, 2, 3, 4], None);
+            if let Some(current) = &mut details {
+                current.merge(candidate);
+            } else {
+                details = Some(candidate);
+            }
+        }
+        details.ok_or(ExactScoreFailure::InvalidSong)
+    }
+
     pub(crate) fn details(
         &self,
         ids: [u32; 5],
         expected: [usize; 5],
         expected_players: Option<[usize; 5]>,
-    ) -> SingleScoreDetailsV1 {
+    ) -> FormationDetails {
         let multi = self.other.is_some();
-        let mut details = SingleScoreDetailsV1 {
-            minimum_score: f64::INFINITY,
-            maximum_score: f64::NEG_INFINITY,
+        let mut details = FormationDetails {
+            minimum_score: i128::MAX,
+            maximum_score: i128::MIN,
             peak_member_instance_ids: [0; 5],
             peak_player_formation: None,
             peak_activation_order: [0; 5],
-            peak_average_score: 0.0,
+            peak_numerator: 0,
             maximum_probability_numerator: 0,
-            maximum_probability_denominator: 1024,
             current_maximum_probability_numerator: 0,
         };
         for &formation in permutations() {
@@ -576,6 +789,7 @@ impl SingleWindows {
                 let mut maximum = i128::MIN;
                 let mut minimum = i128::MAX;
                 let mut count = 0;
+                let mut numerator = 0_i128;
                 let mut best = [0; 5];
                 let mut visit = |order: [usize; 5], weight: u16| {
                     let actual = order.map(|p| actors[p]);
@@ -599,6 +813,7 @@ impl SingleWindows {
                                 }
                         }
                     };
+                    numerator += score * i128::from(weight);
                     minimum = minimum.min(score);
                     if score > maximum {
                         maximum = score;
@@ -612,13 +827,9 @@ impl SingleWindows {
                     visit(order, weight);
                 }
                 let is_current = formation == expected && player_formation == expected_players;
-                details.merge(SingleScoreDetailsV1 {
-                    minimum_score: if is_current {
-                        minimum as f64
-                    } else {
-                        f64::INFINITY
-                    },
-                    maximum_score: maximum as f64,
+                details.merge(FormationDetails {
+                    minimum_score: if is_current { minimum } else { i128::MAX },
+                    maximum_score: maximum,
                     peak_member_instance_ids: formation.map(|i| ids[i]),
                     peak_player_formation: player_formation,
                     peak_activation_order: if multi {
@@ -626,9 +837,8 @@ impl SingleWindows {
                     } else {
                         best.map(|i| ids[i])
                     },
-                    peak_average_score: self.average(formation, player_formation),
+                    peak_numerator: numerator,
                     maximum_probability_numerator: count,
-                    maximum_probability_denominator: 1024,
                     current_maximum_probability_numerator: if is_current { count } else { 0 },
                 });
             }
@@ -987,7 +1197,11 @@ mod tests {
                                 .then(a.1.cmp(&b.1))
                         });
                         let peak = variants[0];
-                        let detail = windows.details([0, 1, 2, 3, 4], selected.0, selected.1);
+                        let detail = SingleScoreDetailsV1::from(windows.details(
+                            [0, 1, 2, 3, 4],
+                            selected.0,
+                            selected.1,
+                        ));
                         assert_eq!(detail.minimum_score, selected.3 as f64);
                         assert_eq!(detail.maximum_score, peak.4 as f64);
                         assert_eq!(detail.maximum_probability_numerator, peak.5);

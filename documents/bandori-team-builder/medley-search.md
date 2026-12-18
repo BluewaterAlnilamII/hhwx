@@ -2,7 +2,7 @@
 
 Chinese version: [medley-search.zh-CN.md](medley-search.zh-CN.md)
 
-Single-song search reuses these foundations with its own weighted formation and event rules; see [Single-Song Team Builder](single-song-algorithm.md). The three-song rules below are unchanged.
+Medley and [single-song](single-song-algorithm.md) share the solo shuffle and skill queue. Medley has its own combo progression, per-song settlement and cross-team constraints.
 
 ## Abstract
 
@@ -52,7 +52,7 @@ The table links each part of the argument to the code that carries it out.
 | Responsibility | Main implementation | How it realizes the design |
 | --- | --- | --- |
 | Normalized search request | [`search-source.ts`](../../src/lib/bandori/medley-foundation/search-source.ts) `buildMedleySearchInput`; [`validation.rs`](../../crates/bandori-medley-search/src/validation.rs) | TypeScript constructs the finite roster, songs and area configurations; Rust validates the versioned request before search. |
-| Exact complete-candidate score | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) `PreparedSong::score_range` and `score_leaders`; [`candidate.rs`](../../crates/bandori-medley-search/src/candidate.rs) `evaluate_candidate` | Reuses prepared song work, evaluates every leader for a complete five-card set, and produces the only scores allowed into results. |
+| Exact complete-candidate score | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) `PreparedSong::score_range` and [`SingleWindows::medley_formations`](../../crates/bandori-medley-search/src/single_score.rs); [`candidate.rs`](../../crates/bandori-medley-search/src/candidate.rs) `evaluate_candidate` | Reuses prepared song work, evaluates every leader for a complete five-card set, and produces the only scores allowed into results. |
 | Reversible state and forced closure | [`search.rs`](../../crates/bandori-medley-search/src/search.rs) `SearchDomain`, `TeamFamily`, `SearchNode`, `effective_owners`, `required_teams`, `materialize_forced_owners`, `joint_step` | Represents the remaining destinations, restores them after each DFS child, and materializes choices that every remaining completion must share. |
 | Individual-team upper bound | [`fast_upper.rs`](../../crates/bandori-medley-search/src/fast_upper.rs) `FastScoreModel` and `FastUpperBoundEngine::team_upper`; [`upper_bound.rs`](../../crates/bandori-medley-search/src/upper_bound.rs) | Builds the product relaxation, maintains reversible ranked support and applies the upward rounding envelope. |
 | Joint three-team upper bound | [`joint_upper.rs`](../../crates/bandori-medley-search/src/joint_upper.rs) `JointLayoutCache::calculate`; [`search.rs`](../../crates/bandori-medley-search/src/search.rs) `family_bound` and `joint_step` | Runs the character-local matching and count-state dynamic program, then uses its whole-range and conditional bounds for safe pruning and deductions. |
@@ -70,7 +70,7 @@ A legal medley `(q, T0, T1, T2)` satisfies all of the following:
 3. No physical card instance occurs in two teams.
 4. Each song remains in its input slot; repeated songs are allowed and slots are never reordered.
 
-For the exact integer-valued binary64 score `score(q, Ts, s)` defined by `hhwx-medley-bestdori-v5` and its fixed operation order, the objective is
+For the exact integer-valued binary64 score `score(q, Ts, s)` defined by `hhwx-medley-bestdori-v6` and its fixed operation order, the objective is
 
 ```text
 S(q, T0, T1, T2) = (score(q, T0, 0) + score(q, T1, 1))
@@ -83,16 +83,16 @@ The result is the legal medley with maximum `S`. For one five-card set and song,
 
 Bounds never become result scores. Every complete candidate that may enter the result is evaluated by the exact scorer described in the foundation contract.
 
-For one unordered five-card set, the scorer evaluates all five possible leaders in increasing instance-ID order and keeps the first on an equal song score. Members are first sorted by dense instance ID; the chosen leader is moved to output index two while the other members keep their relative order. The scorer prepares chart and combo work once, groups constant skill multipliers by combo segment, and evaluates only genuinely varying skill multipliers per note. This is algebraically checked against the independent 120-order reference.
+For fixed cards, calculate power in source order with the leader moved to the center. A placement affects only the current song. Replacing any placement with its optimum therefore preserves all shared constraints. Per power group, fixed windows use 32 masks to fill the four ordinary seats and leave the leader last. With a variable encore the matrix depends on the leader. With earlier queue conflicts the scorer evaluates all 120 placements by mapping 96 reachable orders to precomputed sequence totals.
 
 Each song is settled independently:
 
 ```text
-song(l) = floor((5 * (base + sixthWindowExtra[l])
-                 + sum(firstFiveWindowExtras[all five members])) / 5).
+M[p,c] = sum(i=1..5, W[i,p] * extra[i,c]) + W[5,p] * encore[leader,c]
+score = floor((1024 * base + max_placement sum(p, M[p,placement[p]])) / 1024)
 ```
 
-The numerator is accumulated exactly in signed `i128`; it is converted to binary64 once, divided by five, and floored. The three resulting integer-valued scores are then added in the fixed order shown above. A fixed-size cache may reuse the complete five-card result. Cache eviction or collision causes recomputation and cannot change the candidate set.
+For fixed first-five windows, W counts shuffle paths. The encore term uses c as the fifth actor, including the possibility that c is the leader. Each column of W sums to 1,024. Within a leader maximize the signed integer numerator and resolve ties by seating order. The fixed-capacity cache stores sorted identities, per-song permutation ranks and scores. A missing slot is recomputed on demand.
 
 ## 3. Search state and invariants
 
@@ -130,11 +130,15 @@ For example, card `i` of character `g` may have stored destinations `{song0, son
 For a fixed song and a reachable whole-team skill context, let:
 
 - `P` be an upward-rounded sum of the five card parameters under the current area configuration;
-- `K` be the song's base coefficient plus the five cards' average first-five-window contributions and exactly one leader contribution.
+- `K` is the base coefficient, four seat prices, five ordinary contributions and one leader increment.
 
 Intuitively, `P` measures team power and `K` measures how much score this song and skill arrangement can extract per unit of power. Maximizing them independently is safe but can combine the power of one team with the skills of another. The weighted sum below keeps more of that relationship while remaining additive over card choices.
 
-The exact settled song score is no greater than the ideal nonnegative product `P*K` after the documented final-rounding envelope. Negative skill deltas may be replaced by zero because doing so can only raise the score. Each card contributes one fifth of the sum of its first five windows because it occupies every one of those positions in exactly 24 of the 120 orders.
+For each skill duration, take the maximum upward sum over possible starts of each window. The queue recurrence allows every roster duration at every step, including repetitions. If the state budget is exceeded, use the whole interval from the trigger through the latest possible end. Clamp negative bonuses to zero. Weight these five window bounds by the actual seat marginals to obtain A[c,p]. Add the sixth bound to the center value to get H[c].
+
+For a growth skill, restart the covered-note count at every possible start. Bound each note using its actual index and PERFECT rate, capped at 100 notes. Cache the result by duration and initial boost. If the previous start count times the number of durations exceeds 4,096, or the previous window already used an interval, use the covering interval whenever queuing is still possible. It contains the actual window and can only increase the index of each covered note, so it also bounds the monotone growth multiplier.
+
+Choose common nonnegative ordinary-seat prices λ using the differences from the least valuable ordinary seat for a 7 s, 120% boost. Set r[c] = max(0, max_p(A[c,p] − λ[p])) over ordinary positions and l[c] = max(0, H[c] − r[c]). Every ordinary assignment is covered by r[c] + λ[p], and the leader by r[c] + l[c]. Each ordinary seat is used once, so adding all four prices once to the base covers every formation without expanding the joint DP. The proof holds for any common nonnegative prices. All upper differences round upward.
 
 The scorer-to-product rounding derivation is in [Section 9.1](#91-from-scorer-to-product). It establishes `reference_ceiling(ceil(P*K))` as a settled-song upper. Here assume `P >= 0`, `K >= 0` and `t > 0`.
 
@@ -187,7 +191,7 @@ The right side is linear in the residual ordinary/leader card weights. For each 
 
 The slope `s = (L+M)/4` is rounded upward. The offset `o = L*M/4`, which is subtracted only after the maximizing allocation has been found, is rounded downward. Each card receives `add_up(linearUpper, mul_up(s,upperEndpointAtom))`; the three offsets are combined downward before `sub_up` subtracts them from the upward allocation maximum. All resulting weights therefore dominate the intended model expression. Three `t` values are tried, and the completed single-team upper—not merely `M`—selects the tightest safe envelope. The special cases of zero residual parameter/coefficient and one remaining card use direct linear or complete-product bounds.
 
-For a team whose exact song score is already known, that score contributes directly as a nonnegative constant. Replacing a negative settled score by zero is again only a relaxation. The remaining model terms bound unrounded song means. Each nonnegative song-contribution path has at most four binary64 rounding points: conversion of the `i128` numerator, division by five, and the two fixed-order medley additions. The intervening `floor` is handled by monotonicity rather than counted as another rounding step. The exact medley score therefore cannot exceed the nonnegative joint ideal-sum upper multiplied upward by `R(4)`. This is the final joint score envelope applied after constants and offsets.
+Settled scores enter the constant directly. Integer floor division cannot increase the ideal nonnegative upper. Conversion to binary64 and two ordered medley additions are covered by multiplying the final joint upper by `R(3)` after constants and offsets.
 
 ### 5.2 Character-local choices
 
@@ -280,7 +284,7 @@ The source adapter lists every legal `q` in `Q`. Within one configuration, incre
 
 ### 8.3 Every pruning score is a safe upper bound
 
-The scorer-to-product bridge in Sections 4 and 9.1 makes `reference_ceiling(ceil(P*K))` an individual settled-song upper, and AM-GM safely bounds its `P*K` input. The joint bound retains the relaxed model's constant and linear algebraic terms through directed upper representations and replaces only `Pr*Kr` by a valid interval-secant upper; its final `R(4)` factor covers settlement and medley addition. It then maximizes over a relaxation containing every legal residual allocation. A forward/backward conditional maximizes the corresponding conditioned relaxation; a local pattern is recorded as unavailable only if no conditioned completion exists or its safe upper is strictly below an exact feasible cutoff. Upward operations enlarge positive terms and downward operations reduce subtracted offsets. If a finite proof value cannot be established, the individual bound becomes infinity or the joint optimization is disabled. Thus no bound is below the best exact completion it represents.
+The scorer-to-product bridge in Sections 4 and 9.1 makes `reference_ceiling(ceil(P*K))` an individual settled-song upper, and AM-GM safely bounds its `P*K` input. The joint bound retains the relaxed model's constant and linear algebraic terms through directed upper representations and replaces only `Pr*Kr` by a valid interval-secant upper; its final `R(3)` factor covers settlement and medley addition. It then maximizes over a relaxation containing every legal residual allocation. A forward/backward conditional maximizes the corresponding conditioned relaxation; a local pattern is recorded as unavailable only if no conditioned completion exists or its safe upper is strictly below an exact feasible cutoff. Upward operations enlarge positive terms and downward operations reduce subtracted offsets. If a finite proof value cannot be established, the individual bound becomes infinity or the joint optimization is disabled. Thus no bound is below the best exact completion it represents.
 
 ### 8.4 Structural deductions preserve competitive completions
 
@@ -291,6 +295,19 @@ An owner or occupancy option is removed only if infeasible or strictly unable to
 These four facts form one chain. Every legal medley is either reached by exact enumeration or lies in a range removed only after proving that it cannot tie the exact feasible incumbent at the time of the cut. Incumbent scores never decrease and equality is never removed, so a discarded range can contain neither a higher final score nor the preferred representative of an equal score.
 
 `search_medley` returns `exact` only when `run_search` returns normally: either complete feasibility search has proved that no legal assignment exists, or every configuration and DFS range has been exhausted or safely removed. Every controlled early exit returns `incomplete`. Therefore, `exact` with `best` contains the global maximum and its specified tie representative; `exact` with `best = null` proves that no legal medley exists; `incomplete` makes neither claim.
+
+### 8.6 Machine-checked global optimum
+
+[The Lean package](../../proofs/bandori-medley/Medley.lean) models the normalized v6 problem. For any traversal with the local evidence below, [`medley_exact`](../../proofs/bandori-medley/Medley/Optimality.lean) proves that a completed result is legal, attains its reported score and dominates **every legal assignment and every triple of legal placements** under direct note-by-note scoring. Ties between canonical results use the area vector and the three displayed teams. `medley_exact_none` proves both directions of the empty-result rule. `exhaustive_agreement` proves equality of all ranked fields with a flat exhaustive scan, including the empty case. `completion_exists` constructs a finite traversal for every input using either join and no bounds.
+
+| Part | What Lean checks |
+| --- | --- |
+| [Settlement](../../proofs/bandori-medley/Medley/Settlement.lean) and [formation](../../proofs/bandori-medley/Medley/Formation.lean) | The 96 weighted orders agree with replaying 1,024 paths note by note. For a fixed leader, a matrix representing the reachable draws returns the same formation as ordered evaluation, including numerator ties. Each leader's maximum is floored before comparing leaders. [The range proof](../../proofs/bandori-medley/Medley/Range.lean) bounds the absolute numerator by less than 2⁷⁷ given u32 note counts and base scores and signed increments of magnitude at most 2³² − 1. |
+| [Domain](../../proofs/bandori-medley/Medley/Domain.lean) and [ranking](../../proofs/bandori-medley/Medley/Ranking.lean) | One card per character per team, three disjoint sets of five instances and one shared configuration. The two joins accept exactly the legal triples in a block. Maximizing each song preserves the ordered sum. The area vector is compared separately from the fixed-width member arrays. |
+| [Individual envelopes](../../proofs/bandori-medley/Medley/Bounds.lean) and [joint allocation](../../proofs/bandori-medley/Medley/Joint.lean) | Growth ordinals, seat marginals and prices, the product and chord inequalities, four-candidate exchange, forward and backward count tables, and joining a conditioned transition between them. An unreachable cell excludes every path through that cell. |
+| [Evidence](../../proofs/bandori-medley/Medley/Certificates.lean), [branches](../../proofs/bandori-medley/Medley/Branches.lean) and [stack](../../proofs/bandori-medley/Medley/Stack.lean) | Each reached probe must be legal. Each pruning hint must have evidence for its own block or the exact alternative being removed. An unknown bound and a score tie both survive. A forced instance replaces its group reservation without consuming another slot. Each legal assignment stays pending or has already been matched or beaten by a feasible incumbent. A stop or unfinished stack cannot return a proof of exhaustion. |
+
+**Correspondence with Rust.** The model starts with normalized character groups and unique instance IDs, legal equipment configurations, and the slot-specific chart, skill and power functions. It assumes monotone finite score conversion and addition in the specified order. Individual hints require local song ceilings. Joint hints require each represented completion to map to a permitted path with a conservative weight-to-score conversion. The lemmas use exact units and directed rounding inequalities. The model uses immutable subdomains, logical row membership and lists of transitions. Lean does not compile or inspect Rust's mutable trail, bitsets, floating-point helpers, generated tables or WASM. [Independent executable checks](medley-testing.md) exercise these correspondence obligations. A completed model traversal and a successful fixture comparison provide different evidence.
 
 ## 9. Numeric and failure safety
 
@@ -304,17 +321,17 @@ For a note, `R(3)` covers the scorer's ordered base products `(parameter * chart
 floor(fl(B * mu)) - B <= B * delta.
 ```
 
-Multipliers no greater than one use `delta = 0`, which is an upper relaxation. Summing the base and window contributions, then applying the exact `24/120 = 1/5` positional frequency, gives `P*K` above the unrounded 120-order mean. If `U` is that calculated upper and `N` is the scorer's exact signed-`i128` mean numerator, then `N <= 5*ceil(U)`. Integer-to-binary64 conversion and division by positive five are monotone; `reference_ceiling(ceil(U))` therefore also covers the final conversion and floor. The product inequalities in Section 4 use `P >= 0`, `K >= 0`, and `t > 0`.
+Zero bounds negative bonuses from above. The weighted seat bound in Section 4 yields N ≤ 1024 × ceil(P × K). Integer floor division followed by monotone binary64 conversion gives the settled bound implemented by `reference_ceiling`.
 
 ### 9.2 Exact accumulator range
 
-Let `U = 2^32 - 1` and `Q = U^2`. Validated note counts and every accepted floored per-note score are at most `U`. A whole-song base sum is at most `Q`; each window extra is a sum of at most `U` differences between two `u32` scores, so its absolute value is at most `Q`. The production mean numerator contains five copies of the base and sixth-window extra, plus 25 first-five-window extras:
+Write U = 2³² − 1 and Q = U². The base score and the absolute value of any one window increment are at most Q because each sums at most U terms bounded by U.
 
 ```text
-|5*(base + sixthExtra) + sum(25 window extras)| <= 35*Q < 2^70.
+1024 × (Q + 6 × Q) < 2^77
 ```
 
-Even summing 120 direct-reference order totals is bounded by `120*(Q + 6*Q) = 840*Q < 2^74`, far below the signed `i128` limit `2^127 - 1`. This justifies those exact accumulations without per-add overflow checks. A per-note value outside `u32` is rejected; these bounds do not authorize saturation or wraparound.
+This covers partial assignments and all weighted order sums in signed i128. Individual note scores outside u32 still cause a failure.
 
 ### 9.3 Directed cuts and failures
 
@@ -342,7 +359,7 @@ Every change to enumeration, bounds, or deductions must pass the narrowest appli
 - required characters, physical-card conflicts, fixed teams, negative extras, and deterministic ties;
 - scan/indexed-join parity with more than one bitset word and deliberately different upper/exact ordering;
 - projected effective-owner singleton materialization and reservation fulfilment;
-- exact scorer agreement with the independent 120-order implementation; and
+- agreement with the independent weighted order scorer,
 - stop-control reason preservation, search-budget exhaustion as `incomplete`, strict input validation, hydration score disagreement, and the complete projected-singleton `joint_step -> Restart` order.
 
 After Rust search code changes, rebuild the committed browser artifact with `npm run build:medley-foundation:wasm`; the ordinary Next.js build does not regenerate or execute it. Run `npm run test:medley-foundation:binding` to execute the committed JavaScript/WASM package with the public fixture. This Node check covers the binding and its callbacks, not the actual Worker or page; release verification must also exercise a retained case through the Team Builder page and record that manual result.

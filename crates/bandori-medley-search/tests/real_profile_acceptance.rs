@@ -45,14 +45,25 @@ fn small_real_hhwx_profile_completes_exactly() {
         .flat_map(|team| team.member_instance_ids)
         .collect::<HashSet<_>>();
     assert_eq!(physical_cards.len(), 15);
-    for team in &best.teams {
-        let nonleaders = [
-            team.member_instance_ids[0],
-            team.member_instance_ids[1],
-            team.member_instance_ids[3],
-            team.member_instance_ids[4],
-        ];
-        assert!(nonleaders.windows(2).all(|pair| pair[0] < pair[1]));
+    let hydration =
+        bandori_medley_search::hydrate_medley_search_solutions(&input, std::slice::from_ref(&best))
+            .unwrap();
+    for (team, details) in best.teams.iter().zip(&hydration.candidates[0].teams) {
+        assert_eq!(details.member_instance_ids, team.member_instance_ids);
+        assert_eq!(details.average_score, team.average_score);
+        assert_eq!(
+            details.best_skill_order_member_instance_ids[5],
+            details.peak_member_instance_ids[2]
+        );
+        let mut peak = details.peak_member_instance_ids;
+        let mut selected = team.member_instance_ids;
+        peak.sort_unstable();
+        selected.sort_unstable();
+        assert_eq!(peak, selected);
+        assert!(details.current_maximum_probability_numerator <= details.maximum_score_order_count);
+        assert!(details.peak_average_score <= team.average_score);
+        assert_eq!(details.score_order_count, 1024);
+        assert!((1..=1024).contains(&details.maximum_score_order_count));
         let characters = team
             .member_instance_ids
             .map(|instance_id| input.cards[instance_id as usize].character_id)

@@ -536,7 +536,7 @@ impl Group {
         scoring: TeamScoring,
     ) -> u64 {
         // Use endpoint scores only when rounding preserves monotonicity in power.
-        // Overlapping discounts in a medley can require a conservative bound.
+        // Use a conservative bound if the queue delay can round away.
         let limit = (1 << 53) - 1;
         let fallback = if UPPER { limit } else { 0 };
         let combine = if UPPER { u64::max } else { u64::min };

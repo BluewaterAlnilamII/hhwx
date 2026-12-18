@@ -38,6 +38,16 @@ test("tiny raw fixture normalizes exactly to the retained Rust scorer input", ()
   );
 });
 
+test("fixed medley preserves the selected seats but sums power in profile order around the leader", () => {
+  const fixture = readFixture(sourceFixtureUrl);
+  fixture.teams[0].memberCardIds = [5, 4, 1, 3, 2];
+  const { scoringInput, audit } = buildFixedMedleyEvaluationInput(fixture);
+  const seated = scoringInput.teams[0].memberInstanceIds.map(i => scoringInput.cards[i].masterCardId);
+  assert.deepEqual(seated, [5, 4, 1, 3, 2]);
+  assert.deepEqual(audit.teamMemberCardIds[0], seated);
+  assert.deepEqual(audit.teamParameters[0].cards.map(c => c.cardId), [2, 3, 1, 4, 5]);
+});
+
 test("selected cards use their profile-server Cards extension", () => {
   const fixture = readFixture(sourceFixtureUrl);
   fixture.cardsById[1].serverExtensions = [

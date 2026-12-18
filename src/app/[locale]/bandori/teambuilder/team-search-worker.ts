@@ -146,6 +146,9 @@ type WasmHydratedMedleyTeam = WasmMedleySearchTeam & {
   };
   minimumScore: number;
   maximumScore: number;
+  peakMemberInstanceIds: [number, number, number, number, number];
+  peakAverageScore: number;
+  currentMaximumProbabilityNumerator: number;
   bestSkillOrderMemberInstanceIds: [number, number, number, number, number, number];
   maximumScoreOrderCount: number;
   scoreOrderCount: number;
@@ -229,6 +232,7 @@ export type BandoriMedleyFrontendFinalDto = {
 };
 
 type TeamSearchWorkerSearchResult = BandoriTeamSearchResponse | BandoriMedleyFrontendFinalDto | ScoreControlResult;
+type SearchCompletion = { result: TeamSearchWorkerSearchResult; freshUntil: number };
 
 type TeamSearchWorkerMessageEnvelope = {
   messages?: TeamSearchWorkerMessages;
@@ -312,6 +316,7 @@ export type TeamSearchWorkerResponse =
       requestId: string;
       type: "preload";
       ok: true;
+      freshUntil: number;
     }
   | {
       requestId: string;
@@ -319,12 +324,7 @@ export type TeamSearchWorkerResponse =
       ok: true;
       warning: SkillChordWarning | null;
     }
-  | {
-      requestId: string;
-      type: "search";
-      ok: true;
-      result: TeamSearchWorkerSearchResult;
-    }
+  | ({ requestId: string; type: "search"; ok: true } & SearchCompletion)
   | {
       requestId: string;
       type: "search-progress";
@@ -677,10 +677,13 @@ function mapMedleyCandidate(
     if (!leader) {
       throw new Error(`Invalid medley result leader for slot ${songIndex}`);
     }
-    const skillOrderCards = team.bestSkillOrderMemberInstanceIds.map((instanceId) => cardByInstanceId.get(instanceId));
-    if (skillOrderCards.some((card) => !card)) {
-      throw new Error(`Invalid medley result skill order for slot ${songIndex}`);
-    }
+    const member = (id: number) => {
+      const card = cardByInstanceId.get(id);
+      if (!card) throw new Error(`Invalid medley result formation for slot ${songIndex}`);
+      return card;
+    };
+    const peakCards = team.peakMemberInstanceIds.map(member);
+    const skillOrderCards = team.bestSkillOrderMemberInstanceIds.map(member);
     const notesCount = input.songs[songIndex]?.notes.length ?? 0;
     const result: BandoriMedleyFrontendCandidateDto["songResults"][number] = {
       rank: 1,
@@ -691,6 +694,12 @@ function mapMedleyCandidate(
       minScore: team.minimumScore,
       maxScoreOrderCount: team.maximumScoreOrderCount,
       maxScoreOrderTotal: team.scoreOrderCount,
+      currentMaxScoreOrderCount: team.currentMaximumProbabilityNumerator,
+      orderModel: "weighted_self",
+      peakFormationCardIds: peakCards.map((card) => card.cardId),
+      peakFormationCardInstanceKeys: peakCards.map((card) => card.cardInstanceKey ?? `profile:${card.cardId}`),
+      peakLeaderCardId: peakCards[2].cardId,
+      peakAverageScore: team.peakAverageScore,
       totalPower: team.parameters.deckTotalParameter,
       rawCardPower: team.parameters.cardPower,
       areaItemPower: team.parameters.areaItemPower,
@@ -710,8 +719,8 @@ function mapMedleyCandidate(
       target: "score",
       leaderCardId: leader.cardId,
       leaderCardInstanceKey: leader.cardInstanceKey,
-      skillOrderCardIds: skillOrderCards.map((card) => card?.cardId ?? 0),
-      skillOrderCardInstanceKeys: skillOrderCards.map((card) => card?.cardInstanceKey ?? `profile:${card?.cardId ?? 0}`),
+      skillOrderCardIds: skillOrderCards.map((card) => card.cardId),
+      skillOrderCardInstanceKeys: skillOrderCards.map((card) => card.cardInstanceKey ?? `profile:${card.cardId}`),
       areaItemConfiguration,
       context: {
         sameBandId: cards.every((card) => card.bandId === cards[0]?.bandId) ? cards[0]?.bandId ?? null : null,
@@ -1003,6 +1012,13 @@ async function runScoreControl(
   };
 }
 
+function freshUntilForCharts(master: TimedCacheSnapshot<unknown>, charts: TimedCacheSnapshot<unknown>[]) {
+  return Math.min(
+    master.loadedAt + TEAM_SEARCH_MASTER_CACHE_FRESH_TIME_MS,
+    ...charts.map(chart => chart.loadedAt + TEAM_SEARCH_CHART_CACHE_FRESH_TIME_MS),
+  );
+}
+
 async function preloadSearchData(request: TeamSearchWorkerPreloadRequest) {
   const messages = getWorkerMessages(request.messages);
   return withIntegrityRefreshRetry(async (forceRefresh) => {
@@ -1039,6 +1055,7 @@ async function preloadSearchData(request: TeamSearchWorkerPreloadRequest) {
         `chart ${song.songId}:${song.difficulty}`,
       ]);
     }
+    return freshUntilForCharts(masterSnapshot, chartSnapshots);
   }, messages);
 }
 
@@ -1047,7 +1064,7 @@ async function runSearchAttempt(
   options: TeamSearchWorkerRunOptions = {},
   forceRefresh = false,
   deadline = Infinity,
-): Promise<TeamSearchWorkerSearchResult> {
+): Promise<SearchCompletion> {
   const messages = getWorkerMessages(request.messages);
   const control = request.calculation.scoreControl;
   if (control && !supportsScoreControlLive(request.event.eventType, request.live.type)) {
@@ -1075,6 +1092,7 @@ async function runSearchAttempt(
     getMasterData(messages, forceRefresh),
     Promise.all(chartRequests),
   ]);
+  const freshUntil = freshUntilForCharts(masterSnapshot, chartSnapshots);
   const {
     cardsById: cachedCards,
     charactersById,
@@ -1196,13 +1214,14 @@ async function runSearchAttempt(
       perfectRatePercentText,
       songs: medleySongInputs,
     });
-    return runMedleySearch({
+    const result = await runMedleySearch({
       request,
       input: medleyInput,
       effectiveCards,
       cardsById,
       options,
     });
+    return { result, freshUntil };
   }
 
   const settings: SingleSettings = {
@@ -1219,17 +1238,16 @@ async function runSearchAttempt(
     perfectRatePercentText: request.song.perfectRatePercentText ?? String(request.song.perfectRate * 100),
     song: { songIdText: String(songId), difficulty: request.song.difficulty, chart: chartSnapshot.value.chart }, settings,
   });
-  if (control) {
-    return runScoreControl(input, control, request.event, request.live.type, parseBandoriServerParam(server), effectiveCards, cardsById, deadline);
-  }
-  return runSingleSearch(request, input, settings, effectiveCards, cardsById, options);
-
+  const result = control
+    ? await runScoreControl(input, control, request.event, request.live.type, parseBandoriServerParam(server), effectiveCards, cardsById, deadline)
+    : await runSingleSearch(request, input, settings, effectiveCards, cardsById, options);
+  return { result, freshUntil };
 }
 
 function runSearch(
   request: TeamSearchWorkerSearchRequest,
   options: TeamSearchWorkerRunOptions = {},
-): Promise<TeamSearchWorkerSearchResult> {
+): Promise<SearchCompletion> {
   const messages = getWorkerMessages(request.messages);
   // Leave time to serialize the completed route and deliver it before the UI's wall-clock deadline.
   const controlBudget = Math.min(30_000, request.calculation.maxSearchDurationMs,
@@ -1255,8 +1273,8 @@ self.onmessage = (event: MessageEvent<TeamSearchWorkerMessage>) => {
   }
   if (event.data.type === "preload") {
     void preloadSearchData(event.data)
-      .then(() => {
-        self.postMessage({ requestId: event.data.requestId, type: "preload", ok: true } satisfies TeamSearchWorkerResponse);
+      .then((freshUntil) => {
+        self.postMessage({ requestId: event.data.requestId, type: "preload", ok: true, freshUntil } satisfies TeamSearchWorkerResponse);
       })
       .catch((error) => {
         self.postMessage({
@@ -1282,8 +1300,8 @@ self.onmessage = (event: MessageEvent<TeamSearchWorkerMessage>) => {
         } satisfies TeamSearchWorkerResponse);
       },
   })
-    .then((result) => {
-      self.postMessage({ requestId: event.data.requestId, type: "search", ok: true, result } satisfies TeamSearchWorkerResponse);
+    .then((completion) => {
+      self.postMessage({ requestId: event.data.requestId, type: "search", ok: true, ...completion } satisfies TeamSearchWorkerResponse);
     })
     .catch((error) => {
       self.postMessage({
