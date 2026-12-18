@@ -16,6 +16,19 @@ No single benchmark answers all three. A high score does not prove scoring corre
 
 These checks use only tracked files and are available to every contributor after installing the repository dependencies and Rust toolchain. Select checks for the affected correctness boundaries; this list is not an instruction to run every check for every edit. Test/reference-only Rust edits do not automatically trigger WASM checks, and prose-only edits need documentation review.
 
+### Lean proof checks
+
+With Lean and Lake available, run the following from the repository root. The medley package uses the neighboring single-song package by relative path. Both pin Lean 4.19.0.
+
+```sh
+cd proofs/bandori-medley
+lake build
+cd ../bandori-single
+lake build
+```
+
+The first build checks [global optimality](medley-search.md#86-machine-checked-global-optimum) and the [kernel examples](../../proofs/bandori-medley/Medley/Checks.lean). The second checks the full single-song theorem when shared definitions change. The [medley workflow](../../.github/workflows/bandori-medley-proofs.yml) builds the medley package on pull requests and pushes to `main` affecting either proof package. Both builds treat warnings as errors. Review the theorem statement and the assumptions supplied by the implementation whenever the scoring or pruning rules change. Use the independent Rust and WASM checks below to test that correspondence.
+
 ### TypeScript source normalization
 
 ```bash
@@ -50,7 +63,7 @@ npm run check:medley-foundation:wasm
 `test:medley-foundation` runs the locked Rust workspace tests. The important evidence includes:
 
 - fixed-input JSON validation;
-- production scorer agreement with the direct 120-order reference scorer;
+- production scores agree with the independent 96-order weighted replay,
 - tiny exact searches compared with an independent exhaustive reference calculation;
 - individual and joint upper bounds checked against every legal tiny completion;
 - forward/backward conditional values checked against exhaustive residual assignment;
@@ -66,7 +79,7 @@ The portable evidence is organized as follows:
 | Profile, parameter, skill, chart and source-request normalization | [`tests/bandori-medley-*.test.mjs`](../../tests) | Exercises the public TypeScript builders from HHWX-shaped source data through normalized fixed-team and search requests. |
 | Versioned Rust input contract | [`json_contract.rs`](../../crates/bandori-medley-model/tests/json_contract.rs) | Accepts the committed valid fixture and rejects an unknown JSON field with `DECODE_FAILED`. |
 | Committed JavaScript/WASM binding | [`bandori-medley-wasm.test.mjs`](../../tests/bandori-medley-wasm.test.mjs) | Checks the public fixture's score and deterministic teams, hydration and callbacks; preserves early-stop reasons and best-so-far status, proves a small infeasible case and rejects an unknown scoring-rule version. |
-| Optimized scoring equals the direct 120-order calculation | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) | `production_song_scores_match_reference_bits`, `score_range_matches_all_120_reference_orders` and the overlap/probability case compare both implementations. |
+| Optimized scoring equals the direct weighted calculation | [`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) | `production_song_scores_match_reference_bits`, `score_range_matches_every_reachable_reference_order` and the queue/probability case compare both implementations. |
 | Search matches complete enumeration on the retained finite spaces | [`tiny_exact_search.rs`](../../crates/bandori-medley-search/tests/tiny_exact_search.rs) | `tiny_search_matches_the_independent_exhaustive_reference_across_memory_budgets` covers the symmetric five-character case. `tiny_search_matches_the_reference_when_characters_and_cards_can_be_unused` covers six eligible characters, an unused eligible card, different omitted characters by team, and an excluded high-value card. Both compare the exact score and deterministic tie representative. |
 | Bounds and deductions remain safe | [`fast_upper.rs`](../../crates/bandori-medley-search/src/fast_upper.rs), [`joint_upper.rs`](../../crates/bandori-medley-search/src/joint_upper.rs), [`search.rs`](../../crates/bandori-medley-search/src/search.rs) | Exhaustive tiny completions cover individual bounds, forward/backward joint bounds and occupancy modes; focused cases cover projected singleton closure and indexed/scan join parity. |
 | Failure paths preserve distinct outcomes | [`control.rs`](../../crates/bandori-medley-search/src/control.rs), [`validation.rs`](../../crates/bandori-medley-search/src/validation.rs), [`hydration.rs`](../../crates/bandori-medley-search/src/hydration.rs), [`tiny_exact_search.rs`](../../crates/bandori-medley-search/tests/tiny_exact_search.rs) | A zero storage budget returns `incomplete`; control preserves `TimedOut`; invalid requests and hydration score disagreements return errors rather than a false `exact`. |
@@ -78,6 +91,8 @@ Run the committed package directly in Node, using only the public source fixture
 ```bash
 npm run test:medley-foundation:binding
 ```
+
+The mixed-duration fixture enumerates all 120 placements per returned team and replays all 1,024 paths per placement. It checks both formations, their expectations, the selected minimum, the reachable maximum and both path counts. It also replays the displayed activation order with the peak formation’s center leader as the encore. The native bound tests also cover dense queues, growth saturation at 100 notes and the interval fallback for large start sets.
 
 CI runs this command after source normalization tests. It initializes the tracked `.wasm` through the tracked generated JavaScript binding, constructs the request through `buildMedleySearchInput`, and checks exact scores and canonical teams at two storage budgets, hydrated score ranges and orders, strict incumbent callbacks, search-finished notification, timeout/cancellation, zero budget, best-so-far hydration, no legal assignment and `UNSUPPORTED_RULES`. The expected public-fixture scores are also retained independently in the direct Rust reference scorer. This is a binding regression check, not an exhaustive proof or a byte-for-byte source/artifact identity check.
 
@@ -113,13 +128,15 @@ The fixed-team path separates score verification from search. A useful scoring c
 - per-song and medley scores;
 - scoring schema and rules versions.
 
-The direct reference implementation evaluates all 120 first-five skill orders note by note. Production scoring uses the algebraic reduction documented in [Medley Rules and Scoring](medley-foundation.md). Their agreement checks the optimized score path without assuming that two copies of the same optimization are correct.
+The direct reference implementation evaluates all 96 reachable orders with queue timing and path weights note by note. Production scoring uses the algebraic reduction documented in [Medley Rules and Scoring](medley-foundation.md). Their agreement checks the optimized score path without assuming that two copies of the same optimization are correct.
+
+For cross-version performance runs use `node --import tsx scripts/compare-bandori-medley-search.mjs --all-profiles --performance`. Add `--case 1703-event-260` to isolate one case. This mode reports completion without treating historical scores under a different rule version as thresholds. Retain the source hashes and compare all inputs apart from the rule identifier.
 
 The two Rust scorers intentionally share one normalized note input, so their agreement cannot independently detect a TypeScript chart-normalization error. Cover that boundary with a retained raw-chart fixture whose expected scoring notes, triggers and anchored times are asserted directly; scorer parity then checks the calculation performed on that normalized input.
 
 ## 4. What an exact-search test should compare
 
-On a tiny roster, an independent exhaustive calculation is the clearest reference: enumerate every legal area configuration, every legal five-character team from the non-excluded physical cards, every conflict-free assignment of three such teams, and every leader. Then compare its complete optimum and tie representative with optimized search. The reference code must not call the optimized search's candidate generator, upper bounds, deductions, or local joins.
+On a tiny roster, an independent exhaustive calculation is the clearest reference: enumerate every legal area configuration, every legal five-character team from the non-excluded physical cards, every conflict-free assignment of three such teams, and all 120 placements per team including the leader. Then compare its complete optimum and tie representative with optimized search. The reference code must not call the optimized search's candidate generator, upper bounds, deductions, or local joins.
 
 The retained five-character case makes every card necessary and stresses cross-team competition. The six-character case additionally forces the reference and optimized search to leave one eligible card unused, omit different characters from different teams, and ignore an excluded card whose deliberately high value would otherwise win. Running both cases under different memory budgets checks distinct search shapes without treating either finite fixture as proof by itself for every possible roster.
 

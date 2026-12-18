@@ -1,0 +1,12 @@
+{"version": "1.1.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "«bandori-single»",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "./../bandori-single",
+   "configFile": "lakefile.toml"}],
+ "name": "«bandori-medley»",
+ "lakeDir": ".lake"}

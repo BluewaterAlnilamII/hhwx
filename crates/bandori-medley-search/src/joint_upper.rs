@@ -371,12 +371,11 @@ fn score_upper(value: f64, constant: f64, offset: f64) -> f64 {
     if value == f64::NEG_INFINITY {
         return value;
     }
-    // At most four rounded operations per positive contribution: integer->f64,
-    // division by five, and the two canonical song additions. Negative actual
-    // song scores can be replaced by zero by monotonicity before this envelope.
+    // Integer path sums are floored before conversion. Each positive term
+    // has at most a conversion and two rounded additions in the song sum.
     add_up(value, constant)
         .and_then(|sum| sub_up(sum, offset))
-        .and_then(|sum| mul_up(sum, rounding_factor(4)?))
+        .and_then(|sum| mul_up(sum, rounding_factor(3)?))
         .unwrap_or(f64::INFINITY)
 }
 

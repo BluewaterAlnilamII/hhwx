@@ -171,20 +171,6 @@ def Feasible (req : Request) (ops : RoundedPoints.Ops Nat) (goal : Target)
     ∃ p, Allowed req.multi (req.data cfg ids).eligible p ∧
       result ops goal req.multi cfg ids (req.data cfg ids) p = s
 
-private theorem perm_of_distinct_subset {xs ys : List Nat} (unique : xs.Nodup)
-    (sub : xs ⊆ ys) (len : xs.length = ys.length) : xs.Perm ys := by
-  induction xs generalizing ys with
-  | nil => exact List.Perm.of_eq (List.length_eq_zero_iff.mp len.symm).symm
-  | cons x xs ih =>
-    have mem : x ∈ ys := sub (.head _)
-    have rest := List.nodup_cons.mp unique
-    refine ((ih rest.2 (ys := ys.erase x) ?_ ?_).cons x).trans (List.perm_cons_erase mem).symm
-    · intro a ha
-      exact (List.mem_erase_of_ne (fun (eq : a = x) => rest.1 (eq ▸ ha))).mpr (sub (.tail _ ha))
-    · simp only [List.length_cons] at len
-      rw [List.length_erase_of_mem mem]
-      omega
-
 /-- Changing a leader or a room/solo formation permutes the same five physical IDs. -/
 private theorem result_roster {multi} {d : TeamData} {p} (legal : Allowed multi d.eligible p)
     (ops goal cfg ids) (five : ids.length = 5) :
@@ -198,7 +184,7 @@ private theorem result_roster {multi} {d : TeamData} {p} (legal : Allowed multi 
   have seats : (if multi then centered p.leader else p.seats).Perm (List.range 5) := by
     cases multi with
     | false =>
-      exact perm_of_distinct_subset legal.1.2.2
+      exact Formations.perm_of_distinct_subset legal.1.2.2
         (fun _ h => List.mem_range.mpr (legal.1.2.1 _ h)) (by simpa using legal.1.1)
     | true =>
       have mem : p.leader ∈ List.range 5 := List.mem_range.mpr legal.2.2

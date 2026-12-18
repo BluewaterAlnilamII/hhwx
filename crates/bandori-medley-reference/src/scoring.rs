@@ -7,7 +7,6 @@ use serde::Serialize;
 use crate::error::{ScoreError, ScoreErrorCode};
 use crate::permutations::skill_orders;
 
-const SKILL_ORDER_COUNT: u16 = 120;
 const PERFECT_RATE: f64 = 1.1;
 const GREAT_RATE: f64 = 0.8;
 
@@ -47,6 +46,8 @@ pub struct SongScoreTraceV1 {
     pub base_score_per_note_bits: F64BitsV1,
     pub base_note_scores: Vec<u32>,
     pub base_expected_score_bits: F64BitsV1,
+    /// Multiplicity per reachable order, in lexicographic order. Sum is 1024.
+    pub permutation_weights: Vec<u16>,
     pub permutation_expected_score_bits: Vec<F64BitsV1>,
     pub average_score_bits: F64BitsV1,
     pub score_order_count: u16,
@@ -265,12 +266,18 @@ fn build_activations<'a>(
 ) -> Result<[Activation<'a>; 6], ScoreError> {
     let member_positions = [order[0], order[1], order[2], order[3], order[4], 2];
     let instance_ids = member_positions.map(|position| team.member_instance_ids[position]);
+    let mut starts = [0; 6];
+    let mut ready = 0.0_f64;
     let mut end_times = [0.0_f64; 6];
     for trigger_index in 0..6 {
         let instance_id = instance_ids[trigger_index];
         let skill = &input.cards[instance_id as usize].skill;
-        let end_time_seconds =
-            song.notes[trigger_indexes[trigger_index]].time_seconds + skill.duration_seconds;
+        let trigger = trigger_indexes[trigger_index];
+        let start = ready.max(song.notes[trigger].time_seconds);
+        starts[trigger_index] =
+            (trigger + 1).max(song.notes.partition_point(|n| n.time_seconds < start));
+        let end_time_seconds = start + skill.duration_seconds;
+        ready = end_time_seconds + 0.75;
         if !end_time_seconds.is_finite() {
             return Err(ScoreError::new(
                 ScoreErrorCode::ArithmeticNonFinite,
@@ -281,7 +288,7 @@ fn build_activations<'a>(
         end_times[trigger_index] = end_time_seconds;
     }
     Ok(std::array::from_fn(|trigger_index| Activation {
-        start_note_index: trigger_indexes[trigger_index] + 1,
+        start_note_index: starts[trigger_index],
         end_time_seconds: end_times[trigger_index],
         skill: &input.cards[instance_ids[trigger_index] as usize].skill,
     }))
@@ -309,8 +316,6 @@ fn note_score(
             covered_note_counts[activation_index],
             perfect_rate,
         );
-        // ponytail: overlaps add independently rounded extras. Joint flooring
-        // is deliberately not the search objective; changing it needs review.
         let with_skill = floor_number_to_u32(f64::from(base_score) * multiplier, || {
             format!("songs[{}].notes[{note_index}].skillScore", song.slot)
         })?;
@@ -370,7 +375,7 @@ fn score_song(
     let orders = skill_orders();
     let mut permutation_expected_score_bits = Vec::with_capacity(orders.len());
     let mut average_accumulator = 0_i128;
-    for order in orders {
+    for &(order, weight) in orders {
         let score = score_one_order(
             input,
             song,
@@ -380,13 +385,11 @@ fn score_song(
             &base_note_scores,
             perfect_rate,
         )?;
-        average_accumulator += score;
+        average_accumulator += score * i128::from(weight);
         permutation_expected_score_bits.push(F64BitsV1::from_f64(score as f64));
     }
-    // Independent windows make the 120-order integer sum divisible by 24.
-    // Reduce before the only integer-to-f64 conversion, as production does.
-    // Settle each song before its score enters the medley sum.
-    let average_score = ((average_accumulator / 24) as f64 / 5.0).floor();
+    // Each order contributes at most u32::MAX notes of u32::MAX points.
+    let average_score = average_accumulator.div_euclid(1024) as f64;
 
     Ok(SongScoreTraceV1 {
         slot: song.slot,
@@ -397,9 +400,10 @@ fn score_song(
         base_score_per_note_bits: F64BitsV1::from_f64(base),
         base_note_scores,
         base_expected_score_bits: F64BitsV1::from_f64(base_expected as f64),
+        permutation_weights: orders.iter().map(|x| x.1).collect(),
         permutation_expected_score_bits,
         average_score_bits: F64BitsV1::from_f64(average_score),
-        score_order_count: SKILL_ORDER_COUNT,
+        score_order_count: orders.len() as u16,
     })
 }
 
@@ -467,10 +471,11 @@ mod tests {
 
         // The wiring fixture has identical ordinary skills: base notes are 9745,
         // except the last note of song three (combo 21), which is 9842.
-        for (song, expected) in first.songs.iter().zip([175_410.0, 175_410.0, 175_701.0]) {
+        // Windows start at 0, 2.75, 5.5... and cover notes 1,2,3,4,6.
+        for (song, expected) in first.songs.iter().zip([116_940.0, 116_940.0, 117_134.0]) {
             let expected_bits = F64BitsV1::from_f64(expected);
             assert_eq!(song.average_score_bits, expected_bits);
-            assert_eq!(song.permutation_expected_score_bits.len(), 120);
+            assert_eq!(song.permutation_expected_score_bits.len(), 96);
             assert!(
                 song.permutation_expected_score_bits
                     .iter()
@@ -479,7 +484,7 @@ mod tests {
         }
         assert_eq!(
             first.total_average_score_bits,
-            F64BitsV1::from_f64(526_521.0),
+            F64BitsV1::from_f64(351_014.0),
         );
         assert_eq!(first.songs[1].start_combo, 7);
         assert_eq!(first.songs[2].start_combo, 14);
@@ -661,7 +666,7 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_windows_add_independently_rounded_extras() {
+    fn simultaneous_triggers_queue_without_stacking() {
         let mut input = fixture();
         input.perfect_rate = ExactProbabilityV1 {
             numerator: 1,
@@ -686,7 +691,7 @@ mod tests {
             .map(|(index, base)| {
                 let extra =
                     (f64::from(*base) * (1.0 + 33.3 / 100.0)).floor() as i64 - i64::from(*base);
-                i64::from(*base) + index.min(6) as i64 * extra
+                i64::from(*base) + i64::from(index > 0) * extra
             })
             .sum();
         assert_eq!(
@@ -729,7 +734,7 @@ mod tests {
     }
 
     #[test]
-    fn half_and_positive_overlap_use_the_user_additive_policy() {
+    fn queued_discount_waits_for_the_previous_skill_and_gap() {
         let mut input = fixture();
         input.perfect_rate = ExactProbabilityV1 {
             numerator: 0,
@@ -754,26 +759,21 @@ mod tests {
         }
         input.songs[0].notes[6].time_seconds = 1.0;
 
-        let trace = evaluate_fixed_medley(&input).expect("mixed overlap fixture scores");
-        let song = &trace.songs[0];
-        let expected_total: i64 = song
-            .base_note_scores
-            .iter()
-            .enumerate()
-            .map(|(index, base)| {
-                i64::from(*base)
-                    + if index > 0 { i64::from(*base) } else { 0 }
-                    + if index > 1 {
-                        (f64::from(*base) * 0.5).floor() as i64 - i64::from(*base)
-                    } else {
-                        0
-                    }
-            })
-            .sum();
-        assert_eq!(
-            song.permutation_expected_score_bits[0].to_f64(),
-            expected_total as f64,
-        );
+        let triggers = skill_trigger_indexes(&input.songs[0]).unwrap();
+        for (t, last) in [(10.0, 200), (10.5, 100), (10.75, 50)] {
+            input.songs[0].notes[6].time_seconds = t;
+            let score = score_one_order(
+                &input,
+                &input.songs[0],
+                &input.teams[0],
+                &triggers,
+                [0, 1, 2, 3, 4],
+                &[0, 0, 0, 0, 0, 0, 100],
+                0.0,
+            )
+            .unwrap();
+            assert_eq!(score, last);
+        }
     }
 
     #[test]
@@ -834,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn one_order_counts_each_overlapping_skill_window_independently() {
+    fn queued_skills_restart_the_covered_note_counter() {
         let mut input = fixture();
         input.perfect_rate = ExactProbabilityV1 {
             numerator: 5,
@@ -890,8 +890,22 @@ mod tests {
             0.5,
         )
         .expect("overlapping-window fixture scores");
-        // Later same-time trigger notes count as covered notes too: the two
-        // scored notes use counts (6,5) and (7,6), giving 102 and 101.
-        assert_eq!(score, 203);
+        // Continued PERFECT covers counts 6 and 7, then the rate-up starts
+        // from count one when its turn finally comes.
+        assert_eq!(score, 201);
+        input.songs[0].notes[6].time_seconds = 10.75;
+        input.songs[0].notes[7].time_seconds = 11.0;
+        let second = score_one_order(
+            &input,
+            &input.songs[0],
+            &input.teams[0],
+            &trigger_indexes,
+            [0, 1, 2, 3, 4],
+            &[0, 0, 0, 0, 0, 0, 1000, 1000],
+            0.5,
+        )
+        .unwrap();
+        // In binary64, 1000 * 1.005 is just below 1005.
+        assert_eq!(second, 1002 + 1004);
     }
 }

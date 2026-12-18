@@ -129,12 +129,12 @@ function BandoriCardTileContent({
         </div>
       )}
       {badge ? (
-        <span className="absolute -right-2 -top-2 z-30 rounded-full border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-semantic-danger-background)] px-1.5 py-0.5 text-[11px] font-black leading-none text-[var(--theme-color-semantic-danger-foreground)] shadow-xs">
+        <span data-card-badge className="absolute -right-2 -top-2 z-30 rounded-full border border-[var(--theme-color-semantic-danger-border)] bg-[var(--theme-color-semantic-danger-background)] px-1.5 py-0.5 text-[11px] font-black leading-none text-[var(--theme-color-semantic-danger-foreground)] shadow-xs">
           {badge}
         </span>
       ) : null}
       {leaderLabel ? (
-        <span className="absolute -left-1.5 -top-1.5 z-30 rounded-full border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] px-1.5 py-0.5 text-[10px] font-black leading-none text-[var(--theme-color-semantic-info-foreground)] shadow-xs">
+        <span data-card-leader className="absolute -left-1.5 -top-1.5 z-30 rounded-full border border-[var(--theme-color-semantic-info-border)] bg-[var(--theme-color-semantic-info-background)] px-1.5 py-0.5 text-[10px] font-black leading-none text-[var(--theme-color-semantic-info-foreground)] shadow-xs">
           {leaderLabel}
         </span>
       ) : null}

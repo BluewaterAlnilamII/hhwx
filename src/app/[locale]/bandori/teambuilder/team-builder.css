@@ -209,6 +209,17 @@
   gap: .375rem;
 }
 .team-builder-lineup > article { min-width: 0; height: auto; aspect-ratio: 1; contain: size; }
+.team-builder-medley-song [data-card-badge] { right: -.125rem; padding-inline: .1875rem; }
+.team-builder-medley-song [data-card-badge] + [data-card-leader] { left: -.125rem; padding-inline: .1875rem; }
+@container (width < 18.75rem) {
+  .team-builder-medley-song [data-card-badge] { padding-inline: .125rem; }
+  .team-builder-medley-song [data-card-badge] + [data-card-leader] {
+    left: -.1875rem;
+    padding-inline: .0625rem;
+    font-size: 9px;
+    letter-spacing: -.02em;
+  }
+}
 .team-builder-reused-lineup {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, var(--bandori-compact-card-size)));
@@ -229,6 +240,11 @@
   overflow-wrap: anywhere;
 }
 .team-builder-facts dd { min-width: 0; gap: .125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.team-builder-medley-details { container: score-details / inline-size; }
+@container score-details (width < 18.75rem) {
+  .team-builder-facts { grid-template-columns: minmax(0, 1fr); }
+  .team-builder-facts > div { row-gap: .125rem; }
+}
 .team-builder-route-steps .team-builder-facts {
   grid-template-columns: min(45%, 9rem) minmax(0, 1fr);
 }

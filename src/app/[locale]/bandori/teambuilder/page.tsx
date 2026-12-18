@@ -1376,6 +1376,95 @@ function MultiLiveSettingsPanel({
   );
 }
 
+function FormationHelp() {
+  const labelsT = useTranslations("bandori.teamBuilder.labels");
+  return (
+    <BandoriHelpPopover label={labelsT("formationHelpLabel")} preferredPlacement="above">
+      {labelsT("formationHelp")}
+    </BandoriHelpPopover>
+  );
+}
+
+function ScoreRange({ result }: { result: Pick<BandoriTeamSearchResult, "minScore" | "maxScore"> }) {
+  const locale = useLocale() as AppLocale;
+  const labelsT = useTranslations("bandori.teamBuilder.labels");
+  return (
+    <span>
+      {labelsT.rich("scoreRangeValues", {
+        minimum: formatNumber(result.minScore, locale),
+        maximum: formatNumber(result.maxScore, locale),
+        value: (chunks) => <span className="inline-block whitespace-nowrap">{chunks}</span>,
+      })}
+    </span>
+  );
+}
+
+type ResultScoreProps = {
+  result: BandoriTeamSearchResult;
+  displayedCards: BandoriTeamSearchResultCard[];
+};
+
+function ResultScoreFacts({ result, displayedCards }: ResultScoreProps) {
+  const labelsT = useTranslations("bandori.teamBuilder.labels");
+  return (
+    <dl className="team-builder-facts">
+      {result.playerFormation ? <ResultFact label={
+        <span className="inline-flex items-center gap-1">
+          {labelsT("playerFormation")}
+          <FormationHelp />
+        </span>
+      }>
+        {result.playerFormation.map(player => player === 1 ? labelsT("selfPlayer") : labelsT("otherPlayer", { index: player })).join(" / ")}
+      </ResultFact> : null}
+      <ResultFact label={labelsT("scoreRange")}><ScoreRange result={result} /></ResultFact>
+      {result.liveType !== "multi" ? <ScorePlanFacts result={result} displayedCards={displayedCards} /> : null}
+    </dl>
+  );
+}
+
+function ScorePlanFacts({ result, displayedCards }: ResultScoreProps) {
+  const locale = useLocale() as AppLocale;
+  const labelsT = useTranslations("bandori.teamBuilder.labels");
+  const actorT = useTranslations("bandori.teamBuilder.actors");
+  const peakFormation = result.peakFormationCardIds && buildSkillOrderDisplay(result.peakFormationCardIds, displayedCards, actorT, undefined, result.peakFormationCardInstanceKeys, " / ");
+  const changedFormation = result.peakFormationCardInstanceKeys?.some((key, i) => key !== getDisplayCardKey(displayedCards[i]));
+  const formatOrderProbability = (count: number) => <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+    {result.orderModel ? new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(count / result.maxScoreOrderTotal) : null}
+    <span className={result.orderModel ? "text-[13px] text-[var(--theme-color-text-muted)]" : undefined}>{labelsT("orderProbabilityFraction", { count, total: result.maxScoreOrderTotal })}</span>
+  </span>;
+  const peakExpectation = <span className="whitespace-nowrap text-xs">{labelsT("peakExpectation", { score: formatNumber(result.peakAverageScore ?? 0, locale) })}</span>;
+  const skillOrderDisplay = buildSkillOrderDisplay(result.skillOrderCardIds, displayedCards, actorT, result.skillOrderActors, result.skillOrderCardInstanceKeys);
+
+  return (
+    <>
+      <ResultFact label={
+        <span className="inline-flex items-center gap-1">
+          {labelsT(result.orderModel ? "maximumScorePlan" : "bestSkillOrder")}
+          {result.orderModel === "weighted_self" && changedFormation ? <BandoriHelpPopover label={labelsT("peakFormationHelpLabel")} preferredPlacement="above">
+            {labelsT("peakFormationHelp")}
+          </BandoriHelpPopover> : null}
+        </span>
+      }>
+        {changedFormation ? <div className="flex flex-wrap items-baseline gap-x-1">
+          <span className="whitespace-nowrap">{labelsT("peakFormation")}</span>
+          <span className="whitespace-nowrap">{peakFormation}</span>
+          {peakExpectation}
+        </div> : null}
+        <div className="flex flex-wrap items-baseline gap-x-1">
+          {result.orderModel ? <span className="whitespace-nowrap">{labelsT("activationOrder")}</span> : null}
+          <span className="whitespace-nowrap">{skillOrderDisplay}</span>
+        </div>
+      </ResultFact>
+      <ResultFact label={labelsT(result.orderModel ? "maximumScoreProbability" : "bestOrderProbability")}>
+        {changedFormation && result.currentMaxScoreOrderCount !== undefined ? <>
+          <div><span className="whitespace-nowrap">{labelsT("currentFormation")}</span> {formatOrderProbability(result.currentMaxScoreOrderCount)}</div>
+          <div><span className="whitespace-nowrap">{labelsT("peakFormation")}</span> {formatOrderProbability(result.maxScoreOrderCount)}</div>
+        </> : formatOrderProbability(result.maxScoreOrderCount)}
+      </ResultFact>
+    </>
+  );
+}
+
 function ResultCard({
   result,
   cardMetadata,
@@ -1402,7 +1491,6 @@ function ResultCard({
   const eventTypesT = useTranslations("bandori.teamBuilder.eventTypes");
   const targetsT = useTranslations("bandori.teamBuilder.targetLabels");
   const liveLabelsT = useTranslations("bandori.teamBuilder.liveLabels");
-  const actorT = useTranslations("bandori.teamBuilder.actors");
   const liveLabels = useMemo<Record<LiveDisplayKind, string>>(() => ({
     free: liveLabelsT("free"),
     multi: liveLabelsT("multi"),
@@ -1427,14 +1515,6 @@ function ResultCard({
     ? displayedEventPoint
     : result.targetValue;
   const displayedCards = result.orderModel ? result.cards : orderResultCardsWithLeaderCenter(result.cards, result.leaderCardId, result.leaderCardInstanceKey);
-  const peakFormation = result.peakFormationCardIds && buildSkillOrderDisplay(result.peakFormationCardIds, displayedCards, actorT, undefined, result.peakFormationCardInstanceKeys, " / ");
-  const changedFormation = result.peakFormationCardInstanceKeys?.some((key, i) => key !== getDisplayCardKey(displayedCards[i]));
-  const formatOrderProbability = (count: number) => <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-    {result.orderModel ? new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(count / result.maxScoreOrderTotal) : null}
-    <span className={result.orderModel ? "text-[13px] text-[var(--theme-color-text-muted)]" : undefined}>{labelsT("orderProbabilityFraction", { count, total: result.maxScoreOrderTotal })}</span>
-  </span>;
-  const peakExpectation = <span className="whitespace-nowrap text-xs">{labelsT("peakExpectation", { score: formatNumber(result.peakAverageScore ?? 0, locale) })}</span>;
-  const skillOrderDisplay = buildSkillOrderDisplay(result.skillOrderCardIds, displayedCards, actorT, result.skillOrderActors, result.skillOrderCardInstanceKeys);
   const targetLabel = isScoreLinkedEventPointTarget(result.eventType, result.liveType) && result.target === "eventPoint"
     ? targetsT("scoreAndEventPoint")
     : targetsT(result.target);
@@ -1466,9 +1546,7 @@ function ResultCard({
             leader={getDisplayCardKey(card) === (result.leaderCardInstanceKey ?? `profile:${result.leaderCardId}`)}
           />
         ))}
-        {result.orderModel === "weighted_self" ? <BandoriHelpPopover label={labelsT("formationHelpLabel")} preferredPlacement="above">
-          {labelsT("formationHelp")}
-        </BandoriHelpPopover> : null}
+        {result.orderModel === "weighted_self" ? <FormationHelp /> : null}
       </>}>
         {result.supportBandPower !== null && result.supportCards.length > 0 && (
           <SupportBandDetails power={result.supportBandPower}>
@@ -1480,53 +1558,7 @@ function ResultCard({
         )}
       </ResultFormation>}>
 
-      <dl className="team-builder-facts">
-        {result.playerFormation ? <ResultFact label={
-          <span className="inline-flex items-center gap-1">
-            {labelsT("playerFormation")}
-            <BandoriHelpPopover label={labelsT("formationHelpLabel")} preferredPlacement="above">
-              {labelsT("formationHelp")}
-            </BandoriHelpPopover>
-          </span>
-        }>
-          {result.playerFormation.map(player => player === 1 ? labelsT("selfPlayer") : labelsT("otherPlayer", { index: player })).join(" / ")}
-        </ResultFact> : null}
-        <ResultFact label={labelsT("scoreRange")}>
-          <span>
-            {labelsT.rich("scoreRangeValues", {
-              minimum: formatNumber(result.minScore, locale),
-              maximum: formatNumber(result.maxScore, locale),
-              value: (chunks) => <span className="inline-block whitespace-nowrap">{chunks}</span>,
-            })}
-          </span>
-        </ResultFact>
-        {result.liveType !== "multi" ? <>
-          <ResultFact label={
-            <span className="inline-flex items-center gap-1">
-              {labelsT(result.orderModel ? "maximumScorePlan" : "bestSkillOrder")}
-              {result.orderModel === "weighted_self" && changedFormation ? <BandoriHelpPopover label={labelsT("peakFormationHelpLabel")} preferredPlacement="above">
-                {labelsT("peakFormationHelp")}
-              </BandoriHelpPopover> : null}
-            </span>
-          }>
-            {changedFormation ? <div className="flex flex-wrap items-baseline gap-x-1">
-              <span className="whitespace-nowrap">{labelsT("peakFormation")}</span>
-              <span className="whitespace-nowrap">{peakFormation}</span>
-              {peakExpectation}
-            </div> : null}
-            <div className="flex flex-wrap items-baseline gap-x-1">
-              {result.orderModel ? <span className="whitespace-nowrap">{labelsT("activationOrder")}</span> : null}
-              <span className="whitespace-nowrap">{skillOrderDisplay}</span>
-            </div>
-          </ResultFact>
-          <ResultFact label={labelsT(result.orderModel ? "maximumScoreProbability" : "bestOrderProbability")}>
-              {changedFormation && result.currentMaxScoreOrderCount !== undefined ? <>
-                <div><span className="whitespace-nowrap">{labelsT("currentFormation")}</span> {formatOrderProbability(result.currentMaxScoreOrderCount)}</div>
-                <div><span className="whitespace-nowrap">{labelsT("peakFormation")}</span> {formatOrderProbability(result.maxScoreOrderCount)}</div>
-              </> : formatOrderProbability(result.maxScoreOrderCount)}
-          </ResultFact>
-        </> : null}
-      </dl>
+      <ResultScoreFacts result={result} displayedCards={displayedCards} />
     </TeamResultCard>
   );
 }
@@ -1586,7 +1618,7 @@ function MedleyProgressCard({
                 ))}
               </div>
               <ResultMetrics metrics={[{
-                label: labelsT(progress.kind === "single" ? "expectedScore" : "averageScore"),
+                label: labelsT("expectedScore"),
                 value: formatNumber(team.averageScore, locale),
               }]} />
             </section>
@@ -1628,7 +1660,6 @@ function MedleyResultCard({
   const targetsT = useTranslations("bandori.teamBuilder.targetLabels");
   const eventTypesT = useTranslations("bandori.teamBuilder.eventTypes");
   const liveLabelsT = useTranslations("bandori.teamBuilder.liveLabels");
-  const actorT = useTranslations("bandori.teamBuilder.actors");
   const areaItemParameterLabels = useMemo(() => ({
     performance: labelsT("performance"),
     technique: labelsT("technique"),
@@ -1661,20 +1692,21 @@ function MedleyResultCard({
 
       <div className="team-builder-medley-songs">
         {result.songResults.map((songResult) => {
-          const displayedCards = orderResultCardsWithLeaderCenter(songResult.cards, songResult.leaderCardId, songResult.leaderCardInstanceKey);
+          const displayedCards = songResult.cards;
           const songNumber = labelsT("firstSong", { index: songResult.songIndex + 1 });
           const songTitle = pickLocalizedName(songs[songResult.songIndex]?.musicTitle, preferredServer);
-          const skillOrderDisplay = buildSkillOrderDisplay(songResult.skillOrderCardIds, displayedCards, actorT, songResult.skillOrderActors, songResult.skillOrderCardInstanceKeys);
           return (
             <section key={songResult.songIndex} className="team-builder-medley-song">
-              <h4 className="text-sm font-semibold">
-                {songNumber}{songTitle && ` / ${songTitle}`}
-              </h4>
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="text-sm font-semibold">{songNumber}{songTitle && ` / ${songTitle}`}</h4>
+                <FormationHelp />
+              </div>
               <div className="team-builder-lineup">
-                {displayedCards.map((card) => (
+                {displayedCards.map((card, index) => (
                   <TeamBuilderCardTile
                     size="compact"
                     key={getDisplayCardKey(card)}
+                    badge={String(index + 1)}
                     card={card}
                     metadata={cardMetadata[String(card.cardId)]}
                     characters={characters}
@@ -1684,18 +1716,12 @@ function MedleyResultCard({
                   />
                 ))}
               </div>
-              <div className="min-w-0">
+              <div className="team-builder-medley-details min-w-0">
                 <ResultMetrics metrics={[
-                  { label: labelsT("averageScore"), value: formatNumber(songResult.averageScore, locale) },
+                  { label: labelsT("expectedScore"), value: formatNumber(songResult.averageScore, locale) },
                   { label: labelsT("totalPower"), value: formatNumber(getBandoriPowerDisplayValue(songResult.totalPower), locale) },
                 ]} />
-                <dl className="team-builder-facts">
-                  <ResultFact label={labelsT("scoreRange")}>
-                    {formatNumber(songResult.minScore, locale)} / {formatNumber(songResult.averageScore, locale)} / {formatNumber(songResult.maxScore, locale)}
-                  </ResultFact>
-                  <ResultFact label={labelsT("bestSkillOrder")}>{skillOrderDisplay}</ResultFact>
-                  <ResultFact label={labelsT("bestOrderProbability")}>{songResult.maxScoreOrderCount}/{songResult.maxScoreOrderTotal}</ResultFact>
-                </dl>
+                <ResultScoreFacts result={songResult} displayedCards={displayedCards} />
                 <p className="mt-2 text-sm leading-6 text-[var(--theme-color-text-muted)]">{labelsT("startCombo", { combo: songResult.startCombo })}</p>
               </div>
             </section>
@@ -1704,10 +1730,10 @@ function MedleyResultCard({
       </div>
       <div className="team-builder-medley-total">
         <ResultMetrics metrics={[
-          { label: labelsT("averageScore"), value: formatNumber(result.averageScore, locale) },
+          { label: labelsT("expectedScore"), value: formatNumber(result.averageScore, locale) },
           { label: labelsT("eventPoint"), value: formatNumber(eventPoint, locale) },
           { label: labelsT("totalPower"), value: formatNumber(totalPower, locale) },
-          { label: labelsT("scoreRange"), value: `${formatNumber(result.minScore, locale)} / ${formatNumber(result.averageScore, locale)} / ${formatNumber(result.maxScore, locale)}` },
+          { label: labelsT("scoreRange"), value: <ScoreRange result={result} /> },
         ]} />
       </div>
     </article>
@@ -1913,6 +1939,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   const [chartRetry, setChartRetry] = useState(0);
   const [profileRetry, setProfileRetry] = useState(0);
   const workerRef = useRef<Worker | null>(null);
+  const readyMedleyRef = useRef<{
+    songs: { songId: number; difficulty: BandoriTeamSearchDifficulty }[];
+    freshUntil: number;
+  } | null>(null);
   const searchRequestRef = useRef<string | null>(null);
   const workerCallbacksRef = useRef(new Map<string, {
     resolve: (response: TeamSearchWorkerResponse) => void;
@@ -2190,6 +2220,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     )) as MedleyDifficultyTuple
   ), [preferredMedleyDifficulties, selectedMedleySongs]);
   const activeMedleySong = selectedMedleySongs[activeMedleySongSlot] ?? null;
+  const medleyCharts = useMemo(() => isMedleyEvent
+    ? calculationMedleySongIds.map((id, index) => ({ songId: Number(id), difficulty: medleyDifficulties[index] }))
+    : undefined, [calculationMedleySongIds, isMedleyEvent, medleyDifficulties]);
   const activeMedleyDifficulty = medleyDifficulties[activeMedleySongSlot];
   const activeMedleySongDifficulties = useMemo(() => (
     DIFFICULTIES.filter((item) => getSongDifficulty(activeMedleySong, item))
@@ -2408,6 +2441,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
       return workerRef.current;
     }
 
+    readyMedleyRef.current = null;
     const worker = createTeamSearchWorker();
     worker.onmessage = (event: MessageEvent<TeamSearchWorkerResponse>) => {
       const callback = workerCallbacksRef.current.get(event.data.requestId);
@@ -2593,27 +2627,31 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
   useEffect(() => {
     const requestId = crypto.randomUUID();
     let active = true;
-    const preloadSongs = isMedleyEvent
-      ? calculationMedleySongIds.map((id, index) => ({ songId: Number(id), difficulty: medleyDifficulties[index] }))
-      : undefined;
     const canPreloadCharts = isMedleyEvent
       ? calculationMedleySongIds.every((id) => id && Number.isFinite(Number(id)))
       : Boolean(songId);
-    // Mark the new Worker preload pending before accepting its asynchronous response.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPreloadState((current) => ({
+    // Score control needs only the first chart. Keep the full validation when narrowing to it.
+    const ready = readyMedleyRef.current;
+    const reuse = workerRef.current !== null && ready !== null && medleyCharts !== undefined
+      && Date.now() < ready.freshUntil
+      && medleyCharts.every(song => ready.songs.some(
+        cached => cached.songId === song.songId && cached.difficulty === song.difficulty,
+      ));
+    if (!medleyCharts) readyMedleyRef.current = null;
+    setPreloadState((current) => reuse && current.chart === "ready" ? current : {
       ...current,
       master: current.master === "ready" ? "ready" : "loading",
-      chart: canPreloadCharts ? "loading" : "idle",
+      chart: !canPreloadCharts ? "idle" : reuse ? "ready" : "loading",
       eventBonus: "ready",
-    }));
+    });
+    if (reuse) return;
 
     const preload: TeamSearchWorkerMessage = {
       type: "preload",
       requestId,
       messages: workerMessages,
       song: !isMedleyEvent && songId ? { songId: Number(songId), difficulty } : undefined,
-      songs: preloadSongs,
+      songs: medleyCharts,
     };
     void postPreparationMessage(preload, () => active)
       .then((response) => {
@@ -2621,6 +2659,9 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           return;
         }
         if (response.ok) {
+          if (medleyCharts && canPreloadCharts) {
+            readyMedleyRef.current = { songs: medleyCharts, freshUntil: response.freshUntil };
+          }
           setPreloadState((current) => ({
             ...current,
             master: "ready",
@@ -2651,7 +2692,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
     return () => {
       active = false;
     };
-  }, [chartRetry, difficulty, isMedleyEvent, medleyDifficulties, calculationMedleySongIds, postPreparationMessage, songId, workerMessages]);
+  }, [chartRetry, difficulty, isMedleyEvent, medleyCharts, calculationMedleySongIds, postPreparationMessage, songId, workerMessages]);
 
   useEffect(() => {
     if (!inspectedSongId || hasChartWarning) return;
@@ -2903,12 +2944,7 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
           perfectRate: Math.max(0, Math.min(1, Number(perfectRate) / 100)),
           perfectRatePercentText: perfectRate,
         },
-        songs: medleyInputSnapshot
-          ? medleyInputSnapshot.medleySongIds.map((id, index) => ({
-            songId: Number(id),
-            difficulty: medleyInputSnapshot.medleyDifficulties[index],
-          }))
-          : undefined,
+        songs: fullMedley ? medleyCharts : undefined,
         cards: {
           excludedCardIds: cardPreferences.excludedCardIds,
           ownedCardParameters: cardPreferences.ownedCardParameters,
@@ -2934,6 +2970,10 @@ function TeamBuilderPanel({ userId }: { userId: string }) {
         setResultError(response.ok ? errorsT("invalidWorkerResponse")
           : response.inputIssue ? errorsT(searchInputMessageKey(response.inputIssue)) : response.error);
         return;
+      }
+      // After cancellation a replacement Worker may warm its cache in search, without a preload.
+      if (medleyCharts && (fullMedley || !readyMedleyRef.current)) {
+        readyMedleyRef.current = { songs: medleyCharts, freshUntil: response.freshUntil };
       }
       setResultChallengeCpCost(challengeCpCost);
       setResultPlacement("1");

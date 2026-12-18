@@ -395,16 +395,16 @@ test("medley first-song settlement uses a single five-card roster, the medley ma
   }).input;
   const single = build(null);
   const options = {medleyFirstSong:true};
-  // Slot 0 of the independently scored three-song reference fixture earns 175,410.
-  const manual = plan(single, 39, options);
+  // Slot 0 of the independently scored three-song reference fixture earns 116,940.
+  const manual = plan(single, 36, options);
   assert.equal(manual.status, "found");
   const [first] = manual.segments;
-  assert.deepEqual([first.modelScore, first.minScore, first.maxScore], [175410, 166500, 184999]);
+  assert.deepEqual([first.modelScore, first.minScore, first.maxScore], [116940, 111000, 129499]);
   assert.equal(first.memberInstanceIds.length, 5);
   assert.equal(plan(single, 29, options).status, "impossible");
   for (const [boost,multiplier] of [[1,5], [2,10], [3,15]]) {
-    const boosted = plan(single, 39*multiplier, {...options, finishOnly:false});
-    assert.deepEqual(boosted.segments.map(s => [s.plays, s.boost, s.ptPerPlay]), [[1,boost,39*multiplier]]);
+    const boosted = plan(single, 36*multiplier, {...options, finishOnly:false});
+    assert.deepEqual(boosted.segments.map(s => [s.plays, s.boost, s.ptPerPlay]), [[1,boost,36*multiplier]]);
   }
   const boostedRoster = build({attributes:[{attribute:"powerful",percent:50}]});
   assert.ok(boostedRoster.cards.every(c => c.eventParameter.some(p => p > 0)));

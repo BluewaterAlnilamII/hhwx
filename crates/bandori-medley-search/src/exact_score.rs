@@ -24,7 +24,6 @@ struct ComboGroup {
 pub(crate) struct PreparedSong<'input> {
     song: &'input MedleySongV1,
     combo_groups: Vec<ComboGroup>,
-    medley_windows: bool,
     coefficient: f64,
     trigger_times: [f64; 6],
     window_starts: [usize; 6],
@@ -165,7 +164,7 @@ impl<'input> PreparedSong<'input> {
         self.trigger_times
     }
 
-    /// Single-song scheduling only. The medley path keeps its original triggers.
+    /// Apply a deterministic queue schedule without changing combo or fever.
     pub(crate) fn with_activation_times(
         &self,
         starts: [f64; 6],
@@ -180,7 +179,6 @@ impl<'input> PreparedSong<'input> {
         Ok(Self {
             song: self.song,
             combo_groups: self.combo_groups.clone(),
-            medley_windows: self.medley_windows,
             coefficient: self.coefficient,
             trigger_times: starts,
             window_starts: std::array::from_fn(|w| {
@@ -343,7 +341,6 @@ impl<'input> PreparedSong<'input> {
         Ok(Self {
             song,
             combo_groups,
-            medley_windows: single_fever.is_none(),
             coefficient: (3.0 + 0.03 * (f64::from(song.play_level) - 5.0)) / f64::from(note_count),
             trigger_times,
             window_starts,
@@ -362,19 +359,25 @@ impl<'input> PreparedSong<'input> {
             .collect()
     }
 
-    /// Overlapping medley windows can apply two discounts to the same base note.
-    /// Rounding then need not be monotone, so these skills cannot supply pruning bounds.
+    /// A discounted note remains monotone in power only if it is counted once.
+    /// At very large binary64 timestamps the 0.75 s wait can round to zero.
     pub(crate) fn uniform_score_is_monotone(&self, skill: ResolvedScoreSkillV1) -> bool {
-        !self.medley_windows
-            || !matches!(
-                skill.behavior,
-                SkillBehaviorV1::PerfectOnly { .. } | SkillBehaviorV1::GreatOrWorseHalf { .. }
-            )
-            || skill_multiplier(skill, 1, self.perfect_rate, self.judgment_multiplier) >= 1.0
-            || self
-                .trigger_times
-                .windows(2)
-                .all(|pair| pair[0] + skill.duration_seconds < pair[1])
+        if !matches!(
+            skill.behavior,
+            SkillBehaviorV1::PerfectOnly { .. } | SkillBehaviorV1::GreatOrWorseHalf { .. }
+        ) || skill_multiplier(skill, 1, self.perfect_rate, self.judgment_multiplier) >= 1.0
+        {
+            return true;
+        }
+        let mut start = self.trigger_times[0];
+        for &trigger in &self.trigger_times[1..] {
+            let end = start + skill.duration_seconds;
+            start = trigger.max(end + crate::single_score::SKILL_WAIT_SECONDS);
+            if start <= end {
+                return false;
+            }
+        }
+        true
     }
 
     /// A uniform skill has one activation schedule and one integer score for all orders.
@@ -387,9 +390,7 @@ impl<'input> PreparedSong<'input> {
         let mut total = self.base_total(&bases);
         let mut start = self.trigger_times[0];
         for (slot, trigger) in self.trigger_times.iter().copied().enumerate() {
-            if self.medley_windows {
-                start = trigger;
-            } else if slot != 0 {
+            if slot != 0 {
                 start = trigger.max(
                     (start + skill.duration_seconds) + crate::single_score::SKILL_WAIT_SECONDS,
                 );
@@ -479,7 +480,7 @@ impl<'input> PreparedSong<'input> {
         Ok(sum)
     }
 
-    fn base_total(&self, bases: &[u32]) -> i128 {
+    pub(crate) fn base_total(&self, bases: &[u32]) -> i128 {
         self.combo_groups
             .iter()
             .zip(bases)
@@ -492,14 +493,12 @@ impl<'input> PreparedSong<'input> {
         &self,
         skills: [ResolvedScoreSkillV1; 5],
         parameter: f64,
+        leaders: [bool; 5],
     ) -> Result<(i128, [[i128; 5]; 6]), ExactScoreFailure> {
         let prepared = self.prepare_skills(skills)?;
         let base = self.base_scores(parameter)?;
         let total = self.base_total(&base);
-        Ok((
-            total,
-            self.window_contributions(&base, &prepared, [true; 5])?,
-        ))
+        Ok((total, self.window_contributions(&base, &prepared, leaders)?))
     }
 
     /// The established cooperative room estimate deliberately omits note floors.
@@ -630,8 +629,7 @@ impl<'input> PreparedSong<'input> {
         Ok(totals)
     }
 
-    /// Enumerate the fixed 5! first-five orders after reusing production base
-    /// and independent-window contributions. The sixth trigger repeats leader.
+    /// Replay the chosen formation for hydration. Never optimize its seats again.
     pub(crate) fn score_range(
         &self,
         skills: [ResolvedScoreSkillV1; 5],
@@ -641,41 +639,39 @@ impl<'input> PreparedSong<'input> {
         if leader >= 5 {
             return Err(ExactScoreFailure::InvalidSong);
         }
-        let prepared_skills = self.prepare_skills(skills)?;
-        let base_scores = self.base_scores(parameter)?;
-        let base_total: i128 = self
-            .combo_groups
-            .iter()
-            .zip(&base_scores)
-            .map(|(group, score)| i128::from(*score) * (group.end - group.start) as i128)
-            .sum();
-        let mut leaders = [false; 5];
-        leaders[leader] = true;
-        let windows = self.window_contributions(&base_scores, &prepared_skills, leaders)?;
-        let first_five: i128 = windows[..5].iter().flatten().sum();
-        let average_score =
-            ((5 * (base_total + windows[5][leader]) + first_five) as f64 / 5.0).floor();
-
+        let bases = self.base_scores(parameter)?;
+        let base = self.base_total(&bases);
+        let mut numerator = 0_i128;
         let mut minimum_score = i128::MAX;
         let mut maximum_score = i128::MIN;
         let mut best_order = [0, 1, 2, 3, 4];
         let mut maximum_score_order_count = 0_u16;
         #[cfg(test)]
-        let mut order_scores = Vec::with_capacity(120);
-        visit_skill_orders(0, &mut [0; 5], &mut [false; 5], &mut |order| {
-            let first_five_score: i128 = (0..5).map(|slot| windows[slot][order[slot]]).sum();
-            let score = base_total + first_five_score + windows[5][leader];
+        let mut order_scores = Vec::with_capacity(96);
+        for &(order, weight) in crate::single_score::orders() {
+            let mut score = base;
+            let mut next = 0.0_f64;
+            for (slot, actor) in order.into_iter().chain([leader]).enumerate() {
+                let start = self.trigger_times[slot].max(next);
+                score += self
+                    .single_window_extra(&bases, skills[actor], slot, start)?
+                    .0;
+                next = (start + skills[actor].duration_seconds)
+                    + crate::single_score::SKILL_WAIT_SECONDS;
+            }
+            numerator += score * i128::from(weight);
             minimum_score = minimum_score.min(score);
             if score > maximum_score {
                 maximum_score = score;
                 best_order = order;
-                maximum_score_order_count = 1;
+                maximum_score_order_count = weight;
             } else if score == maximum_score {
-                maximum_score_order_count += 1;
+                maximum_score_order_count += weight;
             }
             #[cfg(test)]
             order_scores.push(score);
-        });
+        }
+        let average_score = numerator.div_euclid(1024) as f64;
         debug_assert!(maximum_score_order_count > 0);
 
         Ok(PreparedSongScoreRange {
@@ -689,40 +685,16 @@ impl<'input> PreparedSong<'input> {
         })
     }
 
-    /// Each member occupies each of the first five slots in 24/120 orders.
-    /// Independent integer extras therefore need only a denominator of five.
-    /// i128 covers u32 note counts/scores, signed extras and this numerator.
-    pub(crate) fn score_leaders(
+    #[cfg(test)]
+    fn score_leaders(
         &self,
         skills: [ResolvedScoreSkillV1; 5],
         parameters: [f64; 5],
     ) -> Result<[f64; 5], ExactScoreFailure> {
-        let skills = self.prepare_skills(skills)?;
-        let mut averages = [0.0; 5];
-        for leader in 0..5 {
-            if parameters[..leader]
-                .iter()
-                .any(|value| value.to_bits() == parameters[leader].to_bits())
-            {
-                continue;
-            }
-            // Leader placement can change parameter summation's last bit.
-            let leaders = parameters.map(|value| value.to_bits() == parameters[leader].to_bits());
-            let base_scores = self.base_scores(parameters[leader])?;
-            let base_total: i128 = self
-                .combo_groups
-                .iter()
-                .zip(&base_scores)
-                .map(|(group, score)| i128::from(*score) * (group.end - group.start) as i128)
-                .sum();
-            let windows = self.window_contributions(&base_scores, &skills, leaders)?;
-            let first_five: i128 = windows[..5].iter().flatten().sum();
-            for index in (0..5).filter(|index| leaders[*index]) {
-                averages[index] =
-                    ((5 * (base_total + windows[5][index]) + first_five) as f64 / 5.0).floor();
-            }
-        }
-        Ok(averages)
+        Ok(
+            crate::single_score::SingleWindows::medley_formations(self, skills, parameters)?
+                .map(|(n, _)| n.div_euclid(1024) as f64),
+        )
     }
 }
 
@@ -732,14 +704,6 @@ mod tests {
     use bandori_medley_reference::evaluate_fixed_medley;
 
     use super::*;
-
-    const LEADER_MEMBER_ORDERS: [[usize; 5]; 5] = [
-        [1, 2, 0, 3, 4],
-        [0, 2, 1, 3, 4],
-        [0, 1, 2, 3, 4],
-        [0, 1, 3, 2, 4],
-        [0, 1, 4, 2, 3],
-    ];
 
     const FIXTURE: &str =
         include_str!("../../bandori-medley-model/tests/fixtures/valid-fixed-medley-v1.json");
@@ -760,9 +724,8 @@ mod tests {
                 is_skill_trigger: [0, 20, 300, 700, 800, 1100].contains(&i),
             })
             .collect();
-        for (accuracy, monotone) in [(0.25, false), (1.0, true)] {
+        for accuracy in [0.25, 1.0] {
             let prepared = PreparedSong::new(song, 0, accuracy).unwrap();
-            assert_eq!(prepared.uniform_score_is_monotone(skill), monotone);
             let expected = prepared.score_range([skill; 5], 280_000.0, 2).unwrap();
             let score = prepared.uniform_manual_score(skill, 280_000.0).unwrap();
             assert_eq!(i128::from(score), expected.minimum_score);
@@ -972,7 +935,9 @@ mod tests {
                     skill.duration_seconds = duration;
                     skill.is_rate_up_with_perfect =
                         matches!(behavior, SkillBehaviorV1::Score { .. });
-                    let (_, fixed) = prepared.contributions([skill; 5], 300_000.125).unwrap();
+                    let (_, fixed) = prepared
+                        .contributions([skill; 5], 300_000.125, [true; 5])
+                        .unwrap();
                     let (_, rates) = prepared.no_floor_contributions([skill; 5]).unwrap();
                     for slot in 0..6 {
                         let (extra, rate) = prepared
@@ -1095,25 +1060,30 @@ mod tests {
             exact_probability_to_f64(input.perfect_rate),
         )
         .unwrap();
-        let averages = prepared.score_leaders(skills, parameters).unwrap();
-        for leader in 0..5 {
+        let best =
+            crate::single_score::SingleWindows::medley_formations(&prepared, skills, parameters)
+                .unwrap();
+        let mut reference = [(i128::MIN, [0; 5]); 5];
+        for &formation in crate::single_score::permutations() {
+            let leader = formation[2];
             let mut reordered = input.clone();
             reordered.teams[slot].member_instance_ids =
-                LEADER_MEMBER_ORDERS[leader].map(|position| team.member_instance_ids[position]);
+                formation.map(|i| team.member_instance_ids[i]);
             reordered.teams[slot].deck_total_parameter = parameters[leader];
             let expected = evaluate_fixed_medley(&reordered).unwrap();
-            let raw_mean = expected.songs[slot]
+            let trace = &expected.songs[slot];
+            let numerator: i128 = trace
                 .permutation_expected_score_bits
                 .iter()
-                .map(|bits| bits.to_f64())
-                .sum::<f64>()
-                / 120.0;
-            assert_eq!(expected.songs[slot].average_score(), raw_mean.floor());
-            assert_eq!(
-                averages[leader].to_bits(),
-                expected.songs[slot].average_score().to_bits()
-            );
+                .zip(&trace.permutation_weights)
+                .map(|(bits, &weight)| bits.to_f64() as i128 * i128::from(weight))
+                .sum();
+            assert_eq!(trace.average_score(), numerator.div_euclid(1024) as f64);
+            if numerator > reference[leader].0 {
+                reference[leader] = (numerator, formation);
+            }
         }
+        assert_eq!(best, reference);
     }
 
     fn assert_reference_parity(input: &FixedMedleyEvaluationInputV1) {
@@ -1173,7 +1143,7 @@ mod tests {
     }
 
     #[test]
-    fn score_range_matches_all_120_reference_orders() {
+    fn score_range_matches_every_reachable_reference_order() {
         let mut input: FixedMedleyEvaluationInputV1 = serde_json::from_str(FIXTURE).unwrap();
         let team = input.teams[0];
         let behaviors = [
@@ -1220,8 +1190,8 @@ mod tests {
             .score_range(skills, team.deck_total_parameter, 2)
             .unwrap();
         let reference_scores = &reference.songs[0].permutation_expected_score_bits;
-        assert_eq!(range.order_scores.len(), 120);
-        assert_eq!(reference_scores.len(), 120);
+        assert_eq!(range.order_scores.len(), 96);
+        assert_eq!(reference_scores.len(), 96);
         for (actual, expected) in range.order_scores.iter().zip(reference_scores) {
             assert_eq!((*actual as f64).to_bits(), expected.to_f64().to_bits());
         }
@@ -1231,17 +1201,15 @@ mod tests {
         let expected_maximum_count = range
             .order_scores
             .iter()
-            .filter(|score| **score == expected_maximum)
-            .count() as u16;
-        let mut orders = Vec::with_capacity(120);
-        visit_skill_orders(0, &mut [0; 5], &mut [false; 5], &mut |order| {
-            orders.push(order)
-        });
-        let expected_best_order = orders[range
+            .zip(&reference.songs[0].permutation_weights)
+            .filter_map(|(&score, &weight)| (score == expected_maximum).then_some(weight))
+            .sum::<u16>();
+        let expected_best_order = crate::single_score::orders()[range
             .order_scores
             .iter()
-            .position(|score| *score == expected_maximum)
-            .unwrap()];
+            .position(|&s| s == expected_maximum)
+            .unwrap()]
+        .0;
         assert_eq!(range.minimum_score, expected_minimum);
         assert_eq!(range.maximum_score, expected_maximum);
         assert_eq!(range.maximum_score_order_count, expected_maximum_count);
@@ -1253,7 +1221,7 @@ mod tests {
     }
 
     #[test]
-    fn probability_formulas_and_additive_overlap_match_reference_bits() {
+    fn probability_formulas_and_queued_windows_match_reference_bits() {
         let mut input: FixedMedleyEvaluationInputV1 = serde_json::from_str(FIXTURE).unwrap();
         let team = input.teams[0];
         let behaviors = [
@@ -1306,6 +1274,11 @@ mod tests {
             numerator: 6,
             decimal_scale: 1,
         };
+        assert_reference_parity(&input);
+        // Only the sixth window depends on the fifth actor. The last
+        // note is included by some leaders and delayed past by others.
+        input.songs[0].notes[10].time_seconds = 45.0;
+        input.songs[0].notes[11].time_seconds = 46.0;
         assert_reference_parity(&input);
     }
 }

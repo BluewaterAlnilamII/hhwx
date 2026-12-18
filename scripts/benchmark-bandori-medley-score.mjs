@@ -25,6 +25,7 @@ const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8" }).
 const measuredSources = [
   [root, "src/lib/bandori/medley-foundation/chart.ts"],
   [root, "crates/bandori-medley-search/src/exact_score.rs"],
+  [root, "crates/bandori-medley-search/src/single_score.rs"],
   [mainRoot, "src/lib/bandori/team-builder/core/scoring.ts"],
   [mainRoot, "src/lib/bandori/team-builder/core/chart.ts"],
 ].map(([cwd, path]) => ({ implementation: cwd === root ? "greenfield" : "main", path, sha256: hash(readFileSync(join(cwd, path))) }));
@@ -174,34 +175,47 @@ function compareBestdori(testCase) {
   const judge = 1.1 * p + 0.8 * (1 - p);
   const coefficient = (3 + 0.03 * (song.playLevel - 5)) / notes.length;
   const base = notes.map((_, i) => Math.floor((power * coefficient * medleyCombo(startCombo + i + 1)) * judge));
-  const multipliers = triggers.map((trigger) => skills.map((skill, member) => notes.map((note, i) => (
-    i > trigger && note.time <= notes[trigger].time + skill.durationSeconds
-      ? bestdori.st(masters[member + 1], 0, p, judge, i - trigger) : 1
-  ))));
-  const overlappingNotes = notes.flatMap((_, i) => {
-    const active = triggers.filter((trigger) => i > trigger && notes[i].time <= notes[trigger].time + Math.max(...skills.map((skill) => skill.durationSeconds))).length;
-    return active > 1 ? [i] : [];
-  });
-  const independentScores = [], jointScores = [];
-  for (let leader = 0; leader < 5; leader += 1) {
-    let independentSum = 0, jointSum = 0;
-    for (const order of orders) {
-      for (let i = 0; i < notes.length; i += 1) {
-        let score = base[i], combined = 1;
-        for (let slot = 0; slot < 6; slot += 1) {
-          const multiplier = multipliers[slot][slot === 5 ? leader : order[slot]][i];
-          score += Math.floor(base[i] * multiplier) - base[i];
-          combined += multiplier - 1;
-        }
-        independentSum += score;
-        jointSum += Math.floor(base[i] * Math.max(0, combined));
-      }
+  const paths = Array.from({ length: 1024 }, (_, index) => {
+    const seats = [0, 1, 2, 3, 4];
+    for (let i = 0; i < 5; ++i) {
+      const [actor] = seats.splice(i, 1);
+      seats.splice(index % 4, 0, actor);
+      index = Math.floor(index / 4);
     }
-    independentScores.push(independentSum / 120);
-    jointScores.push(jointSum / 120);
+    return seats;
+  });
+  // Independent path oracle. The same physical sequence has the same score
+  // regardless of the placement that generated it.
+  const memo = new Map();
+  const queuedScores = Array(5).fill(-Infinity);
+  for (const formation of orders) {
+    const leader = formation[2];
+    let total = 0;
+    for (const path of paths) {
+      const sequence = [...path.map(i => formation[i]), leader];
+      const key = sequence.join("");
+      if (!memo.has(key)) {
+        let score = base.reduce((a, b) => a + b, 0), ready = 0;
+        for (const [w, actor] of sequence.entries()) {
+          const trigger = triggers[w];
+          const start = Math.max(ready, notes[trigger].time);
+          const end = start + skills[actor].durationSeconds;
+          let count = 0;
+          for (let i = trigger + 1; i < notes.length && notes[i].time <= end; ++i) {
+            if (notes[i].time < start) continue;
+            const multiplier = bestdori.st(masters[actor + 1], 0, p, judge, ++count);
+            score += Math.floor(base[i] * multiplier) - base[i];
+          }
+          ready = end + 0.75;
+        }
+        memo.set(key, score);
+      }
+      total += memo.get(key);
+    }
+    assert(Number.isSafeInteger(total));
+    queuedScores[leader] = Math.max(queuedScores[leader], total / paths.length);
   }
-  const hasOrdinaryCombo = base.every((_, i) => medleyCombo(startCombo + i + 1) === bestdori.ut(i));
-  return { originalScores, independentScores, jointScores, overlappingNotes, directlyComparable: hasOrdinaryCombo && overlappingNotes.length === 0 };
+  return { originalScores, queuedScores };
 }
 function timeMain(testCase) {
   const { song, perfectRate, startCombo, deckTotalParameter } = testCase;
@@ -248,15 +262,13 @@ const rows = cases.map((testCase, i) => {
   const native = nativeRows[i];
   assert.equal(native.label, testCase.label);
   const accuracy = compareBestdori(testCase);
-  assert.deepEqual(native.scores, accuracy.independentScores.map(Math.floor), `${testCase.label}: unchanged upstream skill formulas + agreed medley rules and song floor`);
-  if (accuracy.directlyComparable) assert.deepEqual(native.scores, accuracy.originalScores.map(Math.floor), `${testCase.label}: original Bestdori ct, floored per song`);
+  assert.deepEqual(native.scores, accuracy.queuedScores.map(Math.floor), `${testCase.label}: direct weighted shuffle and queued skills`);
   const main = timeMain(testCase);
   const row = { label: testCase.label, songId: testCase.song.songId, noteCount: testCase.song.notes.length,
     native, main, speedup: main.medianNs / native.medianNs, ...accuracy,
     originalDifferences: native.scores.map((score, leader) => score - Math.floor(accuracy.originalScores[leader])),
-    jointFloorDifferences: native.scores.map((score, leader) => score - Math.floor(accuracy.jointScores[leader])),
   };
-  console.log(`${row.label}: ${native.medianNs.toFixed(0)} ns vs main ${main.medianNs.toFixed(0)} ns (${row.speedup.toFixed(2)}x), Bestdori comparable=${accuracy.directlyComparable}`);
+  console.log(`${row.label}: ${native.medianNs.toFixed(0)} ns vs main ${main.medianNs.toFixed(0)} ns (${row.speedup.toFixed(2)}x)`);
   return row;
 });
 save("report.json", {
@@ -265,7 +277,7 @@ save("report.json", {
   bestdori: { url: bestdoriUrl, bundleSha256: hash(bundle), functionsSha256: hash(functions), chartUrl, chartBundleSha256: hash(chartBundle), chartFunctionsSha256: hash(chartFunctions) },
   runtime: { node: process.version, rust: execFileSync("rustc", ["--version"], { encoding: "utf8" }).trim(), cpu: cpus()[0]?.model },
   method: "Native release Rust vs main TypeScript/Node, 2000 warmups + median of 7x10000 evaluations. Identical normalized chart, one fixed power value and resolved real skills; same five-member set with best leader. Chart and parameter preparation excluded, main chart/skill formula caches warm, computed-score caches disabled. Not a browser/WASM or full-search speed claim; leader-dependent power variants are not timed. All five leader scores checked, no historical score threshold and no search run.",
-  precision: "Real chart times and trigger order are checked against the original ToolTeamBuilder songNotes getter before scoring. originalScores execute unchanged Bestdori ct (ordinary combo, one active window); independentScores use unchanged st with agreed medley combo/independent windows; jointScores sum multipliers before the note floor. Those arrays retain upstream raw means; native scores and reported differences floor each song mean before comparison, as HHWX requires.",
+  precision: "Use the pinned st multiplier on queued activations for all 1024 shuffle paths and 120 placements. The original ct estimates use a different model and are retained for context only.",
   measuredSources, files: [...usedFiles.values()], rows,
 });
 console.log(`All ${rows.length * 5} leader-score comparisons passed. Report: ${join(runDirectory, "report.json")}`);

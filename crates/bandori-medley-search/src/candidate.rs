@@ -9,7 +9,9 @@ pub(crate) struct CompactCandidate {
     /// Stable source indexes in ascending order; this is not scoring order.
     pub(crate) member_instance_ids: [u32; 5],
     pub(crate) song_scores: [f64; 3],
-    pub(crate) leader_instance_ids: [u32; 3],
+    /// Lexicographic permutation ranks relative to the sorted instance IDs.
+    pub(crate) formations: [u8; 3],
+    pub(crate) scored: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +85,8 @@ pub(crate) fn evaluate_candidate(
     configuration: &AreaItemConfigurationV1,
     mut member_instance_ids: [u32; 5],
     songs: &[PreparedSong<'_>; 3],
+    requested: u8,
+    cached: Option<CompactCandidate>,
 ) -> Result<CompactCandidate, CandidateFailure> {
     #[cfg(test)]
     let _timing = crate::profiling::enter(crate::profiling::Phase::Scoring);
@@ -117,30 +121,33 @@ pub(crate) fn evaluate_candidate(
         .map_err(map_parameter_failure)?
         .deck_total_parameter;
     }
-    let mut best_scores = [0.0; 3];
-    let mut best_leaders = [0_u32; 3];
-
-    // Leaders are considered in source order. Equal scores therefore keep the
-    // lowest stable source index without making score a second objective.
-    for (song_slot, song) in songs.iter().enumerate() {
-        let scores = song
-            .score_leaders(skills, parameters)
-            .map_err(map_score_failure)?;
-        let mut best_leader = 0;
-        for leader in 1..5 {
-            if scores[leader] > scores[best_leader] {
-                best_leader = leader;
+    let mut row = cached.unwrap_or(CompactCandidate {
+        member_instance_ids,
+        song_scores: [0.0; 3],
+        formations: [0; 3],
+        scored: 0,
+    });
+    for (slot, song) in songs.iter().enumerate() {
+        let bit = 1 << slot;
+        if requested & !row.scored & bit == 0 {
+            continue;
+        }
+        let scores =
+            crate::single_score::SingleWindows::medley_formations(song, skills, parameters)
+                .map_err(map_score_failure)?;
+        // The smallest source ID wins equal settled scores. Within each
+        // leader the DP already chose the lexicographically first best layout.
+        let mut best = 0;
+        for i in 1..5 {
+            if scores[i].0.div_euclid(1024) > scores[best].0.div_euclid(1024) {
+                best = i;
             }
         }
-        best_scores[song_slot] = scores[best_leader];
-        best_leaders[song_slot] = member_instance_ids[best_leader];
+        row.song_scores[slot] = scores[best].0.div_euclid(1024) as f64;
+        row.formations[slot] = crate::single_score::order_index(scores[best].1) as u8;
+        row.scored |= bit;
     }
-
-    Ok(CompactCandidate {
-        member_instance_ids,
-        song_scores: best_scores,
-        leader_instance_ids: best_leaders,
-    })
+    Ok(row)
 }
 
 pub(crate) fn candidates_overlap(left: &CompactCandidate, right: &CompactCandidate) -> bool {

@@ -1019,7 +1019,12 @@ try {
         const panels = el.closest("[data-tab-panels]");
         const animations = panels.getAnimations({subtree:true});
         if (!animations.length) throw new Error("Expected an outgoing slide");
-        animations.forEach(animation => animation.pause());
+        // The browser may already have advanced past the button by the time CDP returns.
+        // Inspect the first settling frame, with the outgoing panel still displaced by the drag.
+        animations.forEach(animation => {
+          animation.pause();
+          animation.currentTime = 0;
+        });
         const bounds = el.getBoundingClientRect();
         return {x:(bounds.left + Math.min(innerWidth, bounds.right)) / 2, y:bounds.y + bounds.height / 2};
       });
@@ -2094,9 +2099,11 @@ try {
     assert.deepEqual(medley.medley, { first: 1, difficulty: "expert", songs: null, target: "score" });
     assert.equal(medley.autoUsed, 1);
     await autoRemaining.fill("0");
-    await targetPt.fill("39");
+    // The first chart scores 116,940 with queued activations, yielding 30 + floor(116940 / 18500).
+    await targetPt.fill("36");
     await submit.click();
-    await page.getByText("0 → 39 Pt", { exact: true }).waitFor();
+    await page.getByText("0 → 36 Pt", { exact: true }).waitFor();
+    await expectLeg("手动", 1, 36);
     assert.deepEqual(await page.evaluate(() => window.searches.at(-1).modes), ["manual"]);
     await autoRemaining.fill("1");
     const medleySummary = panel.locator(".team-builder-summary");
@@ -2602,7 +2609,7 @@ try {
     assert.match(medleyOutcome, /^完成：用时 [\d.]+m?s\n找到当前最佳队伍用时/u);
     assert.equal(await page.evaluate(() => window.searches.at(-1).medley.target), "eventPoint");
     const totals = medleyResult.locator(".team-builder-medley-total");
-    const averageScore = Number((await totals.getByText("平均分", { exact: true }).locator("..").locator("dd").innerText()).replaceAll(",", ""));
+    const averageScore = Number((await totals.getByText("期望分", { exact: true }).locator("..").locator("dd").innerText()).replaceAll(",", ""));
     const boost = page.getByText("Live Boost", { exact: true }).locator("..");
     for (const [label, multiplier] of [["9", 45], ["0", 3], ["3", 15], ["6", 30]]) {
       await boost.getByRole("button", { name: label, exact: true }).click();
@@ -2614,11 +2621,28 @@ try {
     assert.match(await medleyResult.locator(".team-builder-result-area").textContent(), /PoppinParty/);
     const songsInResult = medleyResult.locator(".team-builder-medley-song");
     assert.equal(await songsInResult.count(), 3);
-    for (const width of [390, 920, 1536]) {
+    assert.equal(await medleyResult.getByText("期望分", { exact: true }).count(), 4);
+    const ranges = await medleyResult.getByText("分数区间", { exact: true }).locator("..").locator("dd").allTextContents();
+    assert.equal(ranges.length, 4);
+    for (const range of ranges) assert.match(range, /^最低分 [\d,]+ ~ 最高分 [\d,]+$/u);
+    for (const song of await songsInResult.all()) {
+      assert.equal(await song.getByRole("button", { name: "编队顺序说明" }).count(), 1);
+      assert.equal(await song.locator("dt").filter({ hasText: "最高分方案" }).count(), 1);
+      const plan = await song.locator(".team-builder-facts").innerText();
+      assert.match(plan, /技能顺序\s*[1-5]( -> [1-5]){5}/u);
+      assert.match(plan, /最高分概率/u);
+      const changed = plan.includes("最大概率站位");
+      assert.equal(plan.includes("常规站位"), changed);
+      assert.equal(plan.includes("（期望分 "), changed);
+      assert.equal(plan.match(/%\s*（\d+\/1024）/gu)?.length, changed ? 2 : 1);
+    }
+    for (const width of [320, 390, 920, 1536]) {
       await page.setViewportSize({ width, height: 900 });
       const candidateHeading = page.getByRole("heading", { name: "已评估候选", exact: true });
       assert.deepEqual(await candidateHeading.evaluate(el => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight]), ["17px", "700"]);
       await expectResultCaptionAligned(medleyResult);
+      assert.ok(await songsInResult.locator(".team-builder-facts dd").evaluateAll(fields =>
+        fields.every(field => field.scrollWidth <= field.clientWidth + 1)), `Song details fit at ${width}px`);
       const bounds = await songsInResult.locator(".team-builder-lineup").evaluateAll(rows => rows.map(row => {
         const rect = row.getBoundingClientRect();
         const song = row.closest(".team-builder-medley-song").getBoundingClientRect();
@@ -2634,10 +2658,25 @@ try {
       assert.ok(width === 1536 ? bounds.every(row => row.y === bounds[0].y) && bounds[2].x > bounds[1].x && bounds[1].x > bounds[0].x
         : bounds[0].y < bounds[1].y && bounds[1].y < bounds[2].y);
     }
-    await controlMode.click();
-    await medleyResult.waitFor();
-    await maximizeMode.click();
-    await medleyResult.waitFor();
+    // Even a cache hit can briefly replace the calculate button before a Worker reply.
+    const watchPreparation = await panel.evaluateHandle(element => {
+      const flashes = [];
+      const observer = new MutationObserver(() => {
+        if (/准备数据中|正在准备计算数据/u.test(element.textContent)) flashes.push(true);
+      });
+      observer.observe(element, { subtree: true, childList: true, characterData: true });
+      return { observer, flashes };
+    });
+    for (const mode of [controlMode, maximizeMode]) {
+      await mode.click();
+      await waitForLayout();
+      await medleyResult.waitFor();
+    }
+    assert.equal(await watchPreparation.evaluate(({ observer, flashes }) => {
+      observer.disconnect();
+      return flashes.length;
+    }), 0, "Switching between already prepared medley modes keeps the calculator ready");
+    await watchPreparation.dispose();
     await chooseProfile("Fixture CN");
     api.set(profilesPath, profiles);
     api.set("/api/bandori/master/music", songs);

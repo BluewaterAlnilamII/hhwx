@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/bandori-medley-*/**"
+  - "proofs/bandori-medley/**"
   - "proofs/bandori-single/**"
   - "Cargo.toml"
   - "Cargo.lock"
@@ -19,7 +20,7 @@ paths:
 
 # Single-Song and Medley Correctness and Delivery Rules
 
-- Single-song scoring, formation, ordering and results follow [Single-Song Team Builder](../../documents/bandori-team-builder/single-song-algorithm.md). For changes to Lean proofs or their build inputs, follow the [proof checks](../../documents/bandori-team-builder/single-song-algorithm.md#machine-checked-top-n-theorem). Check that the theorem still covers the intended guarantee and state which implementation behavior needs separate verification. Shared foundations must preserve both mode contracts.
+- Single-song scoring, formation, ordering and results follow [Single-Song Team Builder](../../documents/bandori-team-builder/single-song-algorithm.md). For changes to Lean proofs or their build inputs, follow the [single-song](../../documents/bandori-team-builder/single-song-algorithm.md#machine-checked-top-n-theorem) and [medley proof checks](../../documents/bandori-team-builder/medley-testing.md#lean-proof-checks) for the affected packages. Check that the theorem still covers the intended guarantee and state which implementation behavior needs separate verification. Shared foundations must preserve both mode contracts.
 - Preserve the versioned normalized-input and scoring contracts in [Medley Rules and Scoring](../../documents/bandori-team-builder/medley-foundation.md). Rust internals follow Rust naming conventions; serialized names follow the existing wire contract.
 - `exact` requires complete search or justified safe pruning. Time/resource exhaustion must preserve `incomplete` and its reason. Unproven or numerically unsafe bounds cannot prune; finding a high score or several solutions does not prove optimality or a complete ranking. Follow [Medley Search](../../documents/bandori-team-builder/medley-search.md).
 - Match verification to the affected boundary: source normalization/scoring, search completeness, or Worker/WASM delivery. Preserve independent exhaustive/reference checks and equality cases for changed scoring or bounds; performance gains do not excuse weaker proof semantics. Rust test/reference-only edits need relevant native tests and formatting/lint checks, not automatic WASM checks; prose-only edits need documentation review.

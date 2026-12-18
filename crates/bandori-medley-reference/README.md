@@ -2,8 +2,8 @@
 
 `bandori-medley-reference` is the deliberately direct scorer used to check the optimized production scorer. It accepts the fixed-team model from `bandori-medley-model`; it does not generate teams or prune candidates.
 
-For each song, it evaluates all 120 equally likely orders of the first five skill activations, repeats the selected leader at the sixth activation, and scans the chart for each order. This is slower than the production reduction, but the calculation is easy to inspect and returns an IEEE-754 trace with the base coefficient, integer base note scores, per-order scores, combo offsets and binary64 words.
+For each song, the reference enumerates the 1,024 shuffle paths, groups them into 96 reachable orders and replays the six queued skills note by note. It returns per-order scores and weights, combo offsets and binary64 traces.
 
-PERFECT rate enters the deterministic judgment and skill multipliers before the two note-score floors. The scorer does not build histories of individual PERFECT and GREAT outcomes. Integer order sums are exact; their common factor of 24 is cancelled before the mean numerator is converted to binary64 and divided by five. Each song mean is floored before the medley total is formed.
+PERFECT rate enters the deterministic judgment and skill multipliers before the two note-score floors. Each song uses an integer weighted numerator and floor division by 1,024 before conversion and addition.
 
 The reference contains no roster enumeration, ranking, upper bounds, memory budget, timeout or partial-result behavior. The full formula and compatibility boundary is documented in [Bandori Medley Team Builder: Rules and Scoring](../../documents/bandori-team-builder/medley-foundation.md).

@@ -1,0 +1,10 @@
+name = "bandori-medley"
+defaultTargets = ["Medley"]
+leanOptions = { warningAsError = true }
+
+[[require]]
+name = "bandori-single"
+path = "../bandori-single"
+
+[[lean_lib]]
+name = "Medley"

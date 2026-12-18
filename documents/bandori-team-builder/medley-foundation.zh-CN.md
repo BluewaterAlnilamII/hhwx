@@ -2,7 +2,7 @@
 
 English version: [medley-foundation.md](medley-foundation.md)
 
-单曲复用这里的基础，另加加权站位与活动规则，见[单曲组队计算器](single-song-algorithm.zh-CN.md)。下文三曲组曲规则保持不变。
+组曲与[单曲](single-song-algorithm.zh-CN.md)共用个人演出的技能洗牌和排队逻辑。下文说明组曲的连击、逐曲结算和跨队约束。
 
 ## 1. 用途
 
@@ -30,7 +30,9 @@ English version: [medley-foundation.md](medley-foundation.md)
 
 搜索期间，引擎还会保留自然遇到且已经完整计分的至多十个不同方案。搜索停止后，再为这些方案补算最低分、平均分、最高分和最佳顺序信息。这是为了支持结果展示，并不表示这十个方案是经过证明的全局前十名。
 
-补算会保留平均分搜索已经选定的队长，只枚举前五个技能窗口的 120 种顺序。在这些保留候选内部，界面还可能单独展示补算最高分最大的方案，但只有它的最高分严格高于平均分冠军的最高分时才会单列。这个结果只是保留集合内部的比较，不是对全局最高分队伍的搜索或证明。
+补算时先重放搜索选出的常规站位，核对每首歌的期望分并取得最低分。固定这五张卡、歌曲和区域道具后，再比较包含更换队长在内的 120 种站位。与单曲个人演出一样，依次最大化可达最高分、取得该分数的概率、未取整的加权期望，最后按卡牌实体 ID 字典序取最小者。`peakMemberInstanceIds` 记录这一站位，`peakAverageScore` 是它向下取整后的期望分。`bestSkillOrderMemberInstanceIds` 的最后一项是这一站位的队长。
+
+两种概率都针对同一个最高分。`maximumScoreOrderCount` 汇总最大概率站位下所有并列最高分顺序的路径数。`currentMaximumProbabilityNumerator` 统计常规站位达到该分数的路径数，达不到时为零。两者的分母都是 `scoreOrderCount`（1,024）。两种站位相同时页面只显示一个概率，不同时分别显示。分数区间展示常规站位的最低分和同五卡可达的最高分。组曲总计分别累加三首的区间端点，另列逐曲向下取整后相加的期望分。保留候选中若有更高的峰值，可以单独展示。搜索目标仍是最大化期望分之和。
 
 例如，引擎已经完整算出 9,000,000、9,100,000 和 9,050,000 分的三个方案，它们都可能被保留。之后某个上界证明一整条尚未展开的分支不可能超过 9,100,000，于是该分支不会再被进入，也不会额外产生候选。9,100,000 分的冠军仍可能被证明为精确最优解，但第二至第十名并没有因此得到全局名次证明。
 
@@ -101,7 +103,7 @@ Worker 在搜索开始十秒后才允许首次发送更好的结果，之后最�
 
 潜能解放和任务加成分别向下取整；收集与培养任务倍率先合计，再进行任务加成的取整。即使 P/T/V 三项恰好相同，也不会切换到另一种规则。
 
-当前计分规则版本为 `hhwx-medley-bestdori-v5`。它保留 `v4` 引入的参数分别取整，并修正效果字段经过排序后的连续 PERFECT 技能解析。原 `v3` 在取整前合并潜能与任务倍率，可能高估卡牌参数及后续区域道具／活动加成。旧规范输入需要从原始档案和主数据重新生成；仅改版本标签不能修正预先计算的值。存档格式保持不变。TypeScript 转换器与重新生成的 WASM 包需一同部署，确保两者的规则版本一致。
+规则 `hhwx-medley-bestdori-v6` 引入带权站位和逐曲技能队列，保留 v4 参数分项取整与 v5 持续 PERFECT 解析。旧输入需从原档案和主数据重建。转换器与 WASM 一起更新，档案格式不变。
 
 活动贡献对每张卡的每项参数分别计算。适配器按来源顺序，从活动的属性、角色、指定卡牌（`situationId`，即卡牌主数据 ID）、以及“稀有度 + 星光等级”列表中各取第一项匹配百分比，再把四项倍率相加。只有匹配到的属性百分比和角色百分比都大于零时，才继续加入活动统一的 `parameterPercent`，以及演出／技巧／形象各自的房间倍率。最终倍率乘以卡牌的 `characterParameter`；这部分贡献不单独取整。
 
@@ -113,7 +115,7 @@ deckTotalParameter = 卡牌角色参数之和
                    + 匹配的活动贡献
 ```
 
-区域道具和活动贡献保留 JavaScript 数值运算顺序，在加入总和前不分别取整。
+区域道具和活动贡献保留 JavaScript 数值运算顺序，在加入总和前不分别取整。 综合力按档案中的顺序将队长移至索引 2 后累加，技能按实际站位计算。
 
 ## 6. 技能与谱面规范化
 
@@ -205,39 +207,33 @@ fallback + p^n * (active - fallback)
 窗口增分 = 技能音符分 - 基础音符分
 ```
 
-技能窗口从规范排序中触发音符的下一个音符开始，因此排在触发音符之后、但时间相同的音符也能获得加成。终点包含在窗口内：
+每首歌从空队列开始。跳过本次触发音符，只计入谱面顺序在它之后、时间落在下列闭区间的音符。
 
 ```text
-音符时间 <= 触发时间 + 技能时长
+start[0] = trigger[0]
+start[i] = max(trigger[i], (start[i-1] + duration[i-1]) + 0.75)
+start[i] <= noteTime <= start[i] + duration[i]
 ```
 
-这里不加 epsilon。技能窗口重叠时，每个窗口分别计算并取整自身增分，最后再把增分相加；不会先合并倍率再取整。
+不加 epsilon。零增益技能也占队。等待期间旧效果已经失效。下一技能实际开始时，逐 PERFECT 增长及持续 PERFECT 计数重新开始。
 
 ### 技能顺序期望与队长
 
-前五次触发等概率使用五个技能的全部 `5! = 120` 种排列；第六次触发再次使用队长技能。因此，每位成员都会在前五个窗口中的每一个位置出现 `4! = 24` 次。
+初始化站位 0 至 4。第 i 步取出当前索引 i 处的成员，等概率插入索引 0 至 3 之一。五步后追加中央队长（站位 2）。1,024 条路径产生 96 种顺序，权重为 4 至 19。第六次也要排队。切歌重新洗牌，继承连击，清空技能队列和等待时间。
 
-设：
-
-- `B` 为不含技能增分的歌曲整数基础分；
-- `E[w][m]` 为成员 `m` 进入窗口 `w` 时产生的整数增分；
-- `leader` 为在窗口 5 再次触发的队长。
-
-120 种顺序的平均值可以精确化简为：
+给定站位时，每种顺序的得分均包含音符两次取整及实际排队。
 
 ```text
-歌曲分数 = floor(
-  (5 * (B + E[5][leader]) + sum(E[w][m], w=0..4, m=0..4)) / 5
-)
+songScore = floor(sum(weight[order] * score[order]) / 1024)
 ```
 
-因此，生产计分不需要为每个候选真的枚举 120 种顺序。分子先使用有符号 `i128` 精确累加，只转换一次 binary64，除以五后立即向下取整。每首歌独立结算，组曲总分再按 `(歌曲0 + 歌曲1) + 歌曲2` 相加。
+生产计分用有符号 `i128` 累加分子，整数向下除后转为 binary64。固定时间用站位分配求解。若只有第六次取决于顺序，将其贡献按第五次发动者计入分配矩阵。更早的排队依赖使用完整带权顺序表。
 
-对一个完整五卡集合，计分器会计算五种队长选择。歌曲最高分相同时，保留物理实例 ID 最小的队长。
+对一个完整五卡集合，计分器会计算五种队长选择。歌曲最高分相同时，保留物理实例 ID 最小的队长。 固定队长内部先最大化分子，再取实例 ID 字典序最小的站位。
 
-### 组曲技能发动机制的后续方向
+### 客户端证据与模型边界
 
-组曲后续有两项技能发动规则待按组曲演出核实。卡牌站位是否影响各发动顺序的概率？若触发时已有技能生效，下一次发动是否要等到上一技能结束 0.75 秒后？前者影响期望分，后者影响哪些音符获得加成。当前计算器采用上文的 120 种等概率顺序和固定触发窗口。若组曲证据支持其中一项改动，调整范围限于对应的技能发动规则，仍保留组曲的中央队长第六次发动、跨曲连击、逐曲取整和三曲活动 Pt 公式。[单曲与组曲现行规则对照](single-song-algorithm.zh-CN.md#单曲组曲对齐审计)
+离线核对国服 10.1.3、日服 10.2.0、国际服和台服 9.4.0 的 ARM64 路径，组曲使用普通个人演出的洗牌与排队机制。每曲重新创建控制器。连续时间排队沿用[单曲模型](single-song-algorithm.zh-CN.md)，未模拟逐帧调度、漏键及动态生命。
 
 ### 只用于显示的组曲活动Pt
 
@@ -260,12 +256,12 @@ Bestdori 的上述路径是单曲计算器。HHWX 为满足组曲产品规则，
 - 音符计分前保留综合力的小数部分；Bestdori 单曲组队工具的调用方会先对综合力向下取整；
 - combo 跨三首歌继续累计；
 - 成员索引 2 是队长；
-- 重叠技能窗口分别取整增分后相加；
+- 技能顺序按洗牌路径加权，每次发动结束后等待 0.75 秒。
 - 每首歌的平均值先取整，再相加三首歌曲；
 - 保留来源顺序中首个识别的计分行和显式零；
 - 即使固定上游函数不识别 `score_only_perfect`，HHWX 仍把它表示为 GREAT 倍率为零的 `perfect_only`。
 
-对 JP 原生客户端 10.1.3、主数据版本 `20260805110509` 和技能效果 SHA-256 `d98e76c0198a6a714be1d38e4696a044242c8384b905426a311c8c2b0961aebc` 的审计还发现了本计算器模型之外的行为：有偏随机技能顺序抽样、单精度计分、combo 主数据表、生命条件触发，以及逐帧处理技能窗口冲突。组曲不模拟这些行为；迁移后的单曲计算器单独考虑有偏技能顺序。若改变这项边界，需要建立新的计分规则版本和对应参考用例。
+对 JP 原生客户端 10.1.3、主数据版本 `20260805110509` 和技能效果 SHA-256 `d98e76c0198a6a714be1d38e4696a044242c8384b905426a311c8c2b0961aebc` 的审计确认客户端还使用单精度计分、连击主数据表和生命条件，这些仍在本模型范围之外。
 
 ### 国服原生综合力显示与计分边界（2026-09-14）
 
@@ -329,8 +325,8 @@ const totalLabel = Math.trunc(Math.fround((p0 + p1) + p2));
 | 临时卡牌与持有卡覆盖 | [`game-profile-card.ts`](../../src/lib/bandori/cards/game-profile-card.ts) 的 `createMaxGameProfileCard`；[`page.tsx`](../../src/app/%5Blocale%5D/bandori/teambuilder/page.tsx) 的 `selectTemporaryCard`；[`card-preferences.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/card-preferences.ts) 的 `readCardPreferences`、`writeCardPreferences`；[`team-search-worker.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/team-search-worker.ts) 的 `applyOwnedCardParameterPreferences`、`runSearchAttempt` | 新选临时卡默认使用最高可选参数，再次选择同 ID 时进入编辑；本地偏好读写都会排除临时卡。持有卡参数和排除设置只作用于未被覆盖的档案卡；同 ID 临时卡替代档案卡，并且不受这两项设置影响。 |
 | 卡牌与队伍参数 | [`parameters.ts`](../../src/lib/bandori/medley-foundation/parameters.ts) 的 `calculateProfileCard`、`calculateCardEventParameter`、`calculateFixedTeamParameters`；[`parameters.rs`](../../crates/bandori-medley-search/src/parameters.rs) 的 `calculate_team_parameters` | 两条路径共用卡牌级规则，随后分别在 TypeScript 中结算固定队，或在生产 Rust 计分器中合并搜索卡牌、活动与区域道具数值。 |
 | 技能、谱面与仅展示的活动Pt | [`skills.ts`](../../src/lib/bandori/medley-foundation/skills.ts) 的 `resolveBestdoriScoreSkill`；[`chart.ts`](../../src/lib/bandori/medley-foundation/chart.ts) 的 `normalizeBestdoriScoringChart`；[`event-point.ts`](../../src/lib/bandori/medley-foundation/event-point.ts) 的 `calculateMedleyEventPoint` | 解析依赖完整队伍条件的分数技能，把原始谱面转换成计分音符与触发点，并独立换算用于展示的活动Pt。 |
-| 固定队输入 | [`evaluation.ts`](../../src/lib/bandori/medley-foundation/evaluation.ts) 的 `buildFixedMedleyEvaluationInput`；[`scoring.rs`](../../crates/bandori-medley-reference/src/scoring.rs) 的 `evaluate_fixed_medley` | 校验调用方给出的三支队伍，执行直接枚举 120 种顺序的参考计分，并生成用于核对公式的追踪数据。 |
+| 固定队输入 | [`evaluation.ts`](../../src/lib/bandori/medley-foundation/evaluation.ts) 的 `buildFixedMedleyEvaluationInput`；[`scoring.rs`](../../crates/bandori-medley-reference/src/scoring.rs) 的 `evaluate_fixed_medley` | 校验调用方给出的三支队伍，执行直接枚举 96 种可达顺序的参考计分，并生成用于核对公式的追踪数据。 |
 | 搜索输入与生产计分 | [`search-source.ts`](../../src/lib/bandori/medley-foundation/search-source.ts) 的 `buildMedleySearchInput`；[`exact_score.rs`](../../crates/bandori-medley-search/src/exact_score.rs) 的 `PreparedSong`；[`candidate.rs`](../../crates/bandori-medley-search/src/candidate.rs) 的 `evaluate_candidate` | 构造每套合法且已拥有的区域道具配置，解析所有可搜索卡牌的技能条件，并用优化后的精确计分器计算完整候选。 |
 | 浏览器交付 | [`lib.rs`](../../crates/bandori-medley-wasm/src/lib.rs) 的 `run_medley_search_json`；[`team-search-worker.ts`](../../src/app/%5Blocale%5D/bandori/teambuilder/team-search-worker.ts) 的 `runMedleySearch`；[`hydration.rs`](../../crates/bandori-medley-search/src/hydration.rs) 的 `hydrate_medley_search_solutions` | Worker 在主线程之外启动 Rust。Rust 在搜索期间发送进度，记录搜索结束时间，再补算保留方案并返回；Worker 最后发布最终状态。 |
 
-参考计分器刻意逐音符计算全部 120 种顺序，并返回详细数值轨迹。生产计分使用上面的代数化简，并合并可复用的音符和窗口工作。极小固定样本核对这两条路径，另有搜索测试把精确搜索与完整穷举比较。可运行命令和证据边界见[组曲测试与验证](medley-testing.zh-CN.md)。
+参考计分器刻意逐音符计算全部 96 种可达顺序，并返回详细数值轨迹。生产计分使用上面的代数化简，并合并可复用的音符和窗口工作。极小固定样本核对这两条路径，另有搜索测试把精确搜索与完整穷举比较。可运行命令和证据边界见[组曲测试与验证](medley-testing.zh-CN.md)。

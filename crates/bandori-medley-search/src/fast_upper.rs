@@ -15,11 +15,25 @@ use bandori_medley_model::ResolvedScoreSkillV1;
 use crate::candidate::member_order_for_leader;
 use crate::exact_score::exact_probability_to_f64;
 use crate::parameters::calculate_team_parameters;
+use crate::single_score::{ORDER_WEIGHTS, SKILL_WAIT_SECONDS};
 use crate::upper_bound::{
     UpperBoundFailure, checked_finite, combo_rate, continued_power_range, reference_ceiling,
     skill_delta, trigger_indexes,
 };
 use crate::{AreaItemConfigurationV1, CardAttributeV1, MedleySearchInputV1, SearchCardV1};
+
+pub(crate) fn position_rates(rates: [f64; 6]) -> Result<[f64; 5], UpperBoundFailure> {
+    let mut positions = [0.0; 5];
+    for (position, rate) in positions.iter_mut().enumerate() {
+        *rate = (0..5).try_fold(0.0, |sum, w| {
+            add_up(
+                sum,
+                mul_up(rates[w], ORDER_WEIGHTS[w][position] as f64 / 1024.0)?,
+            )
+        })?;
+    }
+    Ok(positions)
+}
 
 const ERROR_DENOMINATOR: u128 = 1_u128 << 52;
 const WEIGHT_FACTORS: [f64; 3] = [0.8, 1.0, 1.25];
@@ -133,7 +147,7 @@ fn contexts(card: &SearchCardV1) -> [ResolvedScoreSkillV1; 4] {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct SkillContribution {
-    first_five: f64,
+    ordinary: f64,
     leader: f64,
 }
 
@@ -141,6 +155,78 @@ struct SongModel {
     base: f64,
     maximum_alpha: f64,
     coefficient: f64,
+}
+
+/// Reachable starts are relaxed over the complete roster, including every
+/// skill context. Repeated durations and even repeated cards are allowed.
+/// A large state set falls back to a covering interval, never a truncated set.
+#[derive(Default)]
+struct StartRange {
+    starts: Vec<f64>,
+    latest: f64,
+}
+fn start_ranges(times: [f64; 6], durations: &[f64]) -> Result<[StartRange; 6], UpperBoundFailure> {
+    let mut ranges: [StartRange; 6] = std::array::from_fn(|i| StartRange {
+        starts: vec![times[i]],
+        latest: times[i],
+    });
+    let longest = durations.iter().copied().fold(0.0, f64::max);
+    for w in 1..6 {
+        let previous = &ranges[w - 1];
+        let latest = checked_finite((previous.latest + longest) + SKILL_WAIT_SECONDS)?;
+        if latest <= times[w] {
+            continue;
+        }
+        let mut starts = BTreeSet::new();
+        if previous.starts.len().saturating_mul(durations.len()) <= 4096 {
+            for &start in &previous.starts {
+                for &d in durations {
+                    starts.insert(times[w].max((start + d) + SKILL_WAIT_SECONDS).to_bits());
+                }
+            }
+        }
+        ranges[w] = StartRange {
+            latest,
+            starts: starts.into_iter().map(f64::from_bits).collect(),
+        };
+    }
+    Ok(ranges)
+}
+
+fn window_upper(
+    song: &bandori_medley_model::MedleySongV1,
+    alphas: &[f64],
+    trigger: usize,
+    range: &StartRange,
+    duration: f64,
+    growth: Option<&[f64; 100]>,
+) -> Result<f64, UpperBoundFailure> {
+    let sum = |first: usize, last: f64| {
+        let end = checked_finite(last + duration)?;
+        let stop = song.notes.partition_point(|note| note.time_seconds <= end);
+        alphas[first..stop]
+            .iter()
+            .enumerate()
+            .try_fold(0.0, |a, (index, &b)| {
+                // The containing interval can only raise the covered-note
+                // index. Rate-up is monotone in this index and caps at 100.
+                let value = if let Some(deltas) = growth {
+                    mul_up(b, deltas[index.min(99)])?
+                } else {
+                    b
+                };
+                add_up(a, value)
+            })
+    };
+    if range.starts.is_empty() {
+        return sum(trigger + 1, range.latest);
+    }
+    let mut largest = 0_f64;
+    for &start in &range.starts {
+        let first = (trigger + 1).max(song.notes.partition_point(|note| note.time_seconds < start));
+        largest = largest.max(sum(first, start)?);
+    }
+    Ok(largest)
 }
 
 /// One input-local copy of chart work, shared by every area configuration.
@@ -242,50 +328,111 @@ impl<'a> FastScoreModel<'a> {
                 .ok_or(UpperBoundFailure::Unknown)?;
         }
 
-        // A duration's exact windows are traversed once, never once per node or
-        // area configuration. Direct upward sums avoid unsafe prefix subtraction.
+        let durations: Vec<_> = input
+            .cards
+            .iter()
+            .filter(|card| !card.is_excluded)
+            .flat_map(contexts)
+            .map(|s| s.duration_seconds.to_bits())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(f64::from_bits)
+            .collect();
         let mut windows = BTreeMap::<u64, [[f64; 6]; 3]>::new();
+        let mut prices = [[0.0; 5]; 3];
+        let mut schedules = Vec::with_capacity(3);
+        for slot in 0..3 {
+            let song = &input.songs[slot];
+            let times = triggers[slot].map(|i| song.notes[i].time_seconds);
+            let starts = start_ranges(times, &durations)?;
+            for d in durations.iter().copied().chain([7.0]) {
+                let coverage = &mut windows.entry(d.to_bits()).or_default()[slot];
+                for (w, value) in coverage.iter_mut().enumerate() {
+                    *value =
+                        window_upper(song, &alphas[slot], triggers[slot][w], &starts[w], d, None)?;
+                }
+            }
+            // Any four common nonnegative seat prices work. A typical 7s
+            // boost removes most of the overcount from reusing the best seat.
+            schedules.push(starts);
+            let anchor = position_rates(windows[&7.0_f64.to_bits()][slot])?;
+            let minimum = [0, 1, 3, 4]
+                .into_iter()
+                .map(|p| anchor[p])
+                .fold(f64::INFINITY, f64::min);
+            for p in [0, 1, 3, 4] {
+                prices[slot][p] = checked_finite((anchor[p] - minimum) * 1.2)?;
+                song_models[slot].base = add_up(song_models[slot].base, prices[slot][p])?;
+            }
+        }
         let mut contributions = vec![[[SkillContribution::default(); 3]; 4]; input.cards.len()];
         let mut maximum_delta = 0.0_f64;
+        let mut growth_windows = BTreeMap::<(u64, u64), [[f64; 6]; 3]>::new();
         for card in input.cards.iter().filter(|card| !card.is_excluded) {
             for (context_index, skill) in contexts(card).into_iter().enumerate() {
                 let duration_key = skill.duration_seconds.to_bits();
-                if let std::collections::btree_map::Entry::Vacant(entry) =
-                    windows.entry(duration_key)
+                let maximum = skill_delta(skill, perfect_rate, judgment_multiplier, power_range)?;
+                maximum_delta = maximum_delta.max(maximum);
+                // Bound each actual growth step once per distinct skill.
+                // Crediting the full 100-note cap on every note overvalues
+                // short windows and sends many losing teams to the scorer.
+                let (coverage, delta) = if skill.is_rate_up_with_perfect
+                    && let bandori_medley_model::SkillBehaviorV1::Score { score_up_percent } =
+                        skill.behavior
                 {
-                    let mut coverage = [[0.0; 6]; 3];
-                    for slot in 0..3 {
-                        for activation_index in 0..6 {
-                            let trigger = triggers[slot][activation_index];
-                            let song = &input.songs[slot];
-                            let end = checked_finite(
-                                song.notes[trigger].time_seconds + skill.duration_seconds,
-                            )?;
-                            for (note, alpha) in
-                                song.notes.iter().zip(&alphas[slot]).skip(trigger + 1)
-                            {
-                                if note.time_seconds <= end {
-                                    coverage[slot][activation_index] =
-                                        add_up(coverage[slot][activation_index], *alpha)?;
-                                }
+                    let key = (duration_key, score_up_percent.to_bits());
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        growth_windows.entry(key)
+                    {
+                        let mut deltas = [0.0; 100];
+                        for (index, d) in deltas.iter_mut().enumerate() {
+                            let mut step = skill;
+                            step.is_rate_up_with_perfect = false;
+                            step.behavior = bandori_medley_model::SkillBehaviorV1::Score {
+                                score_up_percent: score_up_percent
+                                    + 0.5 * (index + 1) as f64 * perfect_rate,
+                            };
+                            *d = skill_delta(step, perfect_rate, judgment_multiplier, power_range)?;
+                        }
+                        let mut values = [[0.0; 6]; 3];
+                        for (slot, row) in values.iter_mut().enumerate() {
+                            for (w, v) in row.iter_mut().enumerate() {
+                                *v = window_upper(
+                                    &input.songs[slot],
+                                    &alphas[slot],
+                                    triggers[slot][w],
+                                    &schedules[slot][w],
+                                    skill.duration_seconds,
+                                    Some(&deltas),
+                                )?;
                             }
                         }
+                        entry.insert(values);
                     }
-                    entry.insert(coverage);
-                }
-                let coverage = &windows[&duration_key];
-                let delta = skill_delta(skill, perfect_rate, judgment_multiplier, power_range)?;
-                maximum_delta = maximum_delta.max(delta);
+                    (&growth_windows[&key], 1.0)
+                } else {
+                    (&windows[&duration_key], maximum)
+                };
                 for slot in 0..3 {
-                    let first_sum = coverage[slot][..5]
-                        .iter()
-                        .try_fold(0.0, |sum, alpha| add_up(sum, *alpha))?;
+                    let seats = position_rates(coverage[slot])?;
+                    // Every ordinary seat is occupied once, so its price was
+                    // added back exactly once in the common base above.
+                    let mut regular = 0.0_f64;
+                    for p in [0, 1, 3, 4] {
+                        let a = mul_up(seats[p], delta)?;
+                        if a > prices[slot][p] {
+                            regular = regular.max(sub_up(a, prices[slot][p])?);
+                        }
+                    }
+                    let center = mul_up(add_up(seats[2], coverage[slot][5])?, delta)?;
                     contributions[card.instance_id as usize][context_index][slot] =
                         SkillContribution {
-                            // Every card occupies each of the first five positions
-                            // in 24 of the 120 orders: the coefficient is sum/5.
-                            first_five: mul_up(div_up(first_sum, 5.0)?, delta)?,
-                            leader: mul_up(coverage[slot][5], delta)?,
+                            ordinary: regular,
+                            leader: if center > regular {
+                                sub_up(center, regular)?
+                            } else {
+                                0.0
+                            },
                         };
                 }
             }
@@ -449,7 +596,7 @@ impl<'a> FastUpperBoundEngine<'a> {
                     if weighted.context.accepts(&self.model.input.cards[id]) {
                         let contribution =
                             self.model.contributions[id][weighted.context.skill_index()][slot];
-                        coefficients[id][0] = coefficients[id][0].max(contribution.first_five);
+                        coefficients[id][0] = coefficients[id][0].max(contribution.ordinary);
                         coefficients[id][1] = coefficients[id][1].max(contribution.leader);
                     }
                 }
@@ -783,7 +930,7 @@ impl<'a> FastUpperBoundEngine<'a> {
                 maximum_parameter = maximum_parameter.max(parameters[index]);
                 for slot in 0..3 {
                     let coefficient = model.contributions[index][context.skill_index()][slot];
-                    maximum_first[slot] = maximum_first[slot].max(coefficient.first_five);
+                    maximum_first[slot] = maximum_first[slot].max(coefficient.ordinary);
                     maximum_leader[slot] = maximum_leader[slot].max(coefficient.leader);
                 }
             }
@@ -848,7 +995,7 @@ impl<'a> FastUpperBoundEngine<'a> {
                             let scale = weighted.scales[song] * factor;
                             let regular = add_up(
                                 mul_up(scale, parameters[id as usize])?,
-                                div_up(coefficient.first_five, scale)?,
+                                div_up(coefficient.ordinary, scale)?,
                             )?;
                             song_weights[weight] = [
                                 regular,
@@ -1152,7 +1299,7 @@ impl<'a> FastUpperBoundEngine<'a> {
             let mut leader = 0.0_f64;
             for id in members {
                 let contribution = self.model.contributions[id as usize][context][song_slot];
-                coefficient = add_up(coefficient, contribution.first_five)?;
+                coefficient = add_up(coefficient, contribution.ordinary)?;
                 leader = leader.max(contribution.leader);
             }
             (mul_up(parameter, add_up(coefficient, leader)?)?, members)
@@ -1211,7 +1358,7 @@ impl<'a> FastUpperBoundEngine<'a> {
         let index = usize::from(same_band) + 2 * usize::from(same_attribute);
         let mut coefficient = self.model.songs[song_slot].base;
         for id in member_ids {
-            coefficient += self.model.contributions[id as usize][index][song_slot].first_five;
+            coefficient += self.model.contributions[id as usize][index][song_slot].ordinary;
         }
         let mut best = f64::NEG_INFINITY;
         for leader in member_ids {
@@ -1328,7 +1475,7 @@ mod tests {
                     ResolvedScoreSkillV1 {
                         master_skill_id: id + 1,
                         skill_level: 1,
-                        duration_seconds: 2.0,
+                        duration_seconds: 1.0 + f64::from(id % 3) * 0.5,
                         behavior: match id {
                             1 => SkillBehaviorV1::ContinuedPerfect {
                                 active_score_up_percent: rate,
@@ -1442,8 +1589,21 @@ mod tests {
                 fixed.cards[slot * 5 + position].skill = contexts(card)[context];
             }
         }
-        let trace = evaluate_fixed_medley(&fixed).unwrap();
-        std::array::from_fn(|slot| trace.songs[slot].average_score())
+        let original = fixed.teams;
+        let mut maxima = [0.0_f64; 3];
+        for &perm in crate::single_score::permutations()
+            .iter()
+            .filter(|p| p[2] == 2)
+        {
+            for (team, source) in fixed.teams.iter_mut().zip(original) {
+                team.member_instance_ids = perm.map(|i| source.member_instance_ids[i]);
+            }
+            let trace = evaluate_fixed_medley(&fixed).unwrap();
+            for (score, song) in maxima.iter_mut().zip(&trace.songs) {
+                *score = score.max(song.average_score());
+            }
+        }
+        maxima
     }
 
     fn three_pool_fixture() -> (MedleySearchInputV1, u32) {
@@ -1459,6 +1619,80 @@ mod tests {
         }
         input.validate().unwrap();
         (input, pool_size)
+    }
+
+    #[test]
+    fn growth_upper_covers_dense_queued_windows_and_saturation() {
+        let mut input = fixture();
+        // The first chart queues immediately, the second only at the encore.
+        // Dense windows exercise growth on both sides of the 100-note cap.
+        for (song, triggers) in input.songs.iter_mut().zip([
+            [0, 10, 50, 100, 130, 150],
+            [0, 180, 360, 540, 720, 770],
+            [0, 180, 360, 540, 720, 900],
+        ]) {
+            song.notes = (0..1050)
+                .map(|note_id| ScoringNoteV1 {
+                    note_id,
+                    time_seconds: f64::from(note_id) / 60.0,
+                    is_skill_trigger: triggers.contains(&note_id),
+                })
+                .collect();
+        }
+        let set = [0, 1, 2, 3, 4];
+        for card in &mut input.cards {
+            let skill = &mut card.skill_contexts.same_band_and_attribute;
+            skill.behavior = SkillBehaviorV1::Score {
+                score_up_percent: 90.0,
+            };
+            skill.is_rate_up_with_perfect = true;
+        }
+        for (numerator, decimal_scale) in [(0, 0), (91, 2), (1, 0)] {
+            input.perfect_rate = ExactProbabilityV1 {
+                numerator,
+                decimal_scale,
+            };
+            let model = FastScoreModel::new(&input).unwrap();
+            let engine = FastUpperBoundEngine::new(&model, &input.area_configurations[0]).unwrap();
+            for leader in set {
+                for (slot, exact) in reference_scores(&input, set, leader)
+                    .into_iter()
+                    .enumerate()
+                {
+                    for prefix in 0..=5 {
+                        let upper = engine.team_upper(&set[..prefix], 0, slot).unwrap();
+                        assert!(exact <= upper.score, "{numerator} {leader} {slot} {prefix}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn interval_fallback_covers_all_feasible_growth_starts() {
+        let input = fixture();
+        let song = &input.songs[0];
+        let times = trigger_indexes(song)
+            .unwrap()
+            .map(|i| song.notes[i].time_seconds);
+        let durations: Vec<_> = (1..=4097).map(|i| i as f64 / 1024.0).collect();
+        let ranges = start_ranges(times, &durations).unwrap();
+        let trigger = trigger_indexes(song).unwrap()[1];
+        let alphas = vec![1.0; song.notes.len()];
+        let growth = std::array::from_fn(|i| (i + 1) as f64 / 100.0);
+        assert!(ranges[1].starts.is_empty());
+        let score =
+            |r: &StartRange| window_upper(song, &alphas, trigger, r, 1.0, Some(&growth)).unwrap();
+        let bound = score(&ranges[1]);
+        for d in durations {
+            let start = times[1].max((times[0] + d) + SKILL_WAIT_SECONDS);
+            assert!(
+                score(&StartRange {
+                    starts: vec![start],
+                    latest: start
+                }) <= bound
+            );
+        }
     }
 
     #[test]
@@ -1529,7 +1763,7 @@ mod tests {
                             }
                             let upper = mul_up(
                                 sub_up(upper, joint.offset).unwrap(),
-                                rounding_factor(4).unwrap(),
+                                rounding_factor(3).unwrap(),
                             )
                             .unwrap();
                             assert!((exact[0] + exact[1]) + exact[2] <= upper);
@@ -1661,6 +1895,8 @@ mod tests {
                                 &input.area_configurations[0],
                                 members,
                                 &songs,
+                                0b111,
+                                None,
                             )
                             .unwrap()
                         })
@@ -1805,7 +2041,7 @@ mod tests {
                         score
                             <= mul_up(
                                 sub_up(upper, joint.offset).unwrap(),
-                                rounding_factor(4).unwrap(),
+                                rounding_factor(3).unwrap(),
                             )
                             .unwrap()
                     );

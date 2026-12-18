@@ -196,6 +196,20 @@ theorem mem_words (n : Nat) (xs : Order) :
         intro a ha
         exact hall a (List.mem_cons_of_mem _ ha)
 
+theorem perm_of_distinct_subset {xs ys : List Nat} (unique : xs.Nodup)
+    (sub : xs ⊆ ys) (len : xs.length = ys.length) : xs.Perm ys := by
+  induction xs generalizing ys with
+  | nil => exact List.Perm.of_eq (List.length_eq_zero_iff.mp len.symm).symm
+  | cons x xs ih =>
+    have mem : x ∈ ys := sub (.head _)
+    have rest := List.nodup_cons.mp unique
+    refine ((ih rest.2 (ys := ys.erase x) ?_ ?_).cons x).trans (List.perm_cons_erase mem).symm
+    · intro a ha
+      exact (List.mem_erase_of_ne (fun (eq : a = x) => rest.1 (eq ▸ ha))).mpr (sub (.tail _ ha))
+    · simp only [List.length_cons] at len
+      rw [List.length_erase_of_mem mem]
+      omega
+
 def formations : List Order := (words 5).filter fun xs => xs.Nodup
 
 def Legal (xs : Order) : Prop :=
@@ -462,7 +476,7 @@ def fixedOrderScore (window : Nat → Nat → Int) (encore : Nat → Int) (draw 
     (total (fun w => if draw[w]? = some p then window w c else 0) (List.range 5) +
       (if p = 2 then encore c else 0)) + fixedOrderScore window encore draw (p+1) xs
 
-private theorem weighted_constant (c : Int) : weighted (fun _ => c) distribution = 1024 * c := by
+theorem weighted_constant (c : Int) : weighted (fun _ => c) distribution = 1024 * c := by
   have h := weighted_mul distribution (fun _ => 1) c
   simpa [total_weight] using h
 
@@ -659,10 +673,18 @@ private theorem scored_enumeration (m e n p pool a) (h : a ∈ allAssignments m 
     have len := (assignment_key_and_length _ _ _ _ _ _ ht).1
     simp only [attach, scoreOrder, len, ih _ _ _ ht]
 
-private theorem scoreOrder_key (m p xs) : (scoreOrder m p xs).key = wordKey xs := by
+theorem scoreOrder_key (m p xs) : (scoreOrder m p xs).key = wordKey xs := by
   induction xs generalizing p with
   | nil => rfl
   | cons c xs ih => simp [scoreOrder, attach, wordKey, ih]
+
+/-- A returned assignment includes exactly the matrix value and positional
+key of its own order. This is independent of the eligible-leader mask. -/
+theorem assignment_fields {m e a} (ha : a ∈ suffixAssignment m e 5 0 (List.range 5)) :
+    a.value = (scoreOrder m 0 a.order).value ∧ a.key = wordKey a.order := by
+  have eq := scored_enumeration _ _ _ _ _ _ ((suffix_assignment_optimal ..).1 _ ha)
+  exact ⟨congrArg Assignment.value eq.symm,
+    (congrArg Assignment.key eq.symm).trans (scoreOrder_key ..)⟩
 
 private theorem room_assignment_spec (t : RoomTiming) (m : Nat → Nat → Int)
     (value : ∀ xs, (scoreOrder m 0 xs).value = t.numerator xs) :
