@@ -13,6 +13,12 @@ HHWX 是一个基于 Next.js App Router 的社区工具和实验项目，当前�
 
 HHWX 是非官方粉丝/工具项目，不隶属于、未获得、也不代表 BanG Dream!、Bushiroad、Craft Egg、Bestdori、Bilibili、Cloudflare、Supabase 或其他被提及的第三方。第三方名称、商标、游戏数据和媒体素材均归各自权利方所有。
 
+## 支持项目
+
+如果你喜欢 HHWX，可以通过[爱发电](https://afdian.com/a/bluewatera2)支持项目的持续开发与日常运营。
+
+赞助完全自愿，所有功能均免费开放。
+
 ## 状态
 
 本仓库适合本地开发和 Web 应用自托管，但部分生产能力依赖外部或私有服务：
